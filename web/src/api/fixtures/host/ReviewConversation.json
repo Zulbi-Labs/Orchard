@@ -45,6 +45,7 @@
     "id": "thread-1",
     "outdated": false,
     "partial": false,
+    "projectLimit": "1 task running",
     "resolved": false
   }
 ]
