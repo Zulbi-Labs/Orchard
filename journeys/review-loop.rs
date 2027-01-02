@@ -859,12 +859,7 @@ fn merge_tap(place: &Place, artifact: &str, version: &str, allowed: bool) {
         .unwrap();
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let store = Store::open(&database).await.unwrap();
-        let tap = Tap {
-            space: "home",
-            owner: "owner",
-            request: "merge-now",
-            sign_ins: &[],
-        };
+        let tap = Tap::new("home", "owner", "merge-now");
         let words = ActionWords {
             title: "Merge".into(),
             changes: "Merge".into(),
