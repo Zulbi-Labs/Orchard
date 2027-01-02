@@ -234,9 +234,22 @@ export const send = (host, method, ...rest) =>
         .iter()
         .find(|one| one["id"] == "orchard/pull-request")
         .unwrap();
-    doors.host.tap(
+    let agreed = doors.host.tap(
         "/api/kinds/orchard%2Fpull-request/agree",
         &json!({"shown": kind["shown"], "override": kind["override"]["number"]}),
+    );
+    // Approving the replacement writer leaves the bot's standing rule paused.
+    let reader = agreed["attached"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|one| one["id"] == "orchard/pull-request")
+        .unwrap();
+    let rules = &reader["override"];
+    assert_eq!(rules["rests"][0]["at"], "Rules");
+    doors.host.tap(
+        "/api/kinds/orchard%2Fpull-request/override",
+        &json!({"text": rules["text"], "after": rules["number"], "files": reader["shown"]}),
     );
     let at = doors.add(number);
     let settled = |now: &Value| {
