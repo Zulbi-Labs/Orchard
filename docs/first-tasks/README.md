@@ -51,12 +51,14 @@ The code belongs in the address. With `/` alone, the page asks for a one-time co
 
 ### When to run what
 
-Install the web packages once with `mise exec -- pnpm --dir web install --frozen-lockfile`. Then, outside Orchard's sandbox:
+Install the web packages once with `mise exec -- pnpm --dir web install --frozen-lockfile`. Outside Orchard's sandbox, run `mise exec -- node scripts/near.mjs` and focused tests locally while you work.
+
+**When `node scripts/merge.mjs status` shows a queue, push a draft pull request early.** A heavy `--changed` check holds up other work on the same computer behind `heavy.lock`. [GitHub runs the affected jobs](#github-starts-the-checks) in parallel and repeats new and changed Rust and Playwright cases twenty times. Use [`scripts/try.mjs`](#try-single-tests-at-github) for single tests at GitHub or `--whole <number>` for the whole change.
 
 | When | Who | What |
 |---|---|---|
 | A pull request without a queue | [GitHub starts it](#github-starts-the-checks) | `mise exec -- node scripts/check.mjs --quick --browser`, [the quick check](#the-quick-check) |
-| The same by hand, while working | Its author | `mise exec -- node scripts/check.mjs --changed`. It compares with `origin/main`, so fetch that first. For a step of a stack, name the branch below it after `--changed`. Who changes the page or its tests adds `--browser`. |
+| To see what would run, for a small job that isn't heavy, or when the queue or GitHub is unavailable | Its author | `mise exec -- node scripts/check.mjs --changed`. Add `--list` to see the plan without running it. It compares with `origin/main`, so fetch that first. For a step of a stack, name the branch below it after `--changed`. Who changes the page or its tests adds `--browser`. |
 | Before handing over the final commit with a queue | Its author | [Try the whole change](#try-single-tests-at-github) once, at the top if several go in together. A choice of files can miss a failure elsewhere. |
 | What differs on a Mac | Its author, on a Mac | `mise exec -- node scripts/check.mjs --mac`. On a Mac `--changed` runs that part by itself where the change needs it, and on Linux it says so. |
 | A reviewed pull request | The keeper of `main` | [`node scripts/merge.mjs queue <number>`](#merge-a-change), or `merge <number>` without a queue |
