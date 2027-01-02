@@ -534,6 +534,9 @@ mod tests {
             let before = look(json!([]));
             assert_eq!(before["place"], "github.com/ridgeline/doors", "{before}");
             assert_eq!(before["fields"]["checks_ended_well"], true, "{before}");
+            assert_eq!(before["fields"]["base_revision"], Value::Null);
+            assert_eq!(before["fields"]["files"], Value::Null);
+            assert_eq!(before["data"]["files"], json!([]));
             let part =
                 json!([{ "name": "doors/merge", "version": before["version"], "own": true }]);
             for (nth, ended) in ends.iter().enumerate() {

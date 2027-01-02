@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { withoutSections, type Loaded } from "../api/host.ts";
 import { read } from "../api/paths.ts";
 import type { Artifact, ArtifactDiff, ArtifactEntry, ArtifactSupport } from "../api/types.ts";
@@ -131,6 +131,16 @@ function Reviews({ artifact, parts, supported, entries }: { artifact: Artifact; 
   </Block>;
 }
 
+export function useComparison(artifact: Artifact, support: ArtifactSupport | undefined, link: string | undefined) {
+  const host = useHost();
+  const basis = support?.basis === undefined ? artifact.version : artifact.fields.find(({ name }) => name === support.basis)?.value;
+  const missing = !artifact.version || typeof basis !== "string" || !basis.trim();
+  const path = () => support?.parts.includes("diff") && link && artifact.state === "known" && !missing
+    ? host.comparisonPath(artifact, link) : undefined;
+  const loaded = useRead(useSyncExternalStore(host.subscribe, path, path));
+  return { loaded, missing };
+}
+
 function Diff({ artifact, link, retry, loaded }: { artifact: Artifact; link: string; retry: () => void; loaded: Loaded<ArtifactDiff> }) {
   const host = useHost();
   const path = read.artifactDiff(artifact.id, link, artifact.reading);
@@ -185,8 +195,7 @@ function Targets({ part }: { part: Part | undefined }) {
 }
 
 export function ArtifactReview({ artifact: saved, support, link, retry, stateShown }: { artifact: Artifact; support: ArtifactSupport; link: string | undefined; retry: () => void; stateShown: boolean }) {
-  const diff = useRead(support.parts.includes("diff") && link && saved.state === "known"
-    ? read.artifactDiff(saved.id, link, saved.reading) : undefined);
+  const { loaded: diff, missing } = useComparison(saved, support, link);
   const artifact = withoutSections(saved, decoded<Part>(diff.value?.part)?.withheld);
   const state = artifact.fields.find((field) => field.name === support.state);
   const parts = decoded<{ parts: Parts }>(artifact.details)?.parts ?? {};
@@ -208,7 +217,9 @@ export function ArtifactReview({ artifact: saved, support, link, retry, stateSho
       </div>
       <Reviews artifact={artifact} entries={current} parts={parts} supported={support.parts} />
       {shows("checks") && <Checks artifact={artifact} part={parts.checks} />}
-      {shows("diff") && link && artifact.state === "known" && <Diff artifact={artifact} link={link} retry={retry} loaded={diff} />}
+      {shows("diff") && link && artifact.state === "known" && (missing
+        ? <Block title="Diff"><Notice name="diff" part={undefined} /><Button className="justify-self-start" variant="outline" onClick={retry}>Try again</Button></Block>
+        : <Diff artifact={artifact} link={link} retry={retry} loaded={diff} />)}
       {shows("discussion") && (discussion.length > 0 || partNotice("discussion", parts.discussion)) && <Block title="Comments">
         <Notice name="discussion" part={parts.discussion} />
         {discussion.length > 0 && list(discussion)}

@@ -597,6 +597,26 @@ test("a draft shows the GitHub login and falls back to the exact account ID", as
   assert.equal(artifact.actsAs, id);
 });
 
+test("a missing comparison revision hides a cached patch until the source supplies it", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  artifact.version = "head";
+  const path = paths.read.artifactDiff(artifact.id, "link", artifact.reading);
+  const draw = (base: string) => {
+    artifact.fields = [{ name: "target", type: "text", title: "Target", value: base }];
+    return renderScreen("ArtifactReview", "ArtifactReview", {
+      artifact, support: { family: "change_request", parts: ["diff"], basis: "target" }, link: "link", retry: () => {}, stateShown: true,
+    }, [path], { "/api/session": { signedIn: true, owner: "owner" }, [path]: {
+      part: JSON.stringify({ status: "complete", items: [{ path: "prices.txt", patch: "+3" }] }),
+    } });
+  };
+  const missing = textOf(await draw(" "));
+  assert.match(missing, /Couldn’t read diff.*Try again/);
+  assert.doesNotMatch(missing, /prices.txt/);
+  assert.match(textOf(await draw("base")), /prices.txt/);
+});
+
 test("the review renders an allowed patch without sections refused by the same comparison", async () => {
   const mock = new Mock();
   mock.artifacts.fill();

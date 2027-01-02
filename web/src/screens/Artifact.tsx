@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { together } from "../api/host.ts";
 import { NEW_TASK } from "../api/kept.ts";
@@ -38,7 +38,7 @@ import { ReviewMerge } from "./ReviewMerge.tsx";
 import { Panel, type Asks } from "./Panel.tsx";
 import { activeBot, mergeHelps, nextIsWrong, parsePrData, prNextStep, prState, prWrong, flagSummary, saidOfFlag } from "./pullRequestView.ts";
 import { decoded, postingAs, type Part as ReviewPart } from "../ui/review.ts";
-import { ArtifactReview, Revision } from "./ArtifactReview.tsx";
+import { ArtifactReview, Revision, useComparison } from "./ArtifactReview.tsx";
 import { ChecksList, PrBadge, ReviewersList } from "./PullState.tsx";
 import { reopenPanel } from "./OnTask.tsx";
 import { RestingRules } from "./RulesRest.tsx";
@@ -169,10 +169,7 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
   };
   // A pull request and a flag say in one line where they stand. What that line, the checks and the reviewers say stands nowhere else but in Details.
   const support = kind?.agreedAt && artifact.reviewFiles === kind.shown && artifact.state !== "gone" ? kind.supports : undefined;
-  const comparisonPath = () => support?.parts.includes("diff") && here && artifact.state === "known"
-    ? host.comparisonPath(artifact, here.id) : undefined;
-  const path = useSyncExternalStore(host.subscribe, comparisonPath, comparisonPath);
-  const diff = useRead(path);
+  const { loaded: diff } = useComparison(artifact, support, here?.id);
   const comparison = decoded<ReviewPart>(diff.value?.part);
   const denied = comparison?.source === true;
   useLayoutEffect(() => {
@@ -327,7 +324,7 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
         )}
 
         {support &&
-          <ArtifactReview artifact={artifact} support={support} link={path ? here?.id : undefined} retry={lookAgain} stateShown={Boolean(state || first.some((one) => one.name === support.state))} />}
+          <ArtifactReview artifact={artifact} support={support} link={here?.id} retry={lookAgain} stateShown={Boolean(state || first.some((one) => one.name === support.state))} />}
         {!kind?.supports && pull && pull.checks.length > 0 && <ChecksList checks={pull.checks} pull={verifiedAddress(artifact)} />}
         {!kind?.supports && pull && (pull.reviews.length > 0 || pull.awaited.length > 0) && <ReviewersList data={pull} pull={verifiedAddress(artifact)} />}
 
