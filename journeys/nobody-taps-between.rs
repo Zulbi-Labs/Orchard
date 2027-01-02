@@ -226,10 +226,13 @@ fn an_acceptance_is_neither_lost_nor_doubled() {
     }
 }
 
-/// The kind of the made-up GitHub says how its checks stand: for the first commit that arrives there, for
+/// The artifact type of the made-up GitHub says how its checks stand: for the first commit that arrives there, for
 /// the second one, and so on.
 fn with_checks(desk: &Desk, all: &Value) {
-    let file = desk.place.data().join("kinds/pull/kind.json");
+    let file = desk
+        .place
+        .data()
+        .join("artifact-types/pull/artifact-type.json");
     let mut kind: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
     let fields = kind["fields"].as_array_mut().unwrap();
     for (name, of) in [
@@ -378,7 +381,7 @@ fn a_replaced_run_does_not_stop_the_next_step_after_acceptance() {
     assert_eq!(by(&now, "Implement"), by_checks());
     let artifact = text(&now["pullRequest"]["artifactId"]);
     let read = std::process::Command::new("node")
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../kinds/pull-request"))
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../artifact-types/pull-request"))
         .args(["--input-type=module", "-e", "import { recorded } from './recorded.mjs'; console.log(JSON.stringify(recorded('127327ae2')));"])
         .output().unwrap();
     assert!(

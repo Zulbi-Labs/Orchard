@@ -1,7 +1,7 @@
-// Guards rights, tap, data: a kind runs and acts only after a yes, and once
-// Runs with: outside, kinds
+// Guards rights, tap, data: an artifact type runs and acts only after a yes, and once
+// Runs with: outside, artifact-types
 // In Orchard: yes
-//! Something outside of Orchard through the real Host: a folder with a kind that a stranger wrote, the
+//! Something outside of Orchard through the real Host: a folder with an artifact type that a stranger wrote, the
 //! owner's yes to its files, a link to a task, its news, and an action with one tap.
 
 mod program;
@@ -28,7 +28,7 @@ fn a_kind_runs_only_with_a_yes_and_an_action_happens_once() {
     assert_eq!(shown(&host)["agreedAt"], Value::Null);
     let found = host.get(&find);
     assert_eq!(found["found"], json!([]));
-    assert!(text(&found["problems"][0]).contains("You did not agree to the kind"));
+    assert!(text(&found["problems"][0]).contains("You did not agree to the artifact type"));
     let (status, why) = host.refused("/api/artifacts", &to_link(&outside, "new-menu", &task));
     assert!(
         status == 422 && why.contains("You did not agree"),
@@ -163,7 +163,7 @@ fn a_kind_that_changes_on_the_way_is_not_started() {
     );
     fs::write(&token, script).unwrap();
     let command = json!(["sh", token]);
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         text.replacen("\"icon\"", &format!("\"token\": {command}, \"icon\""), 1)
     });
     let agreed = fs::read(&program).unwrap();
@@ -241,7 +241,7 @@ fn an_agent_links_and_waits_and_the_news_lets_it_go_on() {
     let ask = |tool: &str, given: Value| call(&outside.place, run, tool, &given);
     ask("get_brief", json!({})).unwrap();
 
-    // It says what it means, and no kind knows it.
+    // It says what it means, and no artifact type knows it.
     let nothing = json!({"names": "/nowhere.switch.json", "role": "The switch"});
     let why = ask("link_artifact", nothing).unwrap_err();
     assert!(why.starts_with("Nothing was linked."), "{why}");
@@ -432,6 +432,77 @@ fn bring_news(outside: &Outside, host: &Orchard, artifact: &Value) {
 }
 
 #[test]
+fn the_first_ended_wait_shows_whether_the_owner_must_continue() {
+    for allowed in [false, true] {
+        let (outside, host, _, task, artifact) = waiting_for_news(None);
+        if !allowed {
+            host.tap(
+                "/api/accounts/stand-in/budget",
+                &json!({"budget": "not_set", "was": "no_limit"}),
+            );
+        }
+        host.stop();
+        let (host, hold) =
+            Orchard::start_and_hold_at(&outside.place, "before checking the news account");
+        hold.on();
+        bring_news(&outside, &host, &artifact);
+        hold.until_there();
+        let first = host.task(&task);
+        let step = phase(&first, "Implement");
+        let wait = &step["waitsFor"];
+        assert_eq!(step["run"]["generation"], 1, "{step}");
+        assert_eq!(
+            wait["ended"],
+            "What it waited for has happened: “Somebody turned it off” at “new-menu”.",
+            "{wait}"
+        );
+        if allowed {
+            assert_eq!(wait.get("needsTap"), None, "{wait}");
+        } else {
+            assert!(wait["needsTap"].is_string(), "{wait}");
+        }
+        hold.go_on();
+
+        if !allowed {
+            let after = host.until(&task, "Implement", |step| {
+                step["run"]["generation"] != 1
+                    || step["waitsFor"]["needsTap"]
+                        .as_str()
+                        .is_some_and(|why| why.contains("Decide first what Stand-in may spend"))
+            });
+            assert_eq!(
+                phase(&after, "Implement")["run"]["generation"],
+                1,
+                "{after}"
+            );
+            host.resume(&task, "Implement");
+        }
+        let done = host.until_status(&task, "Implement", "result");
+        assert_eq!(phase(&done, "Implement")["run"]["generation"], 2);
+        host.stop();
+    }
+}
+
+#[test]
+fn resume_names_a_wait_even_before_the_news_arrives() {
+    let (outside, host, project, task, artifact) = waiting_for_news(None);
+    let base = format!("/api/projects/{project}");
+    let pause = format!("{base}/pause");
+    host.tap(&pause, &json!({"newest":0}));
+    let page = host.get(&pause);
+    let line = &page["actions"][0];
+    assert_eq!(line["taskId"], task, "{page}");
+    assert!(text(&line["says"]).contains("wait for news"), "{page}");
+    host.tap(
+        &format!("{base}/go-on"),
+        &json!({"pause":page["newest"],"starts":[]}),
+    );
+    bring_news(&outside, &host, &artifact);
+    host.until_status(&task, "Implement", "result");
+    host.stop();
+}
+
+#[test]
 fn news_asks_again_when_the_sign_in_changed() {
     for name in ["lee", "kim"] {
         let (outside, host, _, task, artifact) = waiting_for_news(Some("kim"));
@@ -563,7 +634,7 @@ fn what_the_owner_did_is_no_news_of_a_stranger() {
     let outside = Outside::new();
     outside.place.script("implement", "write a.txt One\nhang\n");
     // As an event about words of others, somebody else's would be held.
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         let event = r#""events": [
             { "name": "share", "says": "Another share gets it", "when": { "field": "percent", "changes": true }, "suggests": "batch" },
             { "name": "new_owner", "says": "Somebody else looks after it", "when": { "field": "owner", "changes": true }, "suggests": "batch" },"#;
@@ -699,12 +770,12 @@ fn what_waits_says_since_when_it_waits() {
     assert_eq!(since("continue"), goes_on);
 }
 
-/// An agent reads what others wrote apart from what a kind can only say in its own words.
+/// An agent reads what others wrote apart from what an artifact type can only say in its own words.
 #[test]
 fn news_and_the_brief_say_which_words_are_of_others() {
     let outside = Outside::new();
     outside.place.script("implement", "write a.txt One\nhang\n");
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         let event = r#""events": [
             { "name": "new_owner", "says": "Somebody else looks after it", "when": { "field": "owner", "changes": true }, "suggests": "batch" },"#;
         text.replacen("\"events\": [", event, 1)
@@ -930,7 +1001,7 @@ fn a_kind_hears_of_an_accepted_result_and_the_owner_decides() {
 #[test]
 fn orchard_looks_by_itself_and_one_that_fails_fails_alone() {
     let outside = Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         // Without its token it reads what it can.
         text.replace(
             "\"icon\"",
@@ -986,7 +1057,9 @@ fn after_a_crash_nobody_says_that_it_happened_without_knowing_it() {
             )
         });
         if !can_say {
-            outside.rewrite("kind.json", |text| text.replace("\"didIt\": true,", ""));
+            outside.rewrite("artifact-type.json", |text| {
+                text.replace("\"didIt\": true,", "")
+            });
         }
         let host = Orchard::start(&outside.place);
         let task = a_task(&host, &outside);
@@ -1045,7 +1118,7 @@ fn after_a_crash_nobody_says_that_it_happened_without_knowing_it() {
 #[test]
 fn a_moment_during_which_orchard_died_is_not_told_at_once_again() {
     let outside = Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         text.replace("[\"result_accepted\"]", "[\"linked\"]")
     });
     let pid = json!(outside.place.path("moment-pid"));
@@ -1502,7 +1575,7 @@ fn the_browser_of_a_finished_token_command_can_go_on() {
         marker.display()
     );
     let token = json!(["/bin/sh", "-c", script]);
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         text.replace("\"icon\"", &format!("\"token\": {token}, \"icon\""))
     });
     let host = Orchard::start(&outside.place);
@@ -1525,7 +1598,7 @@ fn a_missing_program_did_not_start_the_action() {
     place.program_in_scripts("kind-node", "#!/bin/sh\nexec node \"$@\"\n");
     let program = place.path("tools/kind-node");
     fs::rename(place.scripts().join("kind-node"), &program).unwrap();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         text.replace("\"node\"", "\"kind-node\"")
     });
     let host = Orchard::start(place);
@@ -1610,7 +1683,7 @@ fn what_git_detached_goes_on_after_its_end() {
 #[test]
 fn fifty_newer_drafts_in_a_paused_project_leave_the_old_question_on_home() {
     let outside = Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         text.replace("[\"result_accepted\"]", "[\"linked\"]")
     });
     outside.rewrite("main.mjs", |text| {

@@ -40,7 +40,7 @@ Each word about a point outside Orchard is kept with its source, its number, the
 
 **The owner's yes is a yes to every point before it,** and their no takes every later point with it. Before the tap, the page shows each point that it sets and each no that it overrules.
 
-**A program is no source yet.** The data has a place for one, `connector`, and nothing writes it. A [kind of artifact](../artifact/README.md) that reads a flag does not move a wait. If it ever does, it adds a source and changes no rule.
+**A program is no source yet.** The data has a place for one, `connector`, and nothing writes it. An [artifact type](../artifact/README.md) that reads a flag does not move a wait. If it ever does, it adds a source and changes no rule.
 
 **A merge brings its code only to a step that starts from the base branch,** which is the first phase of a task. A later phase starts from the accepted work before it, and Continue from its last save. So the Host asks git whether that commit contains each accepted commit that the task waited for. If one is missing, or nobody can tell, as after a squash, `startsWithout` names it, nothing starts by itself (`asksFirst`), and the owner can start it all the same. If the merge is clearly missing, they are asked at every phase, otherwise once. Orchard does not bring the merge in.
 

@@ -30,10 +30,13 @@ impl Outside {
             "/../../contracts/artifact/example"
         );
         fs::create_dir_all(there.kind("")).unwrap();
-        for folder in [there.place.data(), there.place.data().join("kinds")] {
+        for folder in [
+            there.place.data(),
+            there.place.data().join("artifact-types"),
+        ] {
             fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
         }
-        for file in ["kind.json", "main.mjs"] {
+        for file in ["artifact-type.json", "main.mjs"] {
             fs::copy(format!("{example}/{file}"), there.kind(file)).unwrap();
         }
         let asked = json!(there.place.path("asked.txt")).to_string();
@@ -52,7 +55,10 @@ impl Outside {
     }
 
     pub fn kind(&self, file: &str) -> PathBuf {
-        self.place.data().join("kinds/switch-file").join(file)
+        self.place
+            .data()
+            .join("artifact-types/switch-file")
+            .join(file)
     }
 
     pub fn rewrite(&self, file: &str, change: impl FnOnce(String) -> String) {

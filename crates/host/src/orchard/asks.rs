@@ -100,15 +100,28 @@ impl Orchard {
         account: &AccountView,
         asks: &store::Asks,
     ) -> Reply<()> {
+        self.model_confirmed(account, asks).await.map(|_| ())
+    }
+
+    /// Dispatch can ask for a missing list. A preview must distinguish
+    /// that case from a list that actually confirms the model.
+    pub(super) async fn model_confirmed(
+        &self,
+        account: &AccountView,
+        asks: &store::Asks,
+    ) -> Reply<bool> {
         if *asks == store::Asks::NOTHING {
-            return Ok(());
+            return Ok(true);
         }
         let current = self.tools.show(account, &[]);
         let asks = asks.clone();
-        let unfit = move |list: &[OfferedModel]| model_issue(&current, list, &asks);
+        let check = move |list: &[OfferedModel]| Some(model_issue(&current, list, &asks));
         let (orchard, id) = (self.clone(), account.id.clone());
-        let why = blocking(move || orchard.tools.known_misfit(&id, unfit)).await?;
-        why.map_or(Ok(()), Err)
+        match blocking(move || orchard.tools.known_misfit(&id, check)).await? {
+            None => Ok(false),
+            Some(None) => Ok(true),
+            Some(Some(why)) => Err(why),
+        }
     }
 
     /// Before the tap that approves work which starts by itself. One that was made before only shows

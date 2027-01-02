@@ -211,7 +211,7 @@ function Inside({ accounts: known, chosen, onPick, onEffort, whyNot, alone = fal
             </h3>
             {!shut && <div id={all}>{arrived.filter((one) => there.includes(one.id)).map((one) => {
               const its = rows.filter((row) => row.account.id === one.id), share = sameShare(its.map(said.share));
-              return <Of key={one.id} account={one} why={whyNot(one)} list={said.list(one)} share={share} asking={said.isAsking(one) && waits(one)}>{its.map((row) => draw(row, "all", undefined, share !== undefined))}</Of>;
+              return <Of key={one.id} account={one} why={one.commandWarning ? one.why : whyNot(one)} list={said.list(one)} share={share} asking={said.isAsking(one) && waits(one)}>{its.map((row) => draw(row, "all", undefined, share !== undefined))}</Of>;
             })}</div>}
           </>
         )}

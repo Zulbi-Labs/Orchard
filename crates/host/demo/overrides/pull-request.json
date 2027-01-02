@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "kind": "orchard/pull-request",
+  "artifactType": "orchard/pull-request",
   "defaults": {
     "actions": {
       "merge": { "starts": { "method": "squash" } }

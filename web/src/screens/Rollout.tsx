@@ -9,7 +9,7 @@ import { Part } from "./Part.tsx";
 
 export const ROLLOUT = "rollout";
 
-/** The flags of a task. Orchard says how one stands that it moves itself, and its kind says it of any other. */
+/** The flags of a task. Orchard says how one stands that it moves itself, and its artifact type says it of any other. */
 export function Rollout({ task, accounts, artifacts }: { task: Task; accounts: Account[] | undefined; artifacts: Opens }) {
   const { plan: { flag }, rollouts, rolloutPlans } = task;
   const flags = flagsOf(task).filter(({ artifact }) => !rollouts.some((one) => one.artifactId === artifact.id && !isOver(one)));

@@ -121,6 +121,7 @@ impl Trial {
         if brief.is_some() {
             let plan = self.0.plan(&task).await?.version;
             let yes = orchard_store::AcceptBrief {
+                limits: None,
                 revision: 1,
                 text: None,
                 newest: 1,
@@ -1781,4 +1782,82 @@ async fn the_checks_read_even_a_late_word_about_the_scope_of_the_same_commit() -
         }
     }
     Ok(())
+}
+
+#[tokio::test]
+async fn checks_can_accept_earlier_work_but_never_finish_a_flagged_change() -> Result<()> {
+    let trial = Trial::open().await?;
+    let task = trial.task(DESIGN).await?;
+    sqlx::query("UPDATE phases SET review=0 WHERE task=?")
+        .bind(&task)
+        .execute(&trial.0.raw)
+        .await?;
+    trial.yes(&task, &ALL, true, 0).await?;
+    bind_flag(&trial, &task).await?;
+    for at in ALL {
+        let (_, handed) = trial.starts().await?;
+        let result = trial.hands_in(&handed, &task, &[], None).await?;
+        if at == BUILD {
+            trial.check(CheckState::Pass).await?;
+        }
+        if at == REVIEW {
+            assert!(trial.found().await?.is_empty());
+            assert!(!trial.checks_first(&task, at).await?);
+            trial.stays_open(&result).await?;
+        } else {
+            assert!(trial.look(&trial.one().await?, &nothing()).await?);
+            assert!(trial.view(&result).await?.decision.unwrap().by_checks);
+        }
+    }
+    Ok(())
+}
+
+async fn bind_flag(trial: &Trial, task: &str) -> Result<()> {
+    // Only the existence of the binding matters to the checks.
+    sqlx::query(
+        "INSERT INTO change_flags(space,task,publication,line,binding)
+        SELECT space,task,1,id,'{}' FROM lines WHERE task=?",
+    )
+    .bind(task)
+    .execute(&trial.0.raw)
+    .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn checks_look_again_if_a_later_step_of_a_flagged_change_already_has_a_yes() -> Result<()> {
+    let trial = Trial::open().await?;
+    let task = trial.task(DESIGN).await?;
+    trial.yes(&task, &ALL, true, 0).await?;
+    bind_flag(&trial, &task).await?;
+    let (_, build) = trial.starts().await?;
+    trial.hands_in(&build, &task, &[], None).await?;
+    trial.check(CheckState::Pass).await?;
+    assert!(trial.look(&trial.one().await?, &nothing()).await?);
+    let (_, verify) = trial.starts().await?;
+    let result = trial.hands_in(&verify, &task, &[], None).await?;
+    assert_eq!(trial.one().await?.result, result);
+
+    // Simulate an accepted review without a worker. The earlier yes still lists it
+    // as following Verify, so only the check at the decision can stop acceptance.
+    let review = trial.0.phases(&task).await?[REVIEW].0.clone();
+    let own = SqliteConnectOptions::new().filename(&trial.0.file);
+    let mut own = own.foreign_keys(false).connect().await?;
+    sqlx::query(
+        "INSERT INTO results(space,id,phase,generation,save,files,publication,summary,gaps,
+            review,decision,decided_by,decided_at,outside)
+        SELECT space,'reviewed',?,1,1,files,publication,'','[]','clear','accepted','owner',at,'[]'
+        FROM results WHERE id=?",
+    )
+    .bind(review)
+    .bind(&result)
+    .execute(&mut own)
+    .await?;
+    trial
+        .owner_has(
+            &result,
+            &nothing(),
+            "Check who gets this change when it goes live.",
+        )
+        .await
 }

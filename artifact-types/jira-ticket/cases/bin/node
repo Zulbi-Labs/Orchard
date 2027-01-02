@@ -1,0 +1,5 @@
+#!/bin/sh
+# check-artifact-type gives a token without an address, and this artifact type needs to know whose token it is.
+PATH=${PATH#*:}
+export ORCHARD_TOKEN="${ORCHARD_TOKEN},acme.atlassian.net,kim@acme.example;of-the-cafe,jira.cafe.example/work"
+exec node "$@"

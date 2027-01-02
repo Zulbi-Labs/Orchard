@@ -1,4 +1,4 @@
-//! Tells the kinds what happened to a task of something that they know. An answer is a draft for the
+//! Tells the artifact types what happened to a task of something that they know. An answer is a draft for the
 //! owner, and nothing waits for it.
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
@@ -18,7 +18,7 @@ impl Orchard {
         let mut closing = self.closing.subscribe();
         loop {
             if let Err(refusal) = self.tell_moments().await {
-                eprintln!("The kinds could not be told: {}", refusal.message);
+                eprintln!("The artifact types could not be told: {}", refusal.message);
             }
             tokio::select! {
                 () = self.moments_soon.notified() => {}
@@ -37,7 +37,7 @@ impl Orchard {
         let mut of_kinds: BTreeMap<_, Vec<_>> = BTreeMap::new();
         let mut unwanted = Vec::new();
         for one in waiting {
-            // The word of a kind that is not there, or has other files, comes with the owner's yes.
+            // The word of an artifact type that is not there, or has other files, comes with the owner's yes.
             let Some(known) = all.named(&one.kind) else {
                 continue;
             };
@@ -103,7 +103,7 @@ impl Orchard {
             Ok(Err(problem)) => Err(problem.why.to_string()),
             Err(why) => Err(why),
         };
-        // Whoever stops Orchard says nothing about the kind.
+        // Whoever stops Orchard says nothing about the artifact type.
         if self.is_closing() {
             let again = self.store.moment_was_not_told(SPACE, one.number);
             return Ok(again.await?);
@@ -121,7 +121,7 @@ impl Orchard {
         let there = there.ok_or_else(|| nothing_here("artifact"))?.artifact;
         let nameable = self.nameable(&one.artifact).await?;
         let proposed = proposed.into_iter().filter_map(|new| {
-            // The kind knows nothing of what is different for the owner, such as that this is hidden or
+            // The artifact type knows nothing of what is different for the owner, such as that this is hidden or
             // that something else stands in for it and has other inputs.
             let action = known.action_at(&there, &new.action)?;
             if action.rests.is_some() {

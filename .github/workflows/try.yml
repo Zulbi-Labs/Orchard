@@ -1,8 +1,8 @@
 # Tries single tests of a branch on one of GitHub's own computers, for whoever would else wait for a place on their own. scripts/try.mjs
-# starts it and reads how it ended. IT IS NO CHECK: it writes no status and no comment, and nothing that decides a merge reads it.
+# starts it and reads how it ended. IT IS NO CHECK: it writes no status and no comment, and can only supply extra copies of tests that the queue runs itself.
 # Its mark is green whenever the try came to an end, also if a test failed. docs/decisions/005-join.md says why it is made like this.
 name: Try
-run-name: Try, which is no check, in place ${{ inputs.place }}
+run-name: Try ${{ inputs.commit }} in place ${{ inputs.place }}
 # GitHub lets only somebody start this who may write to the repository.
 on:
   workflow_dispatch:

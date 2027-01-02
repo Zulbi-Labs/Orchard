@@ -89,7 +89,7 @@ Only a cancellation can be replaced across different job names. For the same com
 - **Once the yes has ended nothing waits for them.** What failed or did not run is still named, and the Lead accepts nothing past one that failed.
 - **Work without a pull request waits for none.**
 
-The [rule](../../crates/core/src/request_checks.rs) and the [step](../../crates/store/src/request_checks.rs) have [a test](../../journeys/request-checks.rs) for each line. The kind says [how its checks stand](../../contracts/artifact/README.md#its-checks).
+The [rule](../../crates/core/src/request_checks.rs) and the [step](../../crates/store/src/request_checks.rs) have [a test](../../journeys/request-checks.rs) for each line. The artifact type says [how its checks stand](../../contracts/artifact/README.md#its-checks).
 
 ## Conditions
 

@@ -8,7 +8,7 @@ One worker plays the tests of `tests/browser` in one page after the other, becau
 
 ## The Host's words
 
-- Types come from [`types.rs`](../crates/host/src/types.rs). Change them there and run `ORCHARD_WRITE_TYPES=1 cargo test -p orchard-host --lib types`. Never edit `generated.ts` or `fixtures/host`.
+- Change the contract in [`types.rs`](../crates/host/src/types.rs) and run `pnpm contract` to refresh the editor after a Rust change. Installation and page commands generate `src/api/generated.ts` automatically, so leave it out of commits and never edit it or `fixtures/host` by hand.
 - Only [`host.ts`](src/api/host.ts) talks to the Host. Read with `useRead`, change with `useChange`, and never show success before the answer. Do not take something as missing before the read that names it is here.
 - A state that the page does not know counts as no answer ([`known.ts`](src/api/known.ts)). A new read needs its line there.
 - Only the Host's inbox says that something needs the owner. Never work that out from other facts.
@@ -34,7 +34,7 @@ One worker plays the tests of `tests/browser` in one page after the other, becau
 - Which steps make up a phase is said once, in `phasesOf` ([`phases.ts`](src/ui/phases.ts)). The workflow says it (`partOf`), and a flat list is one phase. Whose agent goes on with a step only the Host knows (`sameAgent`). Never work that out from `sharesAgent` or the last run.
 - Brief and design are two texts with a yes each. Which revision is which, and how each is called, is said once in [`design.ts`](src/ui/design.ts). A tap about a step sends that step's `yes`, never the number of the approval, because both count from 1 ([022](../docs/decisions/022-design-phase.md)). Which review stands with a version is said there too, and whether another one can be left out only the Host says (`reviewAgain`).
 - What the review of a change found, what the owner chooses and what is sent is worked out once, in [`findings.ts`](src/screens/findings.ts). The two views of it, beside the code and in the code, only arrange the same [`Finding`](src/screens/ChangeReview.tsx). So a test of a rule plays in both. The note that the tap sends never has a word of the reviewer.
-- The steps of an artifact's bar come from its kind (`steps` in `kind.json`) and the Host says which are reached. The page knows none by name.
+- The steps of an artifact's bar come from its artifact type (`steps` in `artifact-type.json`) and the Host says which are reached. The page knows none by name.
 - The thread of a reviewer is not offered, because what counts is what it found. An address that names it still opens it.
 - Without room for both, a panel has the place of the page and the task stays behind it, unseen ([`routes.tsx`](src/routes.tsx)). What the owner read there still counts, so a newer result has to be read. Its effects are off, and tests see its elements unless they ask for visible ones.
 
@@ -73,7 +73,7 @@ One worker plays the tests of `tests/browser` in one page after the other, becau
 - [`look.ts`](src/ui/look.ts) runs before anything is drawn, so it imports nothing.
 - [`sw.js`](public/sw.js) must never keep a page or an answer, or a later version could not replace it.
 
-## The panel of a kind
+## The panel of an artifact type
 
 A stranger's page in a closed frame ([`Panel.tsx`](src/screens/Panel.tsx), [the contract](../contracts/artifact/README.md#the-panel)). It only asks. Every question it leads to is the page's own.
 

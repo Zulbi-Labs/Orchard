@@ -1,4 +1,4 @@
-//! A shop with a flag in a file, a number in another one, and a small kind that says what runs there.
+//! A shop with a flag in a file, a number in another one, and a small artifact type that says what runs there.
 //! Whoever uses it turns the clock.
 #![allow(dead_code)] // Each journey uses its own part of this.
 

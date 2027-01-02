@@ -18,7 +18,7 @@ const at = (of: Task, address: string, project?: Project) => {
 };
 
 test("a task is at one step, from its design to its merge", () => {
-  const opened = { state: "opened", resultId: "res-review" };
+  const opened = { state: "opened", resultId: "res-review", holdsAccepted: true };
   const done = [phase("build", "done"), phase("review", "done")];
   assert.equal(now(task([phase("build", "blocked")], { design: { latest: { number: 1 } } })), "design");
   assert.equal(now(task([phase("build", "working"), phase("review", "blocked")])), "phase-build");
@@ -29,7 +29,8 @@ test("a task is at one step, from its design to its merge", () => {
   assert.equal(now(task(done)), "merged", "without a place at GitHub there is nothing to send");
   assert.equal(now(task(done, { pullRequest: { state: "half", resultId: "res-review" } }), github), "pull-request");
   assert.equal(now(task(done, { pullRequest: opened }), github), "reviewers");
-  assert.equal(now(task(done, { pullRequest: { ...opened, resultId: "res-before" } }), github), "pull-request", "the one there has an older result");
+  assert.equal(now(task(done, { pullRequest: { ...opened, resultId: "res-before" } }), github), "reviewers", "the same files were reviewed again");
+  assert.equal(now(task(done, { pullRequest: { ...opened, resultId: "res-before", holdsAccepted: false } }), github), "pull-request", "the one there has an older result");
   assert.equal(now(task(done, { pullRequest: opened, plan: { merged: ["res-review"] } }), github), "merged");
   assert.equal(now(task(done, { onlyReads: true }), github), "ok", "what changed nothing goes nowhere");
 });

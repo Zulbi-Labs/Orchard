@@ -28,6 +28,8 @@ pub const BEFORE_HOLDS: &[&str] = &[
     "ALTER TABLE artifact_actions DROP COLUMN merge_grounds",
     "ALTER TABLE artifact_actions DROP COLUMN only_link",
     "ALTER TABLE action_requests DROP COLUMN previous_try",
+    "DROP TRIGGER limits_person",
+    "DROP TRIGGER limits_person_removed",
     "DROP TRIGGER needs_person_insert",
     "DROP TRIGGER needs_person_update",
     "DROP INDEX needs_person_once",

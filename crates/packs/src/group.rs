@@ -13,7 +13,7 @@ type Spawn = fn(&mut Command) -> io::Result<Child>;
 type Force = fn(&Child);
 static GUARD: std::sync::OnceLock<(Start, Spawn, Force)> = std::sync::OnceLock::new();
 
-/// Installed once by the Host before any kind, extension or check runs.
+/// Installed once by the Host before any artifact type, extension or check runs.
 pub fn guard_programs(start: Start, spawn: Spawn, force: Force) {
     GUARD.set((start, spawn, force)).expect("only one Host");
 }

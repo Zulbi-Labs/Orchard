@@ -76,6 +76,7 @@ impl Orchard {
                 let nobody = match self.standing(worker).await?.is_for {
                     RunFor::Task { .. } => "Nothing else starts in this task",
                     RunFor::Lead { .. } => "This Lead does not start again",
+                    RunFor::ReviewRequest { .. } => "No other agent reads this review",
                     RunFor::Logs { .. } => "No other agent reads these logs",
                     RunFor::Thread => "This thread does not go on",
                 };
@@ -133,6 +134,7 @@ impl Orchard {
                 let title = project.map(|project| format!("Lead of {}", project.name));
                 ("a Lead".into(), title)
             }
+            RunFor::ReviewRequest { .. } => ("a review reader".into(), None),
             RunFor::Logs { .. } => ("a log reader".into(), None),
             RunFor::Thread => ("a thread".into(), Some("Thread".into())),
         };

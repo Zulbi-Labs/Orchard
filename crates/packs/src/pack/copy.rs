@@ -97,6 +97,7 @@ impl Snapshot {
                     step.clone()
                 }
                 None if edit.id.is_none() && preset(name) && edit.lane == "Build" => Step {
+                    ask_me: vec![],
                     name: name.into(),
                     phase: None,
                     phase_optional: None,

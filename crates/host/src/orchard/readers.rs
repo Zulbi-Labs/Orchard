@@ -598,7 +598,7 @@ impl Orchard {
         let kinds = linked.for_access();
         let mut earlier = vec![];
         if !kinds.is_empty() {
-            // A stopped rule normally leaves a one-time question. Never offer a tap the kind cannot take.
+            // A stopped rule normally leaves a one-time question. Never offer a tap the artifact type cannot take.
             for (there, unavailable) in linked.unavailable() {
                 if !there.links.iter().any(|link| {
                     link.confirmed

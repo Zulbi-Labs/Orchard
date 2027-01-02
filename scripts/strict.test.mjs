@@ -3,7 +3,7 @@
 // Which changes are strict, with changes that are made up. check.test.mjs and merge.test.mjs have what follows from that.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -27,7 +27,8 @@ test("the files that hold the rules make a change strict, by what they decide", 
     ["crates/host/src/orchard/checks.rs", "start"], ["crates/host/src/orchard/accounts.rs", "start"], ["crates/host/src/orchard/owner.rs", "rights,start"], ["crates/host/src/owner.rs", "rights"], ["scripts/github/checks.mjs", "rights"], ["scripts/github/before-job.sh", "rights"],
     ["crates/runner/src/git/publish.rs", "rights"], ["crates/runner/src/git/command.rs", "rights,start"], ["crates/host/src/orchard/threads.rs", "rights,start"], ["crates/store/src/threads.rs", "rights,start"], ["crates/host/src/orchard/previews.rs", "start"], ["crates/host/src/orchard/previews/linux.rs", "start"], ["crates/host/src/orchard/merges.rs", "rights,start"], ["crates/host/src/orchard/mod.rs", "rights,start"],
     ["crates/store/src/requests.rs", "rights"], ["crates/store/src/proposals.rs", "rights,start"], ["crates/store/src/artifact_actions.rs", "rights"], ["crates/store/src/drafts.rs", "rights"], ["crates/store/src/drafted.rs", "rights"], ["crates/store/src/draft_rights.rs", "rights"], ["crates/store/src/host.rs", "rights,start"], ["crates/host/src/orchard/upstream.rs", "rights"], ["crates/host/src/orchard/brief.rs", "rights"], ["crates/store/src/read.rs", "rights,start"], ["crates/store/src/artifact_links.rs", "rights,start"], ["crates/store/src/archives.rs", "data,rights"], ["crates/packs/src/kind.rs", "rights"],
-    ["web/src/ui/shown.ts", "rights"], ["web/playwright.config.ts", "rights"], ["web/playwright.panel.config.ts", "rights"], ["web/vite.config.ts", ""], ["scripts/on-a-mac.mjs", "rights"], ["scripts/lane.mjs", "rights"], ["scripts/repeat.mjs", "rights"], ["kinds/deployment/kind.json", "rights"], ["kinds/deployment/look.mjs", "rights"], ["kinds/pull-request/act.mjs", "rights"], ["kinds/flag-file/main.py", "rights"], ["kinds/new/main.mjs", "rights"], ["kinds/jira-ticket/check.mjs", ""], ["kinds/jira-ticket/stand-in.mjs", "data,rights"], ["kinds/jira-ticket/panel.html", ""], ["kinds/jira-ticket/cases/a.json", "data,rights"], ["extensions/new/main.mjs", "rights"],
+    ["kinds/a/kind.json", "rights"], ["kinds/a/cases/check.json", "data,rights"],
+    ["web/src/ui/shown.ts", "rights"], ["web/playwright.config.ts", "rights"], ["web/playwright.panel.config.ts", "rights"], ["web/vite.config.ts", ""], ["scripts/on-a-mac.mjs", "rights"], ["scripts/lane.mjs", "rights"], ["scripts/repeat.mjs", "rights"], ["artifact-types/deployment/artifact-type.json", "rights"], ["artifact-types/deployment/look.mjs", "rights"], ["artifact-types/pull-request/act.mjs", "rights"], ["artifact-types/flag-file/main.py", "rights"], ["artifact-types/new/main.mjs", "rights"], ["artifact-types/jira-ticket/check.mjs", ""], ["artifact-types/jira-ticket/stand-in.mjs", "data,rights"], ["artifact-types/jira-ticket/panel.html", ""], ["artifact-types/jira-ticket/cases/a.json", "data,rights"], ["extensions/new/main.mjs", "rights"],
     ["web/src/ui/deciding.tsx", "rights"], ["web/src/ui/panel.ts", "rights"], ["web/src/screens/Panel.tsx", "rights"], ["web/src/components/dropdown-menu.tsx", "rights"], ["web/package.json", "rights"], ...["check.mjs", "try-panel.ts", "typecheck.mjs", "offline.mjs"].map(name => [`web/scripts/${name}`, "rights"]), ["web/scripts/look.ts", ""], ["Cargo.toml", "start"], ["Cargo.lock", ""],
     ["crates/core/src/initiative.rs", "rights"], ["crates/core/src/document.rs", "rights"], ["crates/host/src/orchard/fault.rs", "start"], ["extensions/run-checks/guard.mjs", "rights"],
     ["crates/runner/src/adapter/models.rs", "start"], ["crates/runner/src/adapter/left.rs", "start"], ["crates/core/src/limit.rs", "rights,start"], ["crates/store/src/limits.rs", "rights,start"], ["crates/host/src/orchard/limits.rs", "rights,start"], ["crates/runner/src/adapter/stand_in.rs", ""], ["crates/store/src/favorites.rs", ""], ["crates/host/src/types/page.rs", ""], ["crates/host/src/orchard/demo/story.rs", ""], ["crates/host/demo/story.json", ""], ["web/src/screens/Home.tsx", ""], ["scripts/tidy.mjs", ""], ["scripts/near.mjs", ""], ["scripts/tidy.test.mjs", ""], ["scripts/github/checks.test.mjs", ""], ["scripts/github/runner.sh", "rights"], ["scripts/chance-issues.mjs", "rights"], ["scripts/bundle_rules.py", "rights"], ["scripts/new.mjs", "rights"], ["scripts/trunk.mjs", "rights"], ["scripts/check", "rights"], ["docs/handoff.md", ""], ["contracts/bundle/README.md", ""],
@@ -254,7 +255,8 @@ test("a test of Python, one in a folder below and one that a loop makes on its l
     ...["test('a', (t) => {\n  t.skip();\n});\n", "test('a', { \"skip\": true }, () => {});\n", "for (const b of []) test('a', () => {});\n"].map(text => ["web/tests/unit/a.test.ts", "// Guards tap: x\nimport a;\ntest('a', () => {});\n", `// Guards tap: x\nimport a;\n${text}`, "rights"]),
     ["journeys/a.rs", "// Guards tap: x\n#![cfg(unix)]\nuse b;\n#[test]\nfn a() {}\n", "// Guards tap: x\nuse b;\n#[test]\n#[ignore]\nfn a() {}\n", "rights"], ["journeys/a.rs", "// Guards tap: x\n#![cfg(unix)]\nuse b;\n#[test]\nfn a() {}\n", "// Guards tap: x\n#![cfg(any())]\nuse b;\n#[test]\nfn a() {}\n", "rights"],
     ["journeys/a.rs", "// Guards tap: x\n#![cfg(unix)]\nuse b;\n#[test]\nfn a() {}\n", "// Guards tap: x\nuse b;\n#![cfg(unix)]\n#[test]\nfn a() {}\n", ""], ["scripts/a/cases.py", python, python.replace("    def test_b", "    @pytest.mark.xfail\n    def test_b"), "rights,start"],
-    ["kinds/a/check.mjs", "// Guards leaves: x\nimport a;\nassert(a);\n", "", "rights"], ["kinds/a/check.py", "# Guards data: x\nimport a\n", "# Guards nothing\nimport a\n", "data"], ["kinds/a/check.mjs", "// Guards leaves: x\nimport a;\nassert(a);\n", "// Guards leaves: x\nimport a;\nassert(b);\n", "rights"],
+    ["kinds/a/check.mjs", "// Guards leaves: x\nassert(a);\n", "", "rights"],
+    ["artifact-types/a/check.mjs", "// Guards leaves: x\nimport a;\nassert(a);\n", "", "rights"], ["artifact-types/a/check.py", "# Guards data: x\nimport a\n", "# Guards nothing\nimport a\n", "data"], ["artifact-types/a/check.mjs", "// Guards leaves: x\nimport a;\nassert(a);\n", "// Guards leaves: x\nimport a;\nassert(b);\n", "rights"],
   ]) folder({ [file]: before }, (its) => {
     its.write(file, now);
     assert.equal(its.now(), is, `${file}: ${now}`);
@@ -447,8 +449,10 @@ test("the tests inside of the files that hold the rules of an area guard it too"
 
 test("each area has guards, and all of them are there", () => {
   for (const area of AREAS) assert(guardsOfAreas([area]).length > 3, area);
-  for (const name of guardsOfAreas(AREAS)) assert(["journeys", "crates/runner/tests", "crates/host/tests", "crates/packs/tests"].some(folder => existsSync(join(root, folder, `${name}.rs`))), name);
+  const folders = ["journeys", ...readdirSync(join(root, "crates")).map(crate => `crates/${crate}/tests`)];
+  for (const name of guardsOfAreas(AREAS)) assert(folders.some(folder => existsSync(join(root, folder, `${name}.rs`))), name);
   for (const file of hostTestsOfAreas(AREAS)) assert(existsSync(join(root, file)), file);
+  assert(guardsOfAreas(["data"]).includes("migration-files"));
   assert(guardsOfAreas(["rights"]).includes("let-a-bot-merge") && guardsOfAreas(["start"]).includes("only_gateway") && guardsOfAreas(["data"]).includes("killed-host"));
 });
 
@@ -477,7 +481,7 @@ test("a new item cannot take the place of a name that this file already uses", (
 });
 
 for (const [file, areas] of [
-  ["kinds/shop/cases/check.json", "data,rights"], ["kinds/shop/stand-in.mjs", "data,rights"], ["extensions/x/plugin.json", "rights"], ["web/src/components/command.tsx", "rights"], ["web/src/screens/answer.ts", "rights,start"],
+  ["artifact-types/shop/cases/check.json", "data,rights"], ["artifact-types/shop/stand-in.mjs", "data,rights"], ["extensions/x/plugin.json", "rights"], ["web/src/components/command.tsx", "rights"], ["web/src/screens/answer.ts", "rights,start"],
   ["web/src/ui/use.ts", "data,rights"], ["web/src/api/host.ts", "data,rights"], ["crates/host/src/types.rs", ALL],
   ["packs/shop/pack.json", "rights,start"], ["packs/shop/workflows/ship/workflow.json", "rights,start"], ["packs/shop/routing.json", ""],
   ["crates/store/Cargo.toml", ALL], ["web/tests/host/orchard.ts", ALL], ["web/tests/unit/page.ts", ALL], ["web/mock/server.ts", ALL],
@@ -495,8 +499,8 @@ test("a crate may not turn its tests off unnoticed", () => {
 });
 
 for (const [ext, code] of [["mjs", "assert(a);\nassert(b);\n"], ["py", "assert a\nassert b\n"]]) {
-  test(`one case can go from a kind's check.${ext} without taking its mark with it`, () => {
-    const file = `kinds/a/check.${ext}`, mark = `${ext === "py" ? "#" : "//"} Guards rights, data: once\n`;
+  test(`one case can go from an artifact type's check.${ext} without taking its mark with it`, () => {
+    const file = `artifact-types/a/check.${ext}`, mark = `${ext === "py" ? "#" : "//"} Guards rights, data: once\n`;
     folder({ [file]: mark + code }, ({ write, now }) => {
       write(file, mark + code.split("\n")[0] + "\n");
       assert.equal(now(), "data,rights");

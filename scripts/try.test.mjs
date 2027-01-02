@@ -19,7 +19,7 @@ const of = (...tests) => readWhat({ tests });
 
 test("only files of tests and plain names can be sent, and what a shell or a log could obey cannot", () => {
   for (const one of ["journeys/one-tap.rs", "journeys/one-tap.rs it_works", "crates/core/src/lib.rs wait::*", "crates/runner/tests/process.rs below::a", "web/tests/browser/ask.spec.ts", "web/tests/host/one-tap.spec.ts a tap (phone)", "scripts/merge.test.mjs nothing merges that is a draft, goes elsewhere", "scripts/github/parts.test.mjs"]) assert.equal(of(one).tests.length, 1, one);
-  for (const one of ["", " ", "x", "journeys/one-tap", "/etc/passwd", "../journeys/one-tap.rs", "journeys/../x.rs", "journeys/a.rs;id", "journeys/$(id).rs", "--help", "-x.rs", "scripts/merge.mjs", "scripts/x/merge.test.mjs", "web/tests/panel/a.spec.ts", "web/playwright.config.ts", "kinds/x/a.test.mjs",
+  for (const one of ["", " ", "x", "journeys/one-tap", "/etc/passwd", "../journeys/one-tap.rs", "journeys/../x.rs", "journeys/a.rs;id", "journeys/$(id).rs", "--help", "-x.rs", "scripts/merge.mjs", "scripts/x/merge.test.mjs", "web/tests/panel/a.spec.ts", "web/playwright.config.ts", "artifact-types/x/a.test.mjs",
     "journeys/a.rs a b", "journeys/a.rs a;b", "journeys/a.rs -x", "scripts/a.test.mjs $(id)", "scripts/a.test.mjs `id`", "scripts/a.test.mjs --eval", "scripts/a.test.mjs a\nb", "scripts/a.test.mjs a\"b", "scripts/a.test.mjs a\\b", "scripts/a.test.mjs a|b", "scripts/a.test.mjs a&b", "scripts/a.test.mjs a>b", `scripts/a.test.mjs ${"a".repeat(201)}`, 5, null]) {
     assert.throws(() => of(one), /is no file of tests|is no name of a test|is a text/, String(one));
   }

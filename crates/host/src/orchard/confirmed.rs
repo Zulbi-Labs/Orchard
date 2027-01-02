@@ -23,14 +23,14 @@ use super::{
     acting::{self, Asked, Last, account_of},
     kinds::{AllKinds, Known},
     nothing_here,
-    owner::{Did, did, outdated, tap},
+    owner::{Acceptance, Did, did, outdated, tap},
     runner,
     runs::now,
     sending::blocked,
 };
 use crate::types::{
-    AcceptanceEffect, Artifact, ChangeDecision, ChangeDecisions, ConfirmMerge, DecideChanges,
-    MergeOffer, MergeReview, MergeReviewStep, WithdrawMerge,
+    AcceptanceEffect, AcceptanceKind, Artifact, ChangeDecision, ChangeDecisions, ConfirmMerge,
+    DecideChanges, MergeOffer, MergeReview, MergeReviewStep, WithdrawMerge,
 };
 
 pub(super) const LOWER_MERGE: &str = "Orchard will ask again if the lower merge changes this comparison or brings in a different commit.";
@@ -87,6 +87,9 @@ impl Orchard {
         known: &Known,
         there: &store::ArtifactView,
     ) -> Reply<String> {
+        if let Some(why) = store::place_rest(&there.place) {
+            return Ok(why.into());
+        }
         let kind = known.of_kind(there);
         let places = known.draft_places(there);
         let at = store::ReviewAt {
@@ -295,7 +298,22 @@ impl Orchard {
         let change = task
             .change_of_result(&read.subject.result)
             .ok_or_else(|| outdated("the result"))?;
-        self.linked_merges(&change, &read.subject.result).await
+        let result = Acceptance::Only
+            .result(&change)
+            .filter(|r| r.id == read.subject.result)
+            .ok_or_else(|| outdated("the result"))?;
+        self.consequences(&change, &result, None).await
+    }
+
+    async fn refresh_audience(&self, all: &AllKinds, read: &Read) -> Reply<()> {
+        let task = self.task_view(&read.subject.task).await?;
+        if let Some(change) = task.change_of_result(&read.subject.result)
+            && let Some((_, binding)) = self.binding_for(&change, None).await?
+            && let Some(id) = self.store.flag_to_read(SPACE, &binding).await?
+        {
+            let _ = self.look_now(all, &id).await;
+        }
+        Ok(())
     }
 
     pub(super) async fn open_merge(&self, artifact: &str) -> Reply<MergeReview> {
@@ -360,7 +378,15 @@ impl Orchard {
             }
             Place::Free | Place::Out => {}
         }
-        for merge in merges.iter().filter(|one| !one.fact.then.is_empty()) {
+        for merge in &merges {
+            if merge.fact.kind == AcceptanceKind::Exposure {
+                acceptance.push(' ');
+                acceptance.push_str(&merge.says);
+                continue;
+            }
+            if merge.fact.then.is_empty() {
+                continue;
+            }
             acceptance.push(' ');
             acceptance.push_str(&merge.says);
             acceptance.push_str(" Withdrawing this confirmation does not stop that rule.");
@@ -473,6 +499,7 @@ impl Orchard {
             .ok_or_else(|| nothing_here("artifact"))?
             .artifact;
         let read = self.read_merge(all.usable(&there.kind)?, &there).await?;
+        self.refresh_audience(&all, &read).await?;
         let owner_turn = self.owner_turn.lock().await;
         did(self
             .store
@@ -607,7 +634,12 @@ fn decisions(done: store::ListDecision) -> ChangeDecisions {
 }
 
 impl Orchard {
-    async fn list_read(&self, all: &AllKinds, pick: &store::Pick) -> Reply<Option<(Read, String)>> {
+    async fn list_read(
+        &self,
+        all: &AllKinds,
+        pick: &store::Pick,
+        refresh: bool,
+    ) -> Reply<Option<(Read, String, Option<String>)>> {
         let there = self
             .store
             .artifact(SPACE, &pick.artifact)
@@ -626,11 +658,18 @@ impl Orchard {
             .await?
             .ok_or_else(|| outdated("the review"))?;
         let facts = if basis.accepted {
-            "[]".to_owned()
+            vec![]
         } else {
-            effects(&self.acceptance_merges(&read).await?)
+            if refresh {
+                self.refresh_audience(all, &read).await?;
+            }
+            self.acceptance_merges(&read).await?
         };
-        Ok(Some((read, facts)))
+        let audience = facts
+            .iter()
+            .find(|one| one.fact.kind == AcceptanceKind::Exposure)
+            .map(|one| one.says.clone());
+        Ok(Some((read, effects(&facts), audience)))
     }
 
     pub(super) async fn decide_list(
@@ -689,7 +728,7 @@ impl Orchard {
             if list.shown.is_some() && self.look_with(turn, &all, id).await.is_err() {
                 continue;
             }
-            if let Ok(row) = self.list_read(&all, pick).await {
+            if let Ok(row) = self.list_read(&all, pick, list.shown.is_some()).await {
                 prepared.insert(pick.line.clone(), row);
             }
         }
@@ -697,7 +736,8 @@ impl Orchard {
             .iter()
             .map(|(line, row)| {
                 let reading = match row {
-                    Some((read, facts)) => store::ListRow::Reviewed {
+                    Some((read, facts, audience)) => store::ListRow::Reviewed {
+                        audience: audience.as_deref(),
                         at: read.at(),
                         effects: facts,
                     },
@@ -725,7 +765,7 @@ impl Orchard {
         if list.shown.is_some() {
             self.changed();
             for row in done.rows.iter().filter(|r| r.refused.is_none()) {
-                if let Some(Some((read, _))) = prepared.get(&row.line) {
+                if let Some(Some((read, _, _))) = prepared.get(&row.line) {
                     self.rules_soon(&read.artifact);
                 }
             }

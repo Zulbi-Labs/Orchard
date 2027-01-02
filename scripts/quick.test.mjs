@@ -4,7 +4,7 @@
 import { PROGRAMS, programIn, programsAt, wrongPrograms } from "./programs.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -36,6 +36,28 @@ test("each file of Rust has guards, and one that nobody knows has all of them", 
   assert(files.length > 100);
   for (const file of files) assert(guardsOf([file], known).length > 0, file);
   assert.deepEqual(guardsOf(["docs/handoff.md", "crates/host/README.md", "web/src/App.tsx"], known), []);
+});
+
+test("owner actions and their samples keep the checks of their parent modules", async () => {
+  const { partOf, testsWith } = await import("./rust-files.mjs");
+  const { areasOf } = await import("./strict.mjs");
+  const { whatToCheck } = await import("./what-to-check.mjs");
+  const checks = file => {
+    const targets = file.startsWith("journeys/") ? testsWith(root, packages, file)
+      : partOf(root, packages, file).map(({ crate, kind, target }) => ({ crate, kind, target }));
+    return {
+      targets, guards: guardsOf([file], known), areas: areasOf([{ file, decides: true }]),
+      need: whatToCheck([file], {}, () => targets),
+    };
+  };
+  for (const folder of ["crates/host/src/orchard/owner", "journeys/host/samples"]) {
+    const parent = checks(folder + ".rs");
+    assert(parent.targets.length > 0, folder);
+    for (const name of readdirSync(join(root, folder)).filter(name => name.endsWith(".rs"))) {
+      const file = folder + "/" + name;
+      assert.deepEqual(checks(file), parent, file);
+    }
+  }
 });
 
 test("a journey can keep tests in another module beside it without creating a second program", t => {

@@ -1,5 +1,5 @@
 // Guards room, leaves: no pack leads out of its folder, and none writes into the terminal
-// Runs with: kinds
+// Runs with: artifact-types
 // In Orchard: yes
 //! Real folders, starting from the examples in `contracts/pack` and `contracts/bundle`.
 

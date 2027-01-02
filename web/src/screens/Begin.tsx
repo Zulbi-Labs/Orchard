@@ -1,9 +1,9 @@
-import { fullFor, ProjectWait } from "./ProjectLimits.tsx";
+import { ChangeLimit, fullFor, ProjectWait } from "./ProjectLimits.tsx";
 import { Commit } from "../ui/comparison.tsx";
 import { useEffect, useReducer, useState, type ReactNode } from "react";
 import * as paths from "../api/paths.ts";
 import type { Loaded } from "../api/host.ts";
-import type { CheckNews, Continue, Message, Phase, Start, Task, WouldBring } from "../api/types.ts";
+import type { Account, CheckNews, Continue, Message, Phase, Start, Task, WouldBring } from "../api/types.ts";
 import { Button } from "../components/button.tsx";
 import { Tick } from "../components/choice.tsx";
 import { Decide } from "../frame/Bar.tsx";
@@ -164,7 +164,7 @@ export function Begin({ phase, view }: { phase: Phase; view: TaskView }) {
   const change = useChange(`phase ${phase.id}`);
   const last = phase.run;
   // After a run it is that one's, and a new run is news of its own.
-  const whyNot = notReady;
+  const whyNot = (account: Account) => account.commandWarning ? undefined : notReady(account);
   const known = useUsual(view, whyNot, phase);
   const { usual, sure } = known;
   // Whoever goes on in this phase with the same account is asked for the same.
@@ -244,7 +244,9 @@ export function Begin({ phase, view }: { phase: Phase; view: TaskView }) {
     return (
       <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-label={`Continue ${phase.name}`}>
         <h2 id={`begin-${phase.id}`} tabIndex={-1} className="text-title font-semibold">You interrupted the worker</h2>
-        {last.interrupted?.why ? <ProjectWait project={project} reason={last.interrupted.why} /> : <p role="status">{GOES_ON_SOON}</p>}
+        {last.interrupted?.why ? <p className="note">
+          <Inert text={last.interrupted.why} />{last.interrupted.projectLimit && <> · <ChangeLimit projectId={task.projectId} /></>}
+        </p> : <p role="status">{GOES_ON_SOON}</p>}
         <Waiting phase={phase} task={task} title="It gets this first" />
         <Decide><Stop phase={phase} task={task} word /></Decide>
       </section>
@@ -321,6 +323,7 @@ export function Begin({ phase, view }: { phase: Phase; view: TaskView }) {
       <Waiting phase={phase} task={task} title="The next worker gets this first" />
       <DesignWaits view={view} />
       <AgentLine does={whatItDoes(task, [phase])} accounts={accounts} of={agent} phase={phase} whyNot={whyNot} />
+      {account?.commandWarning && account.why && <p role="status" className="note"><Inert text={account.why} /> You can try once with the sandbox on.</p>}
       <Plan task={task} />
       {phase.startsWithout && (
         <p className="note">
@@ -345,10 +348,10 @@ export function Begin({ phase, view }: { phase: Phase; view: TaskView }) {
       )}</More>
       {phase.designs && !phase.review && <ByHand view={view} />}
       {phase.id === task.designing?.needsReview && <p className="text-muted-foreground">You can also read the design and <button type="button" className="link" onClick={() => view.design({ at: "design" })}>approve it without a review</button>.</p>}
-      <Decide next={<Follows view={view} />}><Act look={account?.limit ? "plain" : "go"} change={change} shown={shown} off={off} {...askingFirst(account)} onAct={(was) => {
+      <Decide next={<Follows view={view} />}><Act look={account?.limit || account?.commandWarning || project?.limits?.warning ? "plain" : "go"} change={change} shown={shown} off={off} {...askingFirst(account)} onAct={(was) => {
         const on = was.accounts.find((a) => a.id === chosen);
         if (!was.design || !was.base || !on) return;
-        const start = { ...(was.warning && { warning: was.warning }), ...chosenAccount(on), ...sentAsks(was.takes), publication: was.design.number, plan: was.plan, generation: was.worker?.generation ?? 0, baseCommit: was.base, earlier: was.earlier.map((r) => r.id), waiting: was.waiting.map((m) => m.id), ...(was.reads !== undefined && { design: was.reads }), ...was.pause };
+        const start = { ...(was.warning && { warning: was.warning }), ...chosenAccount(on), ...(on.ready?.commandWarning && { commandWarning: on.ready.commandWarning }), ...sentAsks(was.takes), publication: was.design.number, plan: was.plan, generation: was.worker?.generation ?? 0, baseCommit: was.base, earlier: was.earlier.map((r) => r.id), waiting: was.waiting.map((m) => m.id), ...(was.reads !== undefined && { design: was.reads }), ...was.pause };
         const then = { say: `${on.name} is working on ${phase.name}.${agent.receipt(on.name)}`, shows: paths.read.task(task.id), sent: agent.draft, next: () => view.open() };
         if (!was.worker) return void change.send<Task, Start>(paths.phase(phase.id) + "/start", { ...start, ...(agent.keeps && { keep: true }) }, then);
         void change.send<Task, Continue>(paths.phase(phase.id) + "/continue", {
@@ -357,7 +360,7 @@ export function Begin({ phase, view }: { phase: Phase; view: TaskView }) {
         }, then);
       }}>
         {/* The way will stand behind it: "Start with Claude Code of the whole team". */}
-        <span>{account?.limit || project?.limits?.warning ? "Try anyway" : anew ? `Review ${anew}` : verb}{account && <> with <Inert text={account.name} /></>}</span>
+        <span>{account?.limit || account?.commandWarning || project?.limits?.warning ? "Try anyway" : anew ? `Review ${anew}` : verb}{account && <> with <Inert text={account.name} /></>}</span>
       </Act></Decide>
     </section>
   );

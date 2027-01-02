@@ -1,7 +1,7 @@
-// Guards rights, leaves: what a kind may say and do, and no secret gets out in its words
-// Runs with: kinds
+// Guards rights, leaves: what an artifact type may say and do, and no secret gets out in its words
+// Runs with: artifact-types
 // In Orchard: yes
-//! The example of the contract, and what a kind must not say.
+//! The example of the contract, and what an artifact type must not say.
 #![cfg(unix)]
 
 use std::{
@@ -93,7 +93,7 @@ fn the_example_fits() {
 /// Its recorded cases go stale unnoticed otherwise, as when a reading gets another field.
 fn fits(kind: &str) {
     let path = std::env::var("PATH").unwrap();
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kinds");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifact-types");
     let work = TempDir::new().unwrap();
     let fits = check_kind_of_artifact(&folder.join(kind), work.path(), &path);
     let fits = fits.unwrap_or_else(|all| panic!("{kind}: {all:?}"));
@@ -109,7 +109,7 @@ fn the_kind_of_a_flag_in_a_file_fits() {
 #[test]
 #[cfg_attr(on_a_mac_too, doc = "It locks and replaces a file")]
 fn a_look_at_another_operation_cannot_stand_for_a_lost_answer() {
-    let folder = copy_kind(&contract().join("../../kinds/flag-file"));
+    let folder = copy_kind(&contract().join("../../artifact-types/flag-file"));
     change(&folder, "cases/end.json", |case| {
         case["steps"][4]["ask"]["operation"] = json!("another");
     });
@@ -128,9 +128,9 @@ fn a_kind_that_the_contract_refuses_does_not_load() {
     let refused = read(&contract().join("refused.json"));
     let mut tried = 0;
     for one in refused.as_array().unwrap() {
-        if one["file"] == "kind.json" {
+        if one["file"] == "artifact-type.json" {
             let folder = example();
-            change(&folder, "kind.json", |kind| {
+            change(&folder, "artifact-type.json", |kind| {
                 let changes = one["change"].as_object().unwrap().clone();
                 kind.as_object_mut().unwrap().extend(changes);
             });
@@ -146,7 +146,7 @@ fn a_kind_that_the_contract_refuses_does_not_load() {
 #[test]
 fn the_way_to_delete_it_is_no_action_and_no_action_can_take_its_name() {
     let folder = example();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["share"] = json!({"field": "percent", "set": {"action": "set_percent", "input": "percent"},
             "off": {"when": [{"field": "percent", "atMost": 0}], "action": "set_percent",
                 "input": {"percent": 0}}});
@@ -158,7 +158,7 @@ fn the_way_to_delete_it_is_no_action_and_no_action_can_take_its_name() {
     assert!(kind.action("end").is_none(), "only the owner's tap has it");
     assert!(kind.actions.iter().all(|one| one.name != "end"));
 
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         let mut other = kind["actions"][0].clone();
         other["name"] = "end".into();
         kind["actions"].as_array_mut().unwrap().push(other);
@@ -170,7 +170,7 @@ fn the_way_to_delete_it_is_no_action_and_no_action_can_take_its_name() {
             .contains("cannot have an action with the name end")
     );
     // Without a way to delete it that name is one like any other.
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind.as_object_mut().unwrap().remove("ends");
     });
     assert!(Kind::load(folder.path()).unwrap().action("end").is_some());
@@ -179,8 +179,8 @@ fn the_way_to_delete_it_is_no_action_and_no_action_can_take_its_name() {
 #[test]
 fn only_a_program_that_checks_the_comparison_can_act_on_it() {
     let folder = example();
-    let here = contract().join("../../kinds/pull-request/kind.json");
-    let file = folder.path().join("kind.json");
+    let here = contract().join("../../artifact-types/pull-request/artifact-type.json");
+    let file = folder.path().join("artifact-type.json");
     fs::copy(here, &file).unwrap();
     let head = "ab".repeat(20);
     let answer = json!({"comparison":{"number":1,"repository":"a/b","base":"main","head":head,"tip":"cd".repeat(20),"from":"ef".repeat(20),"queue":false}});
@@ -194,7 +194,7 @@ fn only_a_program_that_checks_the_comparison_can_act_on_it() {
         |kind: &Kind, at: &str| asked(|ask| kind.comparison(ask, "github.com/pr", at, "one"));
     let seen = read(&kind, &head).unwrap();
     assert!(read(&kind, &"ff".repeat(20)).is_err());
-    change(&folder, "kind.json", |value| {
+    change(&folder, "artifact-type.json", |value| {
         value.as_object_mut().unwrap().remove("comparison");
     });
     let older = Kind::load(folder.path()).unwrap();
@@ -224,7 +224,7 @@ fn a_kind_can_say_what_stands_in_the_way_of_a_merge() {
         "unopposed": [{"field": "percent", "atMost": 0}],
         "checked": [{"field": "test", "is": "passed"}],
         "reviewed": [{"field": "approvals", "atLeast": 1}]});
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         let fields = kind["fields"].as_array_mut().unwrap();
         fields.push(json!({"name": "held", "title": "Held", "type": "yes_no"}));
         fields.push(json!({"name": "by", "title": "By", "type": "text"}));
@@ -262,21 +262,21 @@ fn a_kind_can_say_what_stands_in_the_way_of_a_merge() {
     ];
     for (name, value, why) in wrong {
         let mut before = Value::Null;
-        change(&folder, "kind.json", |kind| {
+        change(&folder, "artifact-type.json", |kind| {
             before = kind["merge"].clone();
             kind["merge"][name] = value;
         });
         let said = Kind::load(folder.path()).unwrap_err().to_string();
         assert!(said.contains(why), "{name}: {said}");
-        change(&folder, "kind.json", |kind| kind["merge"] = before);
+        change(&folder, "artifact-type.json", |kind| kind["merge"] = before);
     }
     // Somebody can put it on hold in the last moment, and only this lets Orchard say so.
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["actions"][0]["asksBefore"] = json!(false);
     });
     let said = Kind::load(folder.path()).unwrap_err().to_string();
     assert!(said.contains("asksBefore"), "{said}");
-    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kinds");
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifact-types");
     let merge = |kind| Kind::load(&own.join(kind)).unwrap().merge;
     assert_eq!(merge("pull-request").unwrap().hold, "on_hold");
     assert!(merge("flag-file").is_none());
@@ -284,7 +284,7 @@ fn a_kind_can_say_what_stands_in_the_way_of_a_merge() {
 #[test]
 fn a_kind_with_drafts_says_what_one_is_what_was_one_and_which_action_ends_it() {
     let folder = example();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         let fields = kind["fields"].as_array_mut().unwrap();
         for (name, of) in [("draft", "yes_no"), ("ever", "yes_no"), ("again", "number")] {
             fields.push(json!({"name": name, "title": name, "type": of}));
@@ -305,16 +305,18 @@ fn a_kind_with_drafts_says_what_one_is_what_was_one_and_which_action_ends_it() {
         ("again", json!("ever")),
         ("again", json!("gone")),
     ] {
-        let good = fs::read_to_string(folder.path().join("kind.json")).unwrap();
-        change(&folder, "kind.json", |kind| match wrong.is_null() {
-            true => drop(kind["draft"].as_object_mut().unwrap().remove(name)),
-            false => kind["draft"][name] = wrong.clone(),
+        let good = fs::read_to_string(folder.path().join("artifact-type.json")).unwrap();
+        change(&folder, "artifact-type.json", |kind| {
+            match wrong.is_null() {
+                true => drop(kind["draft"].as_object_mut().unwrap().remove(name)),
+                false => kind["draft"][name] = wrong.clone(),
+            }
         });
         assert!(Kind::load(folder.path()).is_err(), "{name}: {wrong}");
-        fs::write(folder.path().join("kind.json"), good).unwrap();
+        fs::write(folder.path().join("artifact-type.json"), good).unwrap();
     }
     // Neither the action that ends a draft nor any other one may be moved by a schedule.
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["share"] = json!({"field": "percent",
             "set": {"action": "set_percent", "input": "percent"},
             "off": {"when": [{"field": "state", "is": "off"}], "action": "set_percent",
@@ -322,7 +324,7 @@ fn a_kind_with_drafts_says_what_one_is_what_was_one_and_which_action_ends_it() {
     });
     let why = Kind::load(folder.path()).unwrap_err().to_string();
     assert!(why.contains("both draft and share"), "{why}");
-    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kinds");
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifact-types");
     let draft = |kind| Kind::load(&own.join(kind)).unwrap().draft;
     assert_eq!(draft("pull-request").unwrap().ends, "make_ready");
     assert!(draft("flag-file").is_none());
@@ -335,7 +337,7 @@ fn values(all: Value) -> Values {
 }
 
 fn steps(kind: &str, now: Value) -> Vec<bool> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kinds");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifact-types");
     let kind = Kind::load(&folder.join(kind)).unwrap();
     kind.steps_at(&values(now))
         .map(|(_, reached)| reached)
@@ -359,7 +361,7 @@ fn each_step_stands_for_itself_until_the_last_one_is_reached() {
     assert_eq!(flag(json!({"state": "off", "percent": 100})), [false; 3]);
 }
 
-/// The Host makes an unknown of it, and `check-kind` tells the author.
+/// The Host makes an unknown of it, and `check-artifact-type` tells the author.
 #[test]
 fn a_reading_that_the_contract_refuses_is_unknown_and_fails_its_case() {
     let refused = read(&contract().join("refused.json"));
@@ -539,7 +541,7 @@ fn only_a_program_that_never_started_did_surely_nothing() {
     assert!(matches!(kind.did_it(ask, &act).0, Acted::Unsure(_)));
 }
 
-/// The kind is told where the commit is, and nothing of the task or the owner's folder.
+/// The artifact type is told where the commit is, and nothing of the task or the owner's folder.
 #[test]
 fn what_opens_a_pull_request_is_told_only_where_the_commit_is() {
     let folder = example();
@@ -548,7 +550,7 @@ fn what_opens_a_pull_request_is_told_only_where_the_commit_is() {
         {"name": "text", "title": "Text", "type": "long_text"},
         {"name": "draft", "title": "As a draft", "type": "yes_no"},
     ]);
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["creates"] = json!({"from": "commit", "title": "Open", "says": "Opens it.",
             "input": input, "changes": "It is open.", "seenByOthers": true, "canBeUndone": false});
     });
@@ -604,8 +606,8 @@ fn what_opens_a_pull_request_is_told_only_where_the_commit_is() {
 
     let example = example();
     fs::copy(
-        folder.path().join("kind.json"),
-        example.path().join("kind.json"),
+        folder.path().join("artifact-type.json"),
+        example.path().join("artifact-type.json"),
     )
     .unwrap();
     let why = why(&example);
@@ -628,7 +630,7 @@ fn a_kind_is_asked_about_a_part_only_if_it_knows_parts() {
     let folder = example();
     fs::remove_file(folder.path().join("main.mjs")).unwrap();
     fs::write(folder.path().join("main.cjs"), RECORDS).unwrap();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["command"] = json!(["node", "./main.cjs"]);
         kind["parts"] = json!({"title": "Job", "outcomes": {"timed_out": "ran out of time"}});
     });
@@ -729,7 +731,7 @@ fn a_kind_is_asked_about_a_change_only_if_it_can_tell() {
     let folder = example();
     fs::remove_file(folder.path().join("main.mjs")).unwrap();
     fs::write(folder.path().join("main.cjs"), RECORDS).unwrap();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["command"] = json!(["node", "./main.cjs"]);
         kind["contains"] = json!(true);
     });
@@ -801,7 +803,9 @@ fn a_kind_is_asked_about_a_change_only_if_it_can_tell() {
         let (_, seen) = look(&["c1"], Some(bad.clone()));
         assert!(matches!(seen, Seen::Unknown(..)), "{bad}: {seen:?}");
     }
-    change(&folder, "kind.json", |kind| kind["contains"] = json!(false));
+    change(&folder, "artifact-type.json", |kind| {
+        kind["contains"] = json!(false)
+    });
     let (_, seen) = look(&[], Some(json!([])));
     assert!(matches!(seen, Seen::Unknown(..)), "{seen:?}");
 }
@@ -818,7 +822,7 @@ fn a_number_in_an_older_answer_is_no_case_of_one() {
         says({ done: true });
     "#;
     fs::write(folder.path().join("main.cjs"), program).unwrap();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["command"] = json!(["node", "./main.cjs"]);
         kind["measures"] = json!(true);
     });
@@ -863,7 +867,7 @@ fn a_kind_is_asked_what_a_failed_check_said_only_if_it_has_checks() {
     let folder = example();
     fs::remove_file(folder.path().join("main.mjs")).unwrap();
     fs::write(folder.path().join("main.cjs"), RECORDS).unwrap();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["command"] = json!(["node", "./main.cjs"]);
         let fields = kind["fields"].as_array_mut().unwrap();
         fields.push(
@@ -944,7 +948,7 @@ fn a_kind_is_asked_what_a_failed_check_said_only_if_it_has_checks() {
         json!([{"name": "unit", "says": "no", "repair": "now"}]),
     );
     refused(true, json!(vec![json!({"name": "unit", "says": "no"}); 9]));
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind.as_object_mut().unwrap().remove("checks");
     });
     refused(true, good);
@@ -956,7 +960,7 @@ fn a_kind_is_asked_how_a_number_was_only_if_it_measures() {
     let folder = example();
     fs::remove_file(folder.path().join("main.mjs")).unwrap();
     fs::write(folder.path().join("main.cjs"), RECORDS).unwrap();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["command"] = json!(["node", "./main.cjs"]);
         kind["measures"] = json!(true);
     });
@@ -1033,7 +1037,9 @@ fn a_kind_is_asked_how_a_number_was_only_if_it_measures() {
         bad[name] = value;
         refused(hour, bad);
     }
-    change(&folder, "kind.json", |kind| kind["measures"] = json!(false));
+    change(&folder, "artifact-type.json", |kind| {
+        kind["measures"] = json!(false)
+    });
     refused(hour, good);
 }
 
@@ -1046,19 +1052,21 @@ fn a_share_names_a_way_to_give_it_and_one_to_take_it_away() {
         "set": {"action": "set_percent", "input": "percent"},
         "off": {"when": [{"field": "percent", "atMost": 0}], "action": "set_percent", "input": {"percent": 0}}
     });
-    change(&folder, "kind.json", |kind| kind["share"] = share.clone());
+    change(&folder, "artifact-type.json", |kind| {
+        kind["share"] = share.clone()
+    });
     let kind = Kind::load(folder.path()).unwrap();
     let way = kind.share.unwrap();
     let now = |fields: Value| way.now(&values(fields));
     assert_eq!(now(json!({"percent": 25})), Some(25.0));
     assert_eq!(now(json!({"percent": 0})), Some(0.0));
     assert_eq!(now(json!({"state": "on"})), None);
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["actions"][0]["later"] = json!({"happened": [{"field": "state", "is": "on"}]});
     });
     assert!(Kind::load(folder.path()).is_err());
     // A schedule asks nobody for a hold.
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         let action = kind["actions"][0].as_object_mut().unwrap();
         action.remove("later");
         action["name"] = json!("merge_more");
@@ -1070,7 +1078,7 @@ fn a_share_names_a_way_to_give_it_and_one_to_take_it_away() {
     assert!(said.contains("counts as a merge"), "{said}");
     // The words that turn it off can be an order for a bot.
     for (says, is_fine) in [("Off", true), ("/merge", false)] {
-        change(&folder, "kind.json", |kind| {
+        change(&folder, "artifact-type.json", |kind| {
             let mut tell = kind["actions"][0].clone();
             kind["actions"][0]["name"] = json!("set_percent");
             tell["name"] = json!("tell");
@@ -1094,7 +1102,7 @@ fn a_share_names_a_way_to_give_it_and_one_to_take_it_away() {
 /// Whoever cannot tell whether it is off cannot tell its share.
 #[test]
 fn a_flag_that_is_off_has_no_share_whatever_its_rule_says() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kinds/flag-file");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifact-types/flag-file");
     let way = Kind::load(&folder).unwrap().share.unwrap();
     let now = |fields: Value| way.now(&values(fields));
     assert_eq!(now(json!({"state": "off", "percent": 50})), Some(0.0));
@@ -1103,11 +1111,13 @@ fn a_flag_that_is_off_has_no_share_whatever_its_rule_says() {
     assert_eq!(now(json!({"state": "on"})), None);
 }
 
-/// Whoever writes a kind that can tell has to show each answer, and both turns.
+/// Whoever writes an artifact type that can tell has to show each answer, and both turns.
 #[test]
 fn a_kind_that_can_tell_shows_every_answer_in_its_cases() {
     let folder = example();
-    change(&folder, "kind.json", |kind| kind["contains"] = json!(true));
+    change(&folder, "artifact-type.json", |kind| {
+        kind["contains"] = json!(true)
+    });
     let why = why(&folder);
     for needs in [
         "answer yes",
@@ -1137,13 +1147,13 @@ fn only_an_action_with_a_later_outcome_can_say_that_it_only_asked() {
         settings: &Values::new(),
         merges: false,
     };
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["command"] = json!(["node", "./main.cjs"]);
     });
     let kind = Kind::load(folder.path()).unwrap();
     let (acted, _) = asked(|ask| kind.act(ask, &act));
     assert!(matches!(acted, Acted::Unsure(why) if why.contains("needs later")));
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["actions"][0]["later"] = json!({"happened": [{"field": "state", "is": "on"}]});
     });
     let kind = Kind::load(folder.path()).unwrap();
@@ -1221,7 +1231,7 @@ fn change_program(folder: &TempDir, change: impl FnOnce(&str) -> String) {
 #[test]
 fn a_case_names_an_entry_that_it_has_read() {
     let folder = example();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         let about = json!({"name": "about", "title": "Because of", "type": "text", "optional": true, "entries": ["remark"]});
         kind["actions"][0]["input"]
             .as_array_mut()
@@ -1396,7 +1406,7 @@ fn requests_to_the_outside_are_the_recorded_ones() {
 fn a_kind_has_nothing_that_its_files_do_not_show() {
     let folder = example();
     for hidden in ["./.git/main.mjs", "./.DS_Store", "./.Git/main.mjs"] {
-        change(&folder, "kind.json", |kind| {
+        change(&folder, "artifact-type.json", |kind| {
             kind["command"] = json!(["node", hidden])
         });
         let why = Kind::load(folder.path()).unwrap_err().to_string();
@@ -1532,7 +1542,7 @@ fn only_a_kind_that_has_settings_hears_of_them() {
     );
     assert_eq!(heard(&kind, Some(&titles)), from_before);
 
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["settings"] =
             json!([{"name": "column", "title": "Column", "type": "text", "value": "Review"}]);
     });
@@ -1548,7 +1558,7 @@ fn only_a_kind_that_has_settings_hears_of_them() {
 #[test]
 fn a_kind_cannot_report_success_without_asking() {
     let folder = example();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         for action in kind["actions"].as_array_mut().unwrap() {
             action["asksBefore"] = true.into();
         }
@@ -1576,7 +1586,7 @@ fn a_kind_cannot_report_success_without_asking() {
 #[test]
 fn only_a_kind_with_a_merge_says_that_somebody_holds_it() {
     let folder = example();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         kind["actions"][0]["asksBefore"] = true.into();
     });
     let says = r#"console.log('{"held":"the label"}\n{"done":true}')"#;
@@ -1597,7 +1607,7 @@ fn only_a_kind_with_a_merge_says_that_somebody_holds_it() {
     };
     let acted = says(&folder);
     assert!(matches!(acted, Acted::Refused(_)), "{acted:?}");
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         let fields = kind["fields"].as_array_mut().unwrap();
         fields.push(json!({"name": "held", "title": "Held", "type": "yes_no"}));
         kind["merge"] = json!({"hold": "held", "heldBy": "owner",
@@ -1617,7 +1627,7 @@ fn only_a_kind_with_a_merge_says_that_somebody_holds_it() {
 #[test]
 fn a_program_that_ends_before_it_asked_says_how_it_ended() {
     let folder = example();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         for action in kind["actions"].as_array_mut().unwrap() {
             action["asksBefore"] = true.into();
         }
@@ -1643,7 +1653,7 @@ fn a_program_that_ends_before_it_asked_says_how_it_ended() {
 #[test]
 fn the_same_words_only_count_as_a_refusal_when_the_program_refused() {
     let folder = example();
-    change(&folder, "kind.json", |kind| {
+    change(&folder, "artifact-type.json", |kind| {
         for action in kind["actions"].as_array_mut().unwrap() {
             action["asksBefore"] = true.into();
         }
@@ -1672,4 +1682,21 @@ fn the_same_words_only_count_as_a_refusal_when_the_program_refused() {
         assert_eq!(acted, Acted::Refused("The last check failed.".into()));
         assert_eq!(refused, by_program);
     }
+}
+
+#[test]
+fn only_the_one_description_that_was_read_can_be_approved() {
+    let folder = example();
+    let new = folder.path().join("artifact-type.json");
+    let old = folder.path().join("kind.json");
+    let read = Kind::load(folder.path()).unwrap();
+    fs::copy(&new, &old).unwrap();
+    assert!(Kind::load(folder.path()).is_err());
+    assert!(read.files().is_err());
+    fs::remove_file(&new).unwrap();
+    assert!(read.files().is_err());
+    let previous = Kind::load(folder.path()).unwrap();
+    assert!(previous.files().is_ok());
+    fs::write(&old, "{}").unwrap();
+    assert!(previous.files().is_err());
 }

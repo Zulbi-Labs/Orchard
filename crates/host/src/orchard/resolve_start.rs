@@ -157,15 +157,23 @@ pub(super) fn resolve_start(
         When::Propose | When::Confirm => Moment::Approve,
         When::Tap => Moment::Start,
     };
+    // A task tap is checked against the warning again under the owner lock and
+    // before launch. No earlier approval can carry that choice.
+    if account.command_warning.is_some() && at != When::Tap {
+        return Err(stop(
+            account.why.as_deref().unwrap_or("Choose another tool."),
+        ));
+    }
     let mut payer = available(account);
     // A direct tap can use a confirmed login whose tool omits the team. It
     // supplies no evidence for an approval that can start later.
     if at == When::Tap
-        && account.available
+        && (account.available || account.command_warning.is_some())
         && account.kept.is_none()
         && account.asking != Some(true)
         && account.plugin.is_none()
-        && step.payer.flatten().is_none()
+        && (step.payer.flatten().is_none()
+            || (account.command_warning.is_some() && account.signed_in.is_some()))
     {
         payer = Payer::Same;
     }
@@ -474,6 +482,65 @@ mod tests {
                 is_default: Some(true),
             }],
         )
+    }
+
+    #[test]
+    fn a_command_warning_stops_even_an_old_approval_for_the_same_person() {
+        let (mut account, list) = claude();
+        account.available = false;
+        account.command_warning = Some("this version".into());
+        account.why = Some("Choose another tool.".into());
+        let agent = Agent {
+            account_id: account.id.clone(),
+            asks: None,
+        };
+        let accounts = [(account, list)];
+        let start = |at, who| {
+            resolve_start(
+                Step {
+                    own: Some(&agent),
+                    payer: Some(Some(who)),
+                    ..Step::default()
+                },
+                at,
+                &accounts,
+            )
+        };
+        assert!(start(When::Tap, "first").is_ok());
+        assert!(start(When::Tap, "other").is_err());
+        for at in [
+            When::Confirm,
+            When::Legacy(Moment::Start),
+            When::Approved(Moment::Start),
+            When::Approved(Moment::Retry),
+            When::Resume(Moment::Start),
+        ] {
+            assert_eq!(start(at, "first").unwrap_err().why, "Choose another tool.");
+        }
+    }
+
+    #[test]
+    fn an_old_approval_hits_the_command_warning_before_a_missing_model() {
+        let (mut account, list) = claude();
+        account.available = false;
+        account.command_warning = Some("this version".into());
+        account.why = Some("Choose another tool.".into());
+        let agent = Agent {
+            account_id: account.id.clone(),
+            asks: None,
+        };
+        let step = Step {
+            name: "Build",
+            own: Some(&agent),
+            payer: Some(Some("first")),
+            same: true,
+            conversation: Some(None),
+            ..Step::default()
+        };
+        let wait =
+            resolve_start(step, When::Legacy(Moment::Start), &[(account, list)]).unwrap_err();
+        assert_eq!(wait.why, "Build. Choose another tool.");
+        assert_eq!(wait.model, None);
     }
 
     #[test]

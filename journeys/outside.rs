@@ -1,4 +1,4 @@
-//! A kind of artifact that exists only in these journeys: a letter that people correct and sign. No
+//! An artifact type that exists only in these journeys: a letter that people correct and sign. No
 //! program runs. The case itself says what a look saw.
 
 use orchard_core::{
@@ -121,7 +121,7 @@ pub fn as_the_kind_has_it(action: &str, digest: &str) -> CanAct {
     }
 }
 
-/// `digest` stands for the files of the kind.
+/// `digest` stands for the files of the artifact type.
 pub fn letters(digest: &str) -> OfKind {
     let field = |name: &str, of, per_version| Field {
         name: name.into(),
@@ -172,7 +172,7 @@ pub fn letters(digest: &str) -> OfKind {
     }
 }
 
-/// The same kind for places where a letter can be unfinished, which is what Orchard calls a draft.
+/// The same artifact type for places where a letter can be unfinished, which is what Orchard calls a draft.
 pub fn unfinished_letters(digest: &str) -> OfKind {
     let mut kind = letters(digest);
     let more = [
@@ -338,6 +338,11 @@ pub async fn grant_at_the_end(
         .unwrap();
     assert_eq!(access.change, Some(false));
     let links = orchard_store::ApprovalLinks {
+        reviews: None,
+        now: 0,
+        places: Default::default(),
+        behind: None,
+        limits: None,
         kinds: [(ids.artifact.clone(), kind.clone())].into(),
         choices: vec![orchard_store::LinkChoice {
             link: ids.link.clone(),

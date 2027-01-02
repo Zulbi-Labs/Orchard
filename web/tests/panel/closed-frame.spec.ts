@@ -45,7 +45,7 @@ const NOTHING_TO_SEE: Record<string, string[]> = { chromium: ["preconnect", "spe
 
 /**
  * What still gets out of Safari, and Orchard cannot close: a panel written for it can tell a stranger what
- * it shows. The owner reads that before they allow a kind. If one of them fails, Safari has closed it.
+ * it shows. The owner reads that before they allow an artifact type. If one of them fails, Safari has closed it.
  */
 const GETS_OUT: Record<string, string[]> = { webkit: ["preconnect", "WebRTC of a frame's text"] };
 

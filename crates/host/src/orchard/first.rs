@@ -123,12 +123,13 @@ impl Orchard {
         phase: &str,
         account: &str,
         head: Option<Checked>,
+        seen: Option<&str>,
     ) -> Reply<Ready> {
         let (view, position) = self.phase_in_task(phase).await?;
         if view.summary.phases[position].status == Status::LeftOut {
             return Err(refused(No::PhaseLeftOut));
         }
-        let account = self.usable(account).await?;
+        let account = self.usable_for(account, seen).await?;
         let base = view.phases[position].base.clone();
         // Only a first phase starts at the base branch, and the first one after the design does too.
         let base = match head.filter(|_| base.is_none() && view.begins(position)) {

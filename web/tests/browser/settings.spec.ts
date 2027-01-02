@@ -14,13 +14,18 @@ for (const colorScheme of ["light", "dark"] as const) {
     ]);
     await audit(page);
 
-    for (const address of ["settings/appearance", "settings/notifications", "accounts", "connected-tools", "packs", "kinds", "settings/person", "settings/projects", "settings/storage"]) {
+    for (const address of ["settings/appearance", "settings/notifications", "accounts", "connected-tools", "packs", "artifact-types", "settings/person", "settings/projects", "settings/storage"]) {
       await page.goto(`${orchard.url}#/${address}`);
       await expect(page.locator("#main h1").filter({ visible: true })).toBeVisible();
       // The list stays beside each of them. A phone has room for one of the two.
       if (!phone()) await expect(nav.locator("[aria-current=page]")).toHaveAttribute("href", `#/${address}`);
       await audit(page);
     }
+
+    await page.goto(`${orchard.url}#/kinds`);
+    await expect(page.getByRole("heading", { level: 1, name: "Artifact types", exact: true })).toBeVisible();
+    if (!phone()) await expect(nav.locator("[aria-current=page]")).toHaveAttribute("href", "#/artifact-types");
+    await audit(page);
   });
 }
 
@@ -192,7 +197,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     const color = (word: string) => examples.getByText(word, { exact: true }).evaluate((el) => getComputedStyle(el).color);
     const added = await color("+ Added"), removed = await color("− Removed");
     const failed = await color("Failed"), needs = await color("Needs you"), working = await color("Working");
-    for (const address of ["settings/appearance", "work", "needs-you", "kinds", "tasks/t-late?show=changes", "tasks/t-late?show=checks", "tasks/t-aside", "tasks/t-replay?show=design"]) {
+    for (const address of ["settings/appearance", "work", "needs-you", "artifact-types", "kinds", "tasks/t-late?show=changes", "tasks/t-late?show=checks", "tasks/t-aside", "tasks/t-replay?show=design"]) {
       await page.goto(`${orchard.url}#/${address}`);
       await expect(page.locator("#main [aria-busy=true]").filter({ visible: true })).toHaveCount(0);
       await expect(page.locator("#main h1").filter({ visible: true })).toBeVisible();

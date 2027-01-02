@@ -73,6 +73,8 @@ pub struct GoesOnThen {
     /// After a usage limit, as the owner chose it for the account.
     pub limited: Vec<ToGoOn>,
     pub flags: Vec<WaitingFlag>,
+    /// Named for information only. Ending the setting changes these tasks' limits.
+    pub asks_again: BTreeSet<String>,
 }
 
 /// One of [`GoesOnThen`], as it was on screen: a phase with the yes or the run that it is about, or a
@@ -146,9 +148,23 @@ async fn holders(
         .bind(action.name())
         .bind(id)
         .bind(also)
-        .fetch_all(tx)
+        .fetch_all(&mut *tx)
         .await?;
     let mut all: Vec<_> = rows.into_iter().map(|row| read(action, row)).collect();
+    if !matches!(about, About::Project(_)) {
+        all.extend(
+            crate::task_limits::holders(
+                tx,
+                space,
+                action,
+                tasks,
+                id,
+                also,
+                matches!(about, About::Phase(_)),
+            )
+            .await?,
+        );
+    }
     all.sort_by_key(|one| one.level);
     Ok(all)
 }
@@ -415,10 +431,17 @@ impl Store {
         };
         let then = goes_on_then(&mut tx, space, action, number).await?;
         let now = then.shown();
-        if now.iter().collect::<BTreeSet<_>>() != shown || !lets.is_subset(&shown) {
+        if now.iter().collect::<BTreeSet<_>>() != shown
+            || !lets.is_subset(&shown)
+            || lets.iter().any(|(_, about)| about == "review")
+        {
             return Ok(Refusal::Outdated.into());
         }
         let drafts = held_drafts(&mut tx, space).await?;
+        let reviews = match action {
+            Action::Start | Action::Answer => held_reviews(&mut tx, space).await?,
+            _ => BTreeSet::new(),
+        };
         let turn = tick(&mut tx).await?;
         let ended = sqlx::query(
             "UPDATE needs_person SET ended_at=?, ended_by=? WHERE space=? AND number=?
@@ -452,6 +475,7 @@ impl Store {
             .await?;
         }
         keep(&mut tx, space, &then, &lets).await?;
+        keep_reviews(&mut tx, space, &reviews).await?;
         keep_drafts(&mut tx, space, &drafts).await?;
         tap.record(&mut tx, &what, &number.to_string(), project.as_deref())
             .await?;
@@ -471,7 +495,11 @@ impl GoesOnThen {
         let flags = self.flags.iter();
         let flags = flags.map(|one| (one.rollout.clone(), step(one)));
         let agents = starts.chain(continues).chain(limited);
-        agents.chain(flags).collect()
+        let review = self
+            .asks_again
+            .iter()
+            .map(|id| (id.clone(), "review".into()));
+        agents.chain(flags).chain(review).collect()
     }
 }
 
@@ -525,6 +553,7 @@ pub(crate) async fn resting(tx: &mut SqliteConnection, space: &str, task: &str) 
         continues: artifact_links::resting(tx, space).await?,
         limited: limits::resting(tx, space).await?,
         flags: vec![],
+        asks_again: BTreeSet::new(),
     };
     (all.starts).retain(|one| one.task == task);
     (all.continues).retain(|one| one.task == task);
@@ -559,6 +588,7 @@ pub(crate) async fn resting(tx: &mut SqliteConnection, space: &str, task: &str) 
 pub(crate) async fn resting_outside(tx: &mut SqliteConnection, space: &str) -> Result<Resting> {
     let mut rests = Resting {
         drafts: held_drafts(tx, space).await?,
+        reviews: held_reviews(tx, space).await?,
         ..Resting::default()
     };
     for one in waiting(tx, space).await? {
@@ -567,6 +597,62 @@ pub(crate) async fn resting_outside(tx: &mut SqliteConnection, space: &str) -> R
         }
     }
     Ok(rests)
+}
+
+// No later tap separates a waiting review from the next one. As with a draft,
+// loosening a setting or leaving an initiative cannot release what rested there.
+async fn held_reviews(tx: &mut SqliteConnection, space: &str) -> Result<BTreeSet<(i64, Action)>> {
+    type Right = (i64, String, String, bool, Option<String>);
+    let rows: Vec<Right> = sqlx::query_as(
+        "SELECT DISTINCT r.number,r.task,r.builder,r.answer,s.artifact FROM review_rights r
+         LEFT JOIN sendings s ON s.space=r.space AND s.task=r.task AND s.by_design=r.draft
+            AND s.artifact IS NOT NULL AND s.later IS NULL
+         WHERE r.space=? AND r.ended IS NULL",
+    )
+    .bind(space)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut found = BTreeSet::new();
+    for (number, task, builder, answer, artifact) in rows {
+        if held(tx, space, Action::Start, About::Phase(&builder))
+            .await?
+            .is_some()
+        {
+            found.insert((number, Action::Start));
+        }
+        let about = artifact
+            .as_deref()
+            .map_or(About::Task(&task), |artifact| About::Artifact {
+                artifact,
+                task: &task,
+            });
+        if answer && held(tx, space, Action::Answer, about).await?.is_some() {
+            found.insert((number, Action::Answer));
+        }
+    }
+    Ok(found)
+}
+
+async fn keep_reviews(
+    tx: &mut SqliteConnection,
+    space: &str,
+    before: &BTreeSet<(i64, Action)>,
+) -> Result<()> {
+    if before.is_empty() {
+        return Ok(());
+    }
+    let after = held_reviews(tx, space).await?;
+    for (number, action) in before.difference(&after) {
+        let sql = match action {
+            Action::Start => {
+                "UPDATE review_rights SET ended=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE number=? AND ended IS NULL"
+            }
+            Action::Answer => "UPDATE review_rights SET answer=0 WHERE number=? AND ended IS NULL",
+            _ => unreachable!("only review starts and answers can rest"),
+        };
+        sqlx::query(sql).bind(number).execute(&mut *tx).await?;
+    }
+    Ok(())
 }
 
 /// What agents proposed and the owner has not answered, if a person has to do any of that. It can be with
@@ -587,6 +673,7 @@ async fn held_drafts(tx: &mut SqliteConnection, space: &str) -> Result<Vec<Strin
         // An older one does not say what it is.
         let its = Action::ALL
             .into_iter()
+            .chain([Action::Ready, Action::Comment, Action::Change])
             .filter(|one| does.is_none() || is(one));
         for action in its {
             let about = About::Artifact { artifact, task };
@@ -619,6 +706,7 @@ pub(crate) struct Resting {
     /// Until when its initiative kept that before. What waited then stays with the owner too.
     ended: Option<i64>,
     drafts: Vec<String>,
+    reviews: BTreeSet<(i64, Action)>,
 }
 
 /// Whatever is not kept for a person any more by what just changed waits for its own tap. Nothing starts
@@ -632,6 +720,7 @@ pub(crate) async fn keep_resting(
         opens,
         ended,
         drafts,
+        reviews,
     }: Resting,
 ) -> Result<()> {
     let mut then = GoesOnThen::default();
@@ -678,6 +767,7 @@ pub(crate) async fn keep_resting(
         .await?;
     }
     keep(tx, space, &then, &BTreeSet::new()).await?;
+    keep_reviews(tx, space, &reviews).await?;
     keep_drafts(tx, space, &drafts).await?;
     note_rests(tx, space).await
 }
@@ -709,12 +799,28 @@ async fn goes_on_then(
     number: i64,
 ) -> Result<GoesOnThen> {
     let mut then = GoesOnThen::default();
+    // The same tasks as limits_person_removed. A flag also belongs to every
+    // other task linked to it, even if only that task will need a new yes.
+    let affected: Vec<String> = sqlx::query_scalar(
+        "SELECT t.id FROM tasks t JOIN task_limits l ON l.space=t.space AND l.task=t.id
+        JOIN needs_person n ON n.space=t.space AND n.number=?
+        WHERE t.space=? AND (n.project IS NULL OR n.project=t.project)
+        AND (n.initiative IS NULL OR EXISTS (SELECT 1 FROM members m
+            WHERE m.space=t.space AND m.initiative=n.initiative AND m.task=t.id))",
+    )
+    .bind(number)
+    .bind(space)
+    .fetch_all(&mut *tx)
+    .await?;
+    let affected: BTreeSet<_> = affected.into_iter().collect();
     match action {
         Action::Start => {
             let mut only = BTreeMap::new();
             for one in beforehand::resting(tx, space).await? {
                 let yes = one.answers.then_some(one.at);
-                if is_only(tx, space, action, &one.phase, (number, yes), &mut only).await? {
+                if affected.contains(&one.task) {
+                    then.asks_again.insert(one.task);
+                } else if is_only(tx, space, action, &one.phase, (number, yes), &mut only).await? {
                     then.starts.push(one);
                 }
             }
@@ -726,14 +832,18 @@ async fn goes_on_then(
                     ..policy
                 });
                 let may = policy.map(|policy| policy.evaluate(Trigger::Awaited, Pace::Runs));
-                if may == Some(Disposition::EligibleForDispatch)
+                if affected.contains(&one.task) {
+                    then.asks_again.insert(one.task);
+                } else if may == Some(Disposition::EligibleForDispatch)
                     && is_only(tx, space, action, &one.phase, (number, None), &mut only).await?
                 {
                     then.continues.push(one);
                 }
             }
             for one in limits::resting(tx, space).await? {
-                if is_only(tx, space, action, &one.phase, (number, None), &mut only).await? {
+                if affected.contains(&one.task) {
+                    then.asks_again.insert(one.task);
+                } else if is_only(tx, space, action, &one.phase, (number, None), &mut only).await? {
                     then.limited.push(one);
                 }
             }
@@ -741,7 +851,12 @@ async fn goes_on_then(
         Action::Flag => {
             for one in waiting(tx, space).await? {
                 let by = holders_of_flag(tx, space, &one).await?;
-                if matches!(&by[..], [only] if only.number == number) {
+                let shared: Vec<String> = sqlx::query_scalar(
+                    "SELECT task FROM artifact_links WHERE space=? AND artifact=? AND ended IS NULL",
+                ).bind(space).bind(&one.flag).fetch_all(&mut *tx).await?;
+                if affected.contains(&one.task) || shared.iter().any(|id| affected.contains(id)) {
+                    then.asks_again.insert(one.task);
+                } else if matches!(&by[..], [only] if only.number == number) {
                     then.flags.push(one);
                 }
             }
@@ -753,7 +868,10 @@ async fn goes_on_then(
         | Action::Open
         | Action::Answer
         | Action::Merge
-        | Action::Outside => {}
+        | Action::Outside
+        | Action::Ready
+        | Action::Change
+        | Action::Comment => {}
     }
     Ok(then)
 }

@@ -28,7 +28,7 @@ use std::{
 };
 
 use common::{
-    alone::{is_alone, may_open},
+    alone::may_open,
     comes_first::{LATE, NOT_THE_ROOM, comes_first},
     own_program::own,
 };
@@ -67,6 +67,48 @@ fn command(program: &str) -> GuardCommand {
 
 fn helper() -> GuardCommand {
     command(env!("CARGO_BIN_EXE_orchard-room"))
+}
+
+// These tests put the Host itself inside an extra sandbox. Always prove it can
+// hand over ports in its normal surroundings before excusing a fixture.
+fn check_host() {
+    let private = tempfile::tempdir().unwrap();
+    OnlyGateway::try_out(private.path(), &helper()).unwrap();
+}
+
+fn is_alone(test: &str) -> bool {
+    if !common::alone::inside() {
+        check_host();
+        return common::alone::is_alone(test);
+    }
+    // As in hand_over, read the network of a child in another user namespace.
+    // Keep it alive until the read. Only a denial of that read can excuse the test.
+    let output = Command::new("/usr/bin/python3")
+        .args([
+            "-I",
+            "-c",
+            r#"
+import os, subprocess
+with subprocess.Popen(["/usr/bin/bwrap", "--unshare-user", "--unshare-net", "--dev-bind", "/", "/",
+                       "--", "/bin/sh", "-c", "echo $$; read line"],
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+    pid = int(child.stdout.readline())
+    try: os.readlink(f"/proc/{pid}/ns/net")
+    except PermissionError: print("denied")
+    child.communicate(b"end\n", timeout=5)
+    if child.returncode != 0: raise SystemExit(1)
+"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    if output.stdout == b"denied\n" {
+        println!(
+            "Not tried: {test} needs permission to read a child's network namespace (sys_ptrace) inside the test's extra sandbox."
+        );
+        return false;
+    }
+    true
 }
 
 struct Stage {

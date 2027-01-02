@@ -1008,7 +1008,15 @@ pub(crate) async fn hand_over(
         return Ok(Next::Refused(Refusal::Outdated));
     }
     let automatic = !matches!(asker, Asker::Owner | Asker::Answer | Asker::Interrupt);
+    use crate::review_requests::Carry;
+    let repair = match crate::review_requests::carry_repair(tx, old, order).await? {
+        Carry::Blocked(_) if automatic => return Ok(Next::Refused(Refusal::Outdated)),
+        Carry::Blocked(seq) => Carry::Owner(seq),
+        Carry::Repair(seq) if asker == Asker::Answer => Carry::Owner(seq),
+        other => other,
+    };
     let handed = follow(tx, old, facts, order, automatic).await?;
+    crate::review_requests::carried(tx, old, repair).await?;
     // These continue the same work. An approval can start new work even with news ready.
     if matches!(asker, Asker::Answer | Asker::Interrupt | Asker::News) {
         crate::limits::continued(tx, old).await?;

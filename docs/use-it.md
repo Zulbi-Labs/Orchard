@@ -53,7 +53,7 @@ After a crash no next worker starts by itself, also not as one of [the tries](#a
 | What | How |
 |---|---|
 | [Packs](../contracts/pack/README.md) with your workflows and skills | `orchard serve --packs <folder>`. The [engineering pack](../packs/engineering/pack.json) comes along, and was [tried with Codex](../packs/engineering/trial.md). |
-| [Types of artifacts](../contracts/artifact/README.md) that follow something outside, such as a ticket, show it beside a task and act there once you allow it | Settings, Artifact types. [These](../kinds/README.md) come along. |
+| [Types of artifacts](../contracts/artifact/README.md) that follow something outside, such as a ticket, show it beside a task and act there once you allow it | Settings, Artifact types. [These](../artifact-types/README.md) come along. |
 | [A bundle](../contracts/bundle/README.md) that holds private packs outside of this repository | `orchard serve --bundle <folder>`. [A table](../contracts/bundle/needs.md) compares what is there with your needs. |
 | [A conversation of yours that may read what needs you](../contracts/reader/README.md), such as one in Claude Code | Settings, Connected tools |
 

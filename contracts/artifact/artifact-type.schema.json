@@ -1,0 +1,1184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Orchard artifact-type.json, format 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "name",
+    "version",
+    "title",
+    "description",
+    "command",
+    "finds",
+    "fields",
+    "reaches"
+  ],
+  "if": { "required": ["comparison"], "properties": { "comparison": { "const": true } } },
+  "then": {
+    "required": ["draft", "merge", "actions"],
+    "properties": {
+      "name": { "const": "orchard/pull-request" },
+      "actions": {
+        "allOf": [
+          { "contains": { "required": ["name", "asksBefore"], "properties": { "name": { "const": "merge" }, "asksBefore": { "const": true } } } },
+          { "contains": { "required": ["name", "asksBefore"], "properties": { "name": { "const": "make_ready" }, "asksBefore": { "const": true } } } }
+        ]
+      }
+    }
+  },
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "name": {
+      "description": "Who made it, and what it is.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}/[a-z][a-z0-9-]{0,63}(?![\\s\\S])"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,4})(\\.(0|[1-9][0-9]{0,4})){2}(?![\\s\\S])"
+    },
+    "title": {
+      "$ref": "#/$defs/text",
+      "maxLength": 60
+    },
+    "icon": {
+      "description": "One that Orchard does not know is drawn as a plain one.",
+      "$ref": "#/$defs/name"
+    },
+    "description": {
+      "$ref": "#/$defs/text",
+      "maxLength": 1024
+    },
+    "command": {
+      "description": "Program and arguments, never a shell string. ./name is a file in this folder.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/text",
+        "maxLength": 200,
+        "if": {
+          "pattern": "[/\\\\]"
+        },
+        "then": {
+          "pattern": "^\\.(/(?!\\.{1,2}(/|(?![\\s\\S])))[^/\\\\]+)+(?![\\s\\S])"
+        }
+      }
+    },
+    "timeLimitSeconds": {
+      "description": "For one question. 60 if it is not there.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300
+    },
+    "every": {
+      "description": "Seconds between two looks. 60 if it is not there.",
+      "type": "integer",
+      "minimum": 15,
+      "maximum": 86400
+    },
+    "finds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "says",
+          "example",
+          "starts"
+        ],
+        "properties": {
+          "says": {
+            "$ref": "#/$defs/text",
+            "maxLength": 200
+          },
+          "example": {
+            "$ref": "#/$defs/text",
+            "maxLength": 500
+          },
+          "starts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/$defs/text",
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    },
+    "place": {
+      "description": "The program says of each artifact where it is, and the owner can want something else there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "example"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/text",
+          "maxLength": 60
+        },
+        "example": {
+          "$ref": "#/$defs/text",
+          "maxLength": 300
+        }
+      }
+    },
+    "settings": {
+      "description": "Values that the program needs and only the owner knows.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "title",
+          "type",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/name"
+              },
+              {
+                "not": {
+                  "const": "version"
+                }
+              }
+            ]
+          },
+          "title": {
+            "$ref": "#/$defs/text",
+            "maxLength": 60
+          },
+          "type": {
+            "enum": [
+              "number",
+              "choice",
+              "time",
+              "yes_no",
+              "text",
+              "link"
+            ]
+          },
+          "values": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/name"
+            }
+          },
+          "valueTitles": {
+            "description": "Words for a value, as they stand inside a sentence, two or three of them. The page and agents show them, and everything else keeps the value.",
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/$defs/name"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/text",
+              "maxLength": 60
+            }
+          },
+          "atLeast": {
+            "type": "number"
+          },
+          "atMost": {
+            "type": "number"
+          },
+          "value": {
+            "description": "What counts if the owner says nothing.",
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ],
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "if": {
+          "properties": {
+            "type": {
+              "const": "choice"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "values"
+          ]
+        },
+        "else": {
+          "properties": {
+            "values": false,
+            "valueTitles": false,
+            "valuesFrom": false
+          }
+        }
+      }
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "title",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/name"
+              },
+              {
+                "not": {
+                  "const": "version"
+                }
+              }
+            ]
+          },
+          "title": {
+            "$ref": "#/$defs/text",
+            "maxLength": 60
+          },
+          "type": {
+            "enum": [
+              "number",
+              "choice",
+              "time",
+              "yes_no",
+              "text",
+              "link"
+            ]
+          },
+          "values": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/name"
+            }
+          },
+          "valueTitles": {
+            "description": "Words for a value, as they stand inside a sentence, two or three of them. The page and agents show them, and everything else keeps the value.",
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/$defs/name"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/text",
+              "maxLength": 60
+            }
+          },
+          "perVersion": {
+            "description": "What it says is about one version. After a new version it starts as unknown.",
+            "type": "boolean"
+          },
+          "tones": {
+            "description": "How to colour a choice.",
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/$defs/name"
+            },
+            "additionalProperties": {
+              "enum": [
+                "good",
+                "warn",
+                "bad"
+              ]
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "type": {
+              "const": "choice"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "values"
+          ]
+        },
+        "else": {
+          "properties": {
+            "values": false,
+            "valueTitles": false
+          }
+        }
+      }
+    },
+    "entries": {
+      "description": "What people write or do there.",
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "title"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/name"
+          },
+          "title": {
+            "$ref": "#/$defs/text",
+            "maxLength": 60
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "says",
+          "when",
+          "suggests"
+        ],
+        "properties": {
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/name"
+              },
+              {
+                "not": {
+                  "enum": [
+                    "gone",
+                    "gap"
+                  ]
+                }
+              }
+            ]
+          },
+          "says": {
+            "$ref": "#/$defs/text",
+            "maxLength": 120
+          },
+          "when": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "changes"
+                ],
+                "properties": {
+                  "field": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "changes": {
+                    "const": true
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "becomes"
+                ],
+                "properties": {
+                  "field": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "becomes": {
+                    "$ref": "#/$defs/value"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "risesTo"
+                ],
+                "properties": {
+                  "field": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "risesTo": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "fallsTo"
+                ],
+                "properties": {
+                  "field": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "fallsTo": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "entry"
+                ],
+                "properties": {
+                  "entry": {
+                    "$ref": "#/$defs/name"
+                  }
+                }
+              }
+            ]
+          },
+          "suggests": {
+            "enum": [
+              "observe",
+              "batch",
+              "wake"
+            ]
+          }
+        }
+      }
+    },
+    "parts": {
+      "description": "It can say how something stands that has a name of its own, such as one automatic check. Orchard then asks with `follow`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "description": "What one of them is, such as \"Check\".",
+          "$ref": "#/$defs/text",
+          "maxLength": 60
+        },
+        "outcomes": {
+          "description": "How one can end, with the words for it.",
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/text",
+            "maxLength": 60
+          }
+        }
+      }
+    },
+    "comparison": {
+      "description": "The pull request program can compare the head and target, and check them again before making a draft ready or merging it.",
+      "type": "boolean"
+    },
+    "contains": {
+      "description": "It can say whether one contains a change that was made elsewhere, such as the commit of a merge. Orchard then asks with `contains`.",
+      "type": "boolean"
+    },
+    "draft": {
+      "description": "One of these can be a draft. Then no rule of the owner acts there, and after that only once the owner said yes to what is there. An artifact type with this cannot have `share`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "ever", "again", "ends"],
+      "properties": {
+        "field": {
+          "description": "The yes_no field that is true for a draft.",
+          "$ref": "#/$defs/name"
+        },
+        "ever": {
+          "description": "The yes_no field that is true for a draft, and for everything that was one at any time.",
+          "$ref": "#/$defs/name"
+        },
+        "again": {
+          "description": "The number field that says how often it was made a draft again. It never gets smaller.",
+          "$ref": "#/$defs/name"
+        },
+        "ends": {
+          "description": "The action that makes it no draft any more. It names the field in `sets`.",
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "checks": {
+      "description": "It has automatic checks for each version, and these fields say how they stand. Each field has `perVersion`. Orchard can ask with `whyFailed` what those that failed said.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "none", "running", "failed", "stopped", "notRun"],
+      "properties": {
+        "field": {
+          "description": "The choice that says how all of them stand together.",
+          "$ref": "#/$defs/name"
+        },
+        "none": {
+          "description": "Its value if there is no check at all.",
+          "$ref": "#/$defs/name"
+        },
+        "running": {
+          "description": "The number field that says how many are at work or wait for their turn.",
+          "$ref": "#/$defs/name"
+        },
+        "failed": {
+          "description": "The text field with the names of those that said no to the work.",
+          "$ref": "#/$defs/name"
+        },
+        "stopped": {
+          "description": "The text field with the names of those that ended without a yes or a no.",
+          "$ref": "#/$defs/name"
+        },
+        "notRun": {
+          "description": "The text field with the names of those that did not run for this version.",
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "merge": {
+      "description": "One of these can be merged. This says how Orchard can tell what stands in the way. Without `hold` as a clear false nothing is merged from Orchard, and without all of the others nothing merges by itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hold", "heldBy", "unopposed", "checked", "reviewed"],
+      "properties": {
+        "hold": {
+          "description": "The yes_no field that is true while somebody holds it at its source. Null means that nobody can tell, and that is no `false`.",
+          "$ref": "#/$defs/name"
+        },
+        "heldBy": {
+          "description": "The text field with what that is and who set it, such as: the label “hold”, set by kim.",
+          "$ref": "#/$defs/name"
+        },
+        "underWay": {
+          "description": "If one of them holds, its source merges it by itself. A hold of Orchard cannot stop that, and the page says so.",
+          "type": "array",
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/condition" }
+        },
+        "unopposed": {
+          "description": "If one of them does not hold, or nobody knows, somebody still wants changes.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/condition" }
+        },
+        "checked": {
+          "description": "All of them hold if exactly this version was checked and that ended well. Each field is perVersion.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/condition" }
+        },
+        "noChecks": {
+          "description": "All of them hold if its source has no check at all for this version, so each field is perVersion. Then those that Orchard ran on exactly this version count.",
+          "type": "array",
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/condition" }
+        },
+        "reviewed": {
+          "description": "All of them hold if somebody who may do that approved exactly this version. Each field is perVersion.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/condition" }
+        }
+      }
+    },
+    "measures": {
+      "description": "Each is one number that its source kept over time. Orchard can ask with `measure` how it was between two moments.",
+      "type": "boolean"
+    },
+    "logs": {
+      "description": "Each is one log that its source kept. Orchard can ask with `logs` for its text between two moments.",
+      "type": "boolean"
+    },
+    "share": {
+      "description": "How it gives something to a part of the people, and to nobody. Both actions have to do it at once.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "set", "off"],
+      "properties": {
+        "field": {
+          "description": "The field of the type number with the share in percent.",
+          "$ref": "#/$defs/name"
+        },
+        "set": {
+          "description": "The action that sets a share, and which input of it is the share. If it is off, this turns it on as well.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "input"],
+          "properties": {
+            "action": { "$ref": "#/$defs/name" },
+            "input": { "$ref": "#/$defs/name" }
+          }
+        },
+        "off": {
+          "description": "If all of `when` hold, nobody has it, whatever the field says. The action with this input makes it so.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["when", "action", "input"],
+          "properties": {
+            "when": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "items": { "$ref": "#/$defs/condition" }
+            },
+            "action": { "$ref": "#/$defs/name" },
+            "input": {
+              "type": "object",
+              "additionalProperties": { "$ref": "#/$defs/value" }
+            }
+          }
+        }
+      }
+    },
+    "steps": {
+      "description": "The way of one from its beginning to its end, which the page shows as a small bar.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "reached"
+        ],
+        "properties": {
+          "title": {
+            "description": "What is so once it is reached, such as \"Merged\".",
+            "$ref": "#/$defs/text",
+            "maxLength": 30
+          },
+          "shows": {
+            "description": "The field that says more about it.",
+            "$ref": "#/$defs/name"
+          },
+          "reached": {
+            "description": "It is reached once every condition of one of these lists holds. Once the last step is reached, all of them count as reached.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "items": {
+                "$ref": "#/$defs/condition"
+              }
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "title",
+          "says",
+          "input",
+          "changes",
+          "protects",
+          "seenByOthers",
+          "canBeUndone"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/name"
+          },
+          "effect": {
+            "enum": ["comment", "change", "merge"]
+          },
+          "title": {
+            "$ref": "#/$defs/text",
+            "maxLength": 60
+          },
+          "says": {
+            "$ref": "#/$defs/text",
+            "maxLength": 300
+          },
+          "input": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "title",
+                "type"
+              ],
+              "properties": {
+                "name": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/name"
+                    },
+                    {
+                      "not": {
+                        "const": "version"
+                      }
+                    }
+                  ]
+                },
+                "title": {
+                  "$ref": "#/$defs/text",
+                  "maxLength": 60
+                },
+                "type": {
+                  "enum": [
+                    "number",
+                    "choice",
+                    "time",
+                    "yes_no",
+                    "text",
+                    "long_text",
+                    "link"
+                  ],
+                  "description": "`text` is one line of 2000 characters at most, `long_text` can have several and 16000."
+                },
+                "values": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 32,
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "#/$defs/name"
+                  }
+                },
+                "valueTitles": {
+                  "description": "Words for a value, as they stand inside a sentence, two or three of them. The page and agents show them, and everything else keeps the value.",
+                  "type": "object",
+                  "propertyNames": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/$defs/text",
+                    "maxLength": 60
+                  }
+                },
+                "atLeast": {
+                  "type": "number"
+                },
+                "atMost": {
+                  "type": "number"
+                },
+                "optional": {
+                  "type": "boolean"
+                },
+                "startsWith": {
+                  "description": "The field whose present value the form begins with. It has the same type.",
+                  "$ref": "#/$defs/name"
+                },
+                "valuesFrom": {
+                  "description": "A field of the type `text` that names those of the `values` that its source takes now, with commas in between. Orchard offers only these. If it is unknown or names none of them, it offers all.",
+                  "$ref": "#/$defs/name"
+                },
+                "entries": {
+                  "description": "The value is the ID of an entry of one of these sorts, by their `name` in `entries` of the artifact type. Orchard lets the owner choose one, and refuses an ID that it has not read or that is known to be gone.",
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "#/$defs/name"
+                  }
+                }
+              },
+              "dependentSchemas": {
+                "entries": {
+                  "properties": {
+                    "type": {
+                      "const": "text"
+                    },
+                    "startsWith": false
+                  }
+                }
+              },
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "choice"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "values"
+                ]
+              },
+              "else": {
+                "properties": {
+                  "values": false,
+                  "valueTitles": false,
+                  "valuesFrom": false
+                }
+              }
+            }
+          },
+          "changes": {
+            "description": "What is different outside afterwards. {name} stands for that input.",
+            "$ref": "#/$defs/text",
+            "maxLength": 300
+          },
+          "protects": {
+            "description": "What cannot have changed since the version that the owner saw.",
+            "$ref": "#/$defs/text",
+            "maxLength": 300
+          },
+          "risk": {
+            "description": "What the program cannot protect. The owner reads it in each question.",
+            "$ref": "#/$defs/text",
+            "maxLength": 300
+          },
+          "asksBefore": { "type": "boolean" },
+          "didIt": {
+            "description": "The program answers `did_it` for this action.",
+            "type": "boolean"
+          },
+          "canAsk": {
+            "description": "Somebody else can do something because of it, such as a bot that reads a comment.",
+            "type": "boolean"
+          },
+          "suggests": {
+            "description": "Conditions for a rule. They count only once the owner saved them.",
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "always": {
+            "description": "Conditions that stand in every rule. The owner sees them and cannot take them away. Their own tap does not need them.",
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "possibleIf": {
+            "description": "Conditions without which it cannot work, such as a merge of what is closed. If one is known not to hold, Orchard does not offer it and says which. They allow nothing.",
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "sets": {
+            "description": "The fields that it changes itself. What is different in them right after it is not taken for somebody else's work.",
+            "type": "array",
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/name"
+            }
+          },
+          "later": {
+            "description": "It can be a request whose outcome comes later, such as a merge that waits in line. It is one if the program answers `asked`.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "happened"
+            ],
+            "properties": {
+              "happened": {
+                "description": "What proves that it happened. All of them have to hold.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": {
+                  "$ref": "#/$defs/condition"
+                }
+              },
+              "failed": {
+                "description": "What proves that it failed. All of them have to hold.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": {
+                  "$ref": "#/$defs/condition"
+                }
+              },
+              "minutes": {
+                "description": "After that long without an outcome Orchard says that there was no answer. 60 if it is not there.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10080
+              }
+            }
+          },
+          "choices": {
+            "description": "Whole conditions under one name, which the owner can choose for \"by itself\".",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "title",
+                "says",
+                "conditions"
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/name"
+                },
+                "title": {
+                  "$ref": "#/$defs/text",
+                  "maxLength": 60
+                },
+                "says": {
+                  "description": "When it happens then, and what it does not wait for.",
+                  "$ref": "#/$defs/text",
+                  "maxLength": 300
+                },
+                "conditions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 12,
+                  "items": {
+                    "$ref": "#/$defs/condition"
+                  }
+                }
+              }
+            }
+          },
+          "seenByOthers": {
+            "description": "Other people can see what it does, such as a comment.",
+            "type": "boolean"
+          },
+          "canBeUndone": {
+            "description": "The owner can bring back what was before.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "ends": {
+      "description": "It can take one away for good that everyone has, such as a flag. It is no action, so no rule, agent, override or proposal can name it: only a tap of the owner for exactly this one asks it. It needs `share`, and no action can have the name `end`. The artifact type has to answer `did_it` for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "says", "changes", "protects"],
+      "properties": {
+        "title": { "$ref": "#/$defs/text", "maxLength": 60 },
+        "says": { "$ref": "#/$defs/text", "maxLength": 300 },
+        "changes": {
+          "description": "What is so afterwards.",
+          "$ref": "#/$defs/text",
+          "maxLength": 300
+        },
+        "protects": {
+          "description": "What it does not do, even if something changed since the owner looked.",
+          "$ref": "#/$defs/text",
+          "maxLength": 300
+        },
+        "risk": { "$ref": "#/$defs/text", "maxLength": 300 },
+        "reads": {
+          "description": "The field of the type number with how often it is still read. Orchard deletes nothing that is read, or of which this field is missing. Without `reads` the page says that nobody can tell.",
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "creates": {
+      "description": "It can open a new one from a commit that Orchard has pushed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "title", "says", "input", "changes", "seenByOthers", "canBeUndone"],
+      "properties": {
+        "from": { "const": "commit" },
+        "title": { "$ref": "#/$defs/text", "maxLength": 60 },
+        "says": { "$ref": "#/$defs/text", "maxLength": 300 },
+        "input": {
+          "description": "The three of Orchard's own form, in this order.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "prefixItems": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "title", "type"],
+              "properties": {
+                "name": { "const": "title" },
+                "title": { "$ref": "#/$defs/text", "maxLength": 60 },
+                "type": { "const": "text" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "title", "type"],
+              "properties": {
+                "name": { "const": "text" },
+                "title": { "$ref": "#/$defs/text", "maxLength": 60 },
+                "type": { "const": "long_text" }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "title", "type"],
+              "properties": {
+                "name": { "const": "draft" },
+                "title": { "$ref": "#/$defs/text", "maxLength": 60 },
+                "type": { "const": "yes_no" }
+              }
+            }
+          ]
+        },
+        "changes": {
+          "description": "What is different outside afterwards. {name} stands for that input.",
+          "$ref": "#/$defs/text",
+          "maxLength": 300
+        },
+        "risk": { "$ref": "#/$defs/text", "maxLength": 300 },
+        "seenByOthers": { "type": "boolean" },
+        "canBeUndone": { "type": "boolean" }
+      }
+    },
+    "moments": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "linked",
+          "unlinked",
+          "phase_started",
+          "result_ready",
+          "result_accepted",
+          "task_done",
+          "task_dropped"
+        ]
+      }
+    },
+    "reaches": {
+      "description": "What it reads and changes outside of its folder, for the owner to read before they allow it.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/text",
+        "maxLength": 200
+      }
+    },
+    "token": {
+      "description": "A program that is installed and prints a token, with its arguments.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/text",
+        "maxLength": 200
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "description": "One line, without spaces around it, control or hidden characters, or direction marks.",
+      "type": "string",
+      "pattern": "^(?!\\s)(?![\\s\\S]*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180e\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2060-\\u206f\\u3164\\ufeff\\uffa0\\ufff9-\\ufffb󠀀-󠿿]+$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}(?![\\s\\S])"
+    },
+    "value": {
+      "description": "A choice is one of its `values`.",
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ],
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "field",
+            "is"
+          ],
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/name"
+            },
+            "is": {
+              "$ref": "#/$defs/value"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "field",
+            "atLeast"
+          ],
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/name"
+            },
+            "atLeast": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "field",
+            "atMost"
+          ],
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/name"
+            },
+            "atMost": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

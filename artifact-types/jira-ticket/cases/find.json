@@ -1,0 +1,111 @@
+{
+  "why": "A link finds the same ticket, also by a key from before a move, and no strange address gets a sign-in",
+  "steps": [
+    {
+      "ask": {"question":"find","text":"https://acme.atlassian.net/browse/SHOP-12"},
+      "outside": [
+        {
+          "method": "GET",
+          "url": "https://acme.atlassian.net/rest/api/3/myself",
+          "status": 200,
+          "body": {
+            "self": "https://acme.atlassian.net/rest/api/3/user?accountId=kim",
+            "displayName": "Kim Lee",
+            "active": true,
+            "emailAddress": "kim@acme.example",
+            "accountId": "5b10kim",
+            "accountType": "atlassian"
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://acme.atlassian.net/rest/api/3/issue/SHOP-12?fields=summary,project",
+          "status": 200,
+          "body": {
+            "id": "10042",
+            "key": "SHOP-12",
+            "self": "https://acme.atlassian.net/rest/api/3/issue/10042",
+            "fields": {"summary":"New menu","project":{"id":"10000","key":"SHOP","name":"Shop"}}
+          }
+        }
+      ],
+      "answers": [
+        {
+          "found": {"id":"acme.atlassian.net/10042","title":"SHOP-12: New menu","link":"https://acme.atlassian.net/browse/SHOP-12","place":"acme.atlassian.net/SHOP"}
+        }
+      ]
+    },
+    {
+      "ask": {"question":"find","text":"https://acme.atlassian.net/browse/SHOP-12"},
+      "outside": [
+        {
+          "method": "GET",
+          "url": "https://acme.atlassian.net/rest/api/3/myself",
+          "status": 200,
+          "body": {
+            "self": "https://acme.atlassian.net/rest/api/3/user?accountId=kim",
+            "displayName": "Kim Lee",
+            "active": true,
+            "emailAddress": "kim@acme.example",
+            "accountId": "5b10kim",
+            "accountType": "atlassian"
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://acme.atlassian.net/rest/api/3/issue/SHOP-12?fields=summary,project",
+          "status": 200,
+          "body": {
+            "id": "10042",
+            "key": "CAFE-3",
+            "self": "https://acme.atlassian.net/rest/api/3/issue/10042",
+            "fields": {"summary":"New menu","project":{"id":"10001","key":"CAFE","name":"Café"}}
+          }
+        }
+      ],
+      "answers": [
+        {
+          "found": {"id":"acme.atlassian.net/10042","title":"CAFE-3: New menu","link":"https://acme.atlassian.net/browse/CAFE-3","place":"acme.atlassian.net/CAFE"}
+        }
+      ]
+    },
+    {
+      "ask": {"question":"find","text":"https://acme.atlassian.net/browse/SHOP-12"},
+      "outside": [
+        {
+          "method": "GET",
+          "url": "https://acme.atlassian.net/rest/api/3/myself",
+          "status": 200,
+          "body": {
+            "self": "https://acme.atlassian.net/rest/api/3/user?accountId=kim",
+            "displayName": "Kim Lee",
+            "active": true,
+            "emailAddress": "kim@acme.example",
+            "accountId": "5b10kim",
+            "accountType": "atlassian"
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://acme.atlassian.net/rest/api/3/issue/SHOP-12?fields=summary,project",
+          "status": 404,
+          "body": {"errorMessages":["Issue does not exist or you do not have permission to see it."],"errors":{}}
+        }
+      ],
+      "answers": [{"failed":"Jira does not show it. It was deleted, or this account may not see it, and Jira does not say which."}]
+    },
+    {
+      "ask": {"question":"find","text":"https://jira.thief.example/browse/SHOP-12"},
+      "answers": [
+        {
+          "not_mine": "If jira.thief.example is a Jira, this program has no sign-in for it. The program orchard-jira-sign-in has to print one. The page README.md of this artifact type says how."
+        }
+      ]
+    },
+    {
+      "ask": {"question":"find","text":"https://acme.atlassian.net/jira/your-work"},
+      "answers": [{"not_mine":"This link to acme.atlassian.net names no ticket. The link of a ticket looks like https://acme.atlassian.net/browse/SHOP-12"}]
+    },
+    {"ask":{"question":"find","text":"https://github.com/cafe/shop/pull/12"},"answers":[{"not_mine":"This is no link to a ticket in Jira."}]}
+  ]
+}

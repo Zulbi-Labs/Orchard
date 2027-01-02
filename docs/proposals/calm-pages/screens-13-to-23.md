@@ -36,7 +36,7 @@ Keep four permissions per action, initially owner only, under “… → Permiss
 
 We decide 15f,g,u–z,aj. Pause after ten automatic actions. Read the bot’s named check. Request missing checks. Retry confirmed timeouts twice. On silence, ask after an hour without repeating. Route failures to the worker or Needs you if work has ended. Name the strict options “All checks pass” and “All requested reviewers approved this version”.
 
-Large · Artifact, ActOn, WhoMay, CameOf, `kinds/pull-request/panel.html` · Host supplies steps, blockers and merge conditions through `artifacts.rs` and `who_may.rs`.
+Large · Artifact, ActOn, WhoMay, CameOf, `artifact-types/pull-request/panel.html` · Host supplies steps, blockers and merge conditions through `artifacts.rs` and `who_may.rs`.
 
 ## 16 · Artifact types
 
@@ -46,7 +46,7 @@ Show “Pull requests → acme/site → Run CI”. Edit the inherited command, s
 
 Keep polling and folder extensions. Jira and Slack are already in this branch. Linear follows. Sandbox even built-ins, measure the cost and require separate consent for exceptions (16a–d). We decide 16h–l. Store overrides in Orchard, inherit per field, enforce both sets of permissions on replacements, pause on account change and never override owner-only actions.
 
-Large · Kinds, Different, `ui/words.ts` · Host changes for isolation, account checks and structured defaults.
+Large · Artifact types, Different, `ui/words.ts` · Host changes for isolation, account checks and structured defaults.
 
 ## 17 · Accounts
 
@@ -114,7 +114,7 @@ Physical lines on December 25, 2026, 23:54, including comments. Ranges show the 
 | Proving the owner scrolled, `Log.tsx` 84–94 and core `handoff.rs` 53–54 (13) | Delete the routine gate. Lose a forced pause after login access. Keep stop, saved edits and Claude start checks. |
 | Fixed design-to-flag sequence, core `point.rs` 1–24 (24) | Replace with workflow steps. Lose implicit ordering. Migrate existing waits before removing it. |
 | Second task row, `Projects.tsx` 149–161 (13) | Delete. Move its changed time to Work row Details or lose recency. |
-| Restoring emoji, `kinds/slack-thread/words.mjs` 84–93 (10) | Delete the reconstruction. Show Slack’s spelling. Lose exact display and sometimes see an extra-content warning. Keep operation identity. |
+| Restoring emoji, `artifact-types/slack-thread/words.mjs` 84–93 (10) | Delete the reconstruction. Show Slack’s spelling. Lose exact display and sometimes see an extra-content warning. Keep operation identity. |
 | Agent reading receipts, Host `orchard/reading.rs` 1–428 (428) | Keep. Fetching proves little about comprehension, but without coverage checks a Lead can accept truncated evidence. |
 | Moving buttons, `web/src/ui/moved.ts` (73) | Keep. A refresh could put Merge under a finger aimed elsewhere. |
 | GitHub text handling, core `loose_words.rs` 1–317 (317) | Keep. A copied sentence could close an issue on merge. |

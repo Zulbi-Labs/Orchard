@@ -49,6 +49,11 @@ fn stops(
     known: &Known,
     view: &store::MergeView,
 ) -> Option<String> {
+    if view.repair {
+        return Some(
+            "Orchard reopened this work for a review. Accept the result before merging.".into(),
+        );
+    }
     if let Some(own) = own {
         let at = moment(own.at);
         return Some(match &own.on {
@@ -173,10 +178,17 @@ impl Orchard {
                 }
             }
         }
-        let taken_back = view.taken_back.map(|why| match why {
+        let taken_back = if view.repair {
+            Some(
+                "Orchard reopened this work for a review. Accept the result before merging."
+                    .to_owned(),
+            )
+        } else {
+            view.taken_back.map(|why| match why {
             store::TakenBack::Commit => "You took this work back. Orchard will not start a merge by itself.".to_owned(),
             store::TakenBack::OlderDraft => "You took back these files. Orchard cannot tell which commit it was. Accept this result yourself before it can merge by itself.".to_owned(),
-        });
+        })
+        };
         let below = match view.place {
             Place::Free => String::new(),
             Place::OnOpen => format!("“{}” is merged and ", view.below),
@@ -198,18 +210,31 @@ impl Orchard {
             };
             format!("Without the hold it merges by itself once {below}checks and reviews are good{more}.")
         });
-        if own.is_some() && self.store.confirmation_pending(SPACE, &there.id).await? {
-            let mut confirmed = format!(
-                "Without the hold the merge you confirmed can go ahead once {below}checks and reviews pass."
-            );
-            if view.place == Place::OnOpen {
-                confirmed.push(' ');
-                confirmed.push_str(super::confirmed::LOWER_MERGE);
+        if own.is_some() {
+            let pending = self
+                .store
+                .confirmations_after_hold(SPACE, &there.id)
+                .await?;
+            let places = pending
+                .iter()
+                .map(|at| at.before.as_deref())
+                .collect::<std::collections::BTreeSet<_>>();
+            for before in places {
+                let back = before.map_or_else(String::new, |place| {
+                    format!("the artifact returns to “{place}” and ")
+                });
+                let mut confirmed = format!(
+                    "Without the hold the merge you confirmed can go ahead once {back}{below}checks and reviews pass."
+                );
+                if view.place == Place::OnOpen {
+                    confirmed.push(' ');
+                    confirmed.push_str(super::confirmed::LOWER_MERGE);
+                }
+                after_hold = Some(match after_hold {
+                    Some(rule) => format!("{confirmed} {rule}"),
+                    None => confirmed,
+                });
             }
-            after_hold = Some(match after_hold {
-                Some(rule) => format!("{confirmed} {rule}"),
-                None => confirmed,
-            });
         }
         let Some(known) = known else {
             let Some(own) = shown else {

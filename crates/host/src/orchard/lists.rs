@@ -151,7 +151,28 @@ fn line(task: ProposedTask, workflows: &Workflows) -> Reply<Line> {
             }
         }
     }
+    let mut ask_me = vec![];
+    let mut seen = std::collections::BTreeSet::new();
+    for limit in task.ask_me {
+        if !workflow.phases.iter().any(|p| p.name == limit.step)
+            || !seen.insert(limit.step.clone())
+            || limit.actions.is_empty()
+        {
+            return Err(nothing_kept(
+                "Name an existing step once and the actions that need a person.",
+            ));
+        }
+        orchard_core::needs_person::check_actions(&limit.step, &limit.actions)
+            .map_err(|why| nothing_kept(&why))?;
+        ask_me.extend(
+            limit
+                .actions
+                .into_iter()
+                .map(|a| format!("{a}:{}", limit.step)),
+        );
+    }
     let line = Line {
+        ask_me,
         waits: waits.collect::<Reply<_>>()?,
         key: task.key,
         title,
@@ -317,6 +338,7 @@ fn workflow(id: &str, view: &ProposalView) -> ProposalWorkflow {
     let is_optional =
         |phase: &WorkflowPhase| optional::is_optional(parts, &phase.name, phase.part_of.as_deref());
     let phases = phases.map(|phase| types::WorkflowPhase {
+        actions: None,
         name: phase.name.clone(),
         purpose: phase.purpose.clone(),
         proof: phase.proof.clone(),
@@ -476,6 +498,12 @@ impl<'a> Names<'a> {
         let parts = parts.map_or(&[][..], |one| &one.optional);
         let workflow = workflow(&line.workflow, view);
         ProposalLine {
+            limits: view.limits.get(&line.key).map(|rules| {
+                super::needs_person::comparison(
+                    rules,
+                    workflow.phases.iter().map(|p| p.name.as_str()),
+                )
+            }),
             waits: waits.collect(),
             key: line.key.clone(),
             title: line.title.clone(),

@@ -452,6 +452,10 @@ mod tests {
             "{why}"
         );
         for fits in [
+            one(
+                "askMe",
+                json!([{"step":"Implement","actions":["answer","merge"]}]),
+            ),
             one("flag", "team/new-export".into()),
             wait(json!({"on": "t1", "why": "w"})),
             wait(json!({"onNew": "button", "step": "merging", "why": "w"})),
@@ -461,6 +465,15 @@ mod tests {
             assert_eq!(fits, Ok(()));
         }
         for refused in [
+            one("askMe", json!([{"step":"Implement","actions":["publish"]}])),
+            one(
+                "askMe",
+                json!([{"step":"Implement","actions":["merge","merge"]}]),
+            ),
+            one(
+                "askMe",
+                json!([{"step":"Review","actions":["start"],"review":false}]),
+            ),
             one("flag", Value::Null),
             one("flag", "new export".into()),
             one("priority", "asap".into()),

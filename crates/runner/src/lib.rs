@@ -39,10 +39,10 @@ mod written_program;
 
 pub use adapter::{
     Adapter, Answer, Answered, Antigravity, Assignment, Availability, Became, ByUse, Claude, Codex,
-    Conversation, Effort, Ending, Exit, Failure, Heard, Kind, LONGEST_ANSWER, LONGEST_CALL, LeftOf,
-    LimitReading, LineKind, LogLine, McpCommand, Model, OwnerWords, Person, Reader, Reset, StandIn,
-    Steered, Stream, Talks, TokenCommand, Usage, WhatIsLeft, WhyNot, is_a_model, is_an_id,
-    run_to_end, steers, told_to_stop, tool_log_says_why,
+    CommandCheck, CommandState, Conversation, Effort, Ending, Exit, Failure, Heard, Kind,
+    LONGEST_ANSWER, LONGEST_CALL, LeftOf, LimitReading, LineKind, LogLine, McpCommand, Model,
+    OwnerWords, Person, Reader, Reset, StandIn, Steered, Stream, Talks, TokenCommand, Usage,
+    WhatIsLeft, WhyNot, is_a_model, is_an_id, run_to_end, steers, told_to_stop, tool_log_says_why,
 };
 pub use attempt::{Attempt, is_a_try};
 pub use error::{Error, Result};
@@ -60,7 +60,7 @@ pub use hidden::{Traces, stop_hidden};
 pub use only_gateway::{Goal, OnlyGateway};
 pub use port::{Listening, free_port};
 pub use private::{RunFolder, TOOL_LOG};
-pub use run::{Ended, Event, GuardCommand, Launch, Run, Waiting};
+pub use run::{CommandReports, Ended, Event, GuardCommand, Launch, Run, Waiting};
 pub use sandbox::{CheckRoom, Network, Sandbox};
 pub use serve::Served;
 pub use short_way::remove_short_way;

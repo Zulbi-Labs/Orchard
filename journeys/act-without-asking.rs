@@ -3,7 +3,7 @@
 // In Orchard: yes
 //! What the owner allowed beforehand happens without a tap, and nothing else does: exactly once, for
 //! exactly what Orchard saw right before, and only as long as the right is there. Through the real
-//! Host with the kind of a stranger.
+//! Host with the artifact type of a stranger.
 
 mod program;
 #[allow(dead_code)] // Each journey uses its own part of it.
@@ -274,7 +274,7 @@ fn an_agent_does_what_it_may_and_the_rest_is_a_draft() {
     allow_changes(host, &theirs, &desk.task);
     assert_eq!(propose(&other["artifact"], "21")["state"], "did");
 
-    // The kind says what every rule needs. Nobody chose it here, and the owner reads it.
+    // The artifact type says what every rule needs. Nobody chose it here, and the owner reads it.
     let there = host.get(&desk.at(""));
     let says = text(&there["rules"][0]["says"]);
     assert!(says.contains("“State” is “on”"), "{says}");
@@ -622,7 +622,7 @@ fn nothing_runs_for_a_right_that_ended_during_the_look() {
 fn another_folder_in_the_place_of_a_kind_does_not_run() {
     let other = |outside: &Outside, old: &Path, new: &Path| {
         fs::create_dir(new).unwrap();
-        for file in ["kind.json", "main.mjs"] {
+        for file in ["artifact-type.json", "main.mjs"] {
             fs::copy(old.join(file), new.join(file)).unwrap();
         }
         outside.rewrite("main.mjs", |text| {
@@ -643,7 +643,7 @@ fn another_folder_in_the_place_of_a_kind_does_not_run() {
         desk.let_act("by_itself", if_passed(50));
         hold.until_there();
         let old = desk.outside.place.path("the-old-folder");
-        let there = desk.outside.kind("kind.json");
+        let there = desk.outside.kind("artifact-type.json");
         let there = there.parent().unwrap();
         fs::rename(there, &old).unwrap();
         if is_same {
@@ -660,11 +660,11 @@ fn another_folder_in_the_place_of_a_kind_does_not_run() {
     }
 }
 
-/// The owner's rule is for what the worker proposes, and the draft of a kind stays the kind's.
+/// The owner's rule is for what the worker proposes, and the draft of an artifact type stays the artifact type's.
 #[test]
 fn a_worker_that_wants_the_same_as_a_kind_has_its_own_draft() {
     let outside = Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         text.replace("[\"result_accepted\"]", "[\"phase_started\"]")
     });
     outside.place.script("implement", "write a.txt One\nhang\n");
@@ -752,7 +752,7 @@ fn nothing_begins_while_orchard_stops() {
 #[test]
 fn no_word_of_a_program_shows_its_token() {
     let outside = Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         let token = "\"token\": [\"printf\", \"made-up-secret-12345\"], \"icon\"";
         text.replacen("\"icon\"", token, 1)
     });
@@ -1251,6 +1251,33 @@ fn a_question_of_a_rule_goes_away_with_the_rule() {
 }
 
 #[test]
+fn resume_lists_a_rule_before_its_test_passes() {
+    let desk = Desk::open(Outside::new(), Orchard::start);
+    let host = &desk.host;
+    let artifact = link_with_changes(host, &desk.outside, "new-menu", &desk.task);
+    desk.let_act("by_itself", if_passed(50));
+    let project = format!("/api/projects/{}", desk.project);
+    let pause = format!("{project}/pause");
+    host.tap(&pause, &json!({"newest": 0}));
+    let page = host.get(&pause);
+    assert_eq!(desk.acts(), 0);
+    host.tap(
+        &format!("{project}/go-on"),
+        &json!({"pause":page["newest"],"starts":[]}),
+    );
+    assert_eq!(desk.acts(), 0);
+    desk.passes(&artifact);
+    desk.until_acted(&artifact, 1);
+    assert_eq!(desk.outside.says("new-menu")["percent"], 50);
+    assert_eq!(page["actions"][0]["taskId"], desk.task, "{page}");
+    assert!(
+        text(&page["actions"][0]["says"]).contains("conditions"),
+        "{page}"
+    );
+    desk.host.stop();
+}
+
+#[test]
 fn a_rule_rests_in_a_pause_and_after_changed_files_and_one_tap_ends_all() {
     let desk = Desk::open(Outside::new(), Orchard::start);
     let host = &desk.host;
@@ -1290,10 +1317,10 @@ fn a_rule_rests_in_a_pause_and_after_changed_files_and_one_tap_ends_all() {
     desk.host.stop();
 }
 
-/// The same kind, whose program can hear the answer to its last question. `act` is what it does then.
+/// The same artifact type, whose program can hear the answer to its last question. `act` is what it does then.
 fn with_a_last_question(act: &str) -> Outside {
     let outside = Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         text.replace("\"didIt\": true", "\"didIt\": true, \"asksBefore\": true")
     });
     outside.rewrite("main.mjs", |text| {
@@ -1410,7 +1437,7 @@ fn a_fault_of_orchard_at_the_last_question_uses_no_try() {
 #[test]
 fn a_pause_that_is_over_before_the_last_question_only_delays_the_rule() {
     let outside = with_a_last_question(ASKS_AND_ACTS);
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         text.replacen("\"icon\"", "\"every\": 86400,\n  \"icon\"", 1)
     });
     let mut hold = None;

@@ -773,213 +773,8 @@ async fn moving_a_task_out_takes_back_an_answer_that_rested() -> Result<()> {
     Ok(())
 }
 
-/// What a method of the store that needs no tap does about this.
-enum ByItself {
-    /// It does this, so it asks first, in the same transaction.
-    Asks(&'static [Action]),
-    /// Why nothing happens by it that a person could want to do themselves.
-    No(&'static str),
-}
-
-const NO_START: ByItself = ByItself::No("an agent that runs already, and nothing starts by it");
-const SAYS: ByItself = ByItself::No("writes down what happened, and nothing happens by it");
-const GIVES: ByItself = ByItself::No("gives something to the owner");
-const LOOKS: ByItself = ByItself::No("only reads what is outside");
-const WAITS: ByItself = ByItself::No("starts nothing. Whoever starts for it asks");
-
-const BY_ITSELF: &[(ByItself, &[&str])] = &[
-    (
-        ByItself::Asks(&[Action::Start]),
-        &[
-            "start_is_kept",
-            "start_approved",
-            "continue_awaited",
-            "go_on_after_limit",
-            "start_lead",
-        ],
-    ),
-    (
-        ByItself::Asks(&[Action::Accept]),
-        &["accept_as_lead", "accept_by_checks"],
-    ),
-    (
-        ByItself::No("checks for a past reply and fences an overdue run"),
-        &["prior_reply"],
-    ),
-    // Opening one pushes first, so each of these asks both.
-    (
-        ByItself::Asks(&[Action::Push, Action::Open]),
-        &["send_by_rule", "send_on_by_rule", "may_push", "may_ask"],
-    ),
-    // What it is follows from the kind and the action.
-    (
-        ByItself::Asks(&[Action::Answer, Action::Merge, Action::Flag, Action::Outside]),
-        &["begin_by_rule", "prepare_action", "send_prepared"],
-    ),
-    (
-        ByItself::Asks(&[Action::Merge, Action::Outside]),
-        &["may_still_merge"],
-    ),
-    (ByItself::Asks(&[Action::Flag]), &["may_still_move"]),
-    (ByItself::Asks(&[Action::Flag, Action::Start]), &["move_on"]),
-    (
-        ByItself::No("always gets a blocker, because Orchard replaces no worker"),
-        &["replace"],
-    ),
-    (
-        ByItself::No("the owner confirmed both actions for this one change"),
-        &["begin_confirmed", "send_confirmed"],
-    ),
-    (
-        ByItself::No("the owner's own tap, a moment later"),
-        &["send_tapped", "start_interrupted", "may_still_delete"],
-    ),
-    (
-        ByItself::No("checks of the project that the owner set up, inside Orchard"),
-        &["next_check", "start_check", "end_check"],
-    ),
-    (
-        ByItself::No("the branch in the owner's own repository, for a result that they accepted"),
-        &["record_given"],
-    ),
-    (
-        ByItself::No("a table of the first trial, before there were tasks"),
-        &["advance_design", "approve_implementation", "acknowledge"],
-    ),
-    (
-        ByItself::No("only takes away"),
-        &[
-            "ask_no_more",
-            "limit_choice_is_over",
-            "runs_known_as",
-            "rule_ended",
-            "stopped_sending",
-            "forget_by_use",
-            "person_is_unknown",
-            "end_interrupt",
-            "observe_merge",
-        ],
-    ),
-    (
-        WAITS,
-        &[
-            "ask",
-            "wait_for",
-            "end_waits",
-            "next_try_waits",
-            "wait_for_request_checks",
-            "offer_result",
-            "plan",
-            "interpret",
-            "keep_look",
-            "wake_threads",
-            "news_for_lead",
-            "talk_for_lead",
-        ],
-    ),
-    (
-        GIVES,
-        &[
-            "give_unreadable",
-            "hand_up_result",
-            "hand_up_overdue",
-            "pass_up",
-            "lead_does_not_start",
-            "start_no_lead",
-            "wait_for_owner",
-            "ask_what_is_left",
-            "wish_to_create",
-            "propose",
-            "write_design",
-            "propose_action",
-            "keep_proposals",
-            "leave_draft",
-            "reply_to_owner",
-            "interrupt_is_over",
-        ],
-    ),
-    (
-        LOOKS,
-        &[
-            "begin_look",
-            "read_again",
-            "end_first_look",
-            "deployment_kinds",
-            "forget_reads",
-            "renew_reader",
-            "looked",
-            "saw_flag",
-            "watch_flag_end",
-            "report_flags",
-            "stands",
-            "report",
-            "cannot_read",
-            "link_sending",
-            "found_elsewhere",
-            "begin_moment",
-            "forget_moments",
-            "moment_failed",
-            "moment_was_not_told",
-        ],
-    ),
-    (
-        NO_START,
-        &[
-            "lease",
-            "save",
-            "fence",
-            "report_usage",
-            "confirm_stopped",
-            "admit",
-            "begins_now",
-            "begin_call",
-            "repeat_save",
-            "keep_feedback",
-            "attach",
-            "finish_review",
-            "finish_lead",
-            "link_for_agent",
-            "decide_agent",
-            "begin_anew",
-        ],
-    ),
-    (
-        SAYS,
-        &[
-            "rule_did_not_start",
-            "merge_interrupted",
-            "answer_logs",
-            "end_action",
-            "cut_off_actions",
-            "sent",
-            "see_news",
-            "see_thread",
-            "deleted",
-            "end_old_drafts",
-            "know_account",
-            "observed_person",
-            "observed_name",
-            "save_account",
-            "name_conversation",
-            "conversation_asks_for",
-            "read_its_brief",
-            "brief_arrived",
-            "brief_may_be_gone",
-            "finished_conversations",
-            "conversation_gone",
-            "keep_left_running",
-            "reach",
-            "record_kept",
-            "name_model",
-            "runs_for",
-            "record_process",
-            "end_run_for",
-            "add_to_end",
-            "set_aside",
-            "log_steps",
-        ],
-    ),
-];
+mod automatic_writes;
+use automatic_writes::{BY_ITSELF, ByItself};
 
 /// **Whoever adds a method that writes without a tap says here what it does by itself.** One that does
 /// something that a person could want to do asks `needs_person::held` first, and gets its case in the test
@@ -1001,9 +796,17 @@ fn every_way_by_itself_is_known() {
     let all: BTreeSet<_> = all.map(|(name, _)| name).collect();
     assert_eq!(known, all);
     assert_eq!(
-        Vec::from_iter(asked),
+        Vec::from_iter(asked.iter().copied()),
         Action::ALL,
         "each one stops something"
+    );
+    // The two choices at a link split Outside. Only the owner can end a draft.
+    assert!(asked.remove(&Action::Outside));
+    asked.extend([Action::Comment, Action::Change, Action::Ready]);
+    assert_eq!(
+        asked,
+        BTreeSet::from(Action::TASK),
+        "each write needs a task row"
     );
 }
 
@@ -1210,6 +1013,81 @@ async fn allowing_an_account_names_nothing_that_a_person_starts() -> Result<()> 
     Ok(())
 }
 
+async fn limited_task(desk: &Desk, title: &str) -> Result<String> {
+    let task = desk.approved(title).await?;
+    sqlx::query(r#"INSERT INTO task_limits(space,task,workflow,asks) VALUES ('home',?,'[]','["answer:Implement"]')"#)
+        .bind(&task).execute(&desk.raw).await?;
+    Ok(task)
+}
+
+#[tokio::test]
+async fn ending_a_limit_lists_only_the_starts_that_can_follow() -> Result<()> {
+    let desk = Desk::open().await?;
+    let at = desk.here();
+    let number = desk.keeps(at, Action::Start).await?;
+    let held = limited_task(&desk, "Ask again").await?;
+    let free = desk.approved("Start").await?;
+    let then = desk.store.goes_on_then("home", number).await?.unwrap();
+    assert_eq!(then.asks_again, BTreeSet::from([held.clone()]));
+    assert_eq!(then.starts.len(), 1);
+    assert_eq!(then.starts[0].task, free);
+    let shown = then.shown();
+    assert_eq!(
+        desk.store
+            .needs_no_person(tap(), at, number, (&shown, &shown))
+            .await?,
+        OLD
+    );
+    desk.ends(at, number, &shown[..1]).await?;
+    assert_eq!(desk.free().await?, [free.as_str()]);
+    assert_eq!(desk.starts(&free, 0).await?, None);
+    assert_eq!(desk.starts(&held, 0).await?, Some(HELD));
+    Ok(())
+}
+
+#[tokio::test]
+async fn another_sign_in_invalidates_the_task_choice() -> Result<()> {
+    let desk = Desk::open().await?;
+    let task = limited_task(&desk, "One payer").await?;
+    desk.store
+        .observed_person(
+            "home",
+            "codex",
+            orchard_store::SignIn::In(Some("another".into())),
+        )
+        .await?;
+    assert_eq!(
+        desk.store
+            .task_limits("home", &task)
+            .await?
+            .changed
+            .as_deref(),
+        Some("An account changed.")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn moving_between_initiatives_requires_a_new_choice() -> Result<()> {
+    let desk = Desk::open().await?;
+    let (first, second) = (desk.initiative().await?, desk.initiative().await?);
+    let task = desk.approved("Move").await?;
+    desk.moves(&task, None, Some(&first)).await?;
+    sqlx::query(r#"INSERT INTO task_limits(space,task,workflow,asks) VALUES ('home',?,'[]','["answer:Implement"]')"#)
+        .bind(&task).execute(&desk.raw).await?;
+    desk.moves(&task, Some(&first), Some(&second)).await?;
+    assert_eq!(
+        desk.store
+            .task_limits("home", &task)
+            .await?
+            .changed
+            .as_deref(),
+        Some("The initiative changed.")
+    );
+    assert_eq!(desk.starts(&task, 0).await?, Some(HELD));
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_lead_asks_again_when_the_sign_in_changed() -> Result<()> {
     use orchard_store::SignIn;
@@ -1231,4 +1109,156 @@ async fn the_lead_asks_again_when_the_sign_in_changed() -> Result<()> {
     desk.ask(&desk.ready("Next").await?).await?;
     assert!(matches!(start().await?, LeadStarted::New(_)));
     Ok(())
+}
+
+/// Follow each automatic write to the decision made in its transaction.
+/// A fresh opening has no artifact yet. Ordinary starts and the Lead’s own acceptance are local.
+#[test]
+fn every_automatic_action_at_an_artifact_checks_its_place() {
+    let mut ways = BY_ITSELF
+        .iter()
+        .filter(|(does, _)| matches!(does, ByItself::Asks(_)))
+        .flat_map(|(_, names)| names.iter().copied())
+        .collect::<BTreeSet<_>>();
+    for local in [
+        "start_is_kept",
+        "start_approved",
+        "continue_awaited",
+        "go_on_after_limit",
+        "start_lead",
+        "accept_as_lead",
+    ] {
+        assert!(ways.remove(local));
+    }
+    ways.extend(["begin_confirmed", "send_confirmed"]);
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for (file, steps) in [
+        (
+            "action_rules",
+            &[
+                ("begin_by_rule", "ready("),
+                ("prepare_action", "ready("),
+                ("ready", "allowed("),
+                ("send_prepared", "allowed("),
+                ("allowed", "standing("),
+                ("standing", "there.moved"),
+                ("known", "crate::place_rest("),
+                ("may_still_merge", "last_permission("),
+                ("last_permission", "place_rest_in("),
+            ][..],
+        ),
+        (
+            "checks_accept",
+            &[
+                ("results_for_checks", "is_due("),
+                ("accept_by_checks", "is_due("),
+                ("is_due", "request_checks::holds("),
+            ],
+        ),
+        (
+            "request_checks",
+            &[
+                ("holds", "of_result("),
+                ("of_result", "of_step("),
+                ("holds_next", "of_step("),
+                ("of_step", "now("),
+                ("now", "place_rest_in("),
+            ],
+        ),
+        (
+            "confirmed_actions",
+            &[
+                ("begin_confirmed", "yes.next("),
+                ("send_confirmed", "permit("),
+                ("permit", "yes.next("),
+                ("next", "place_rest_in("),
+            ],
+        ),
+        (
+            "review_requests",
+            &[
+                ("begin_review", "pending("),
+                ("may_read_reviews", "pending("),
+                ("send_review_answer", "pending("),
+                ("pending", "current("),
+                ("current", "place_rest_in("),
+            ],
+        ),
+        (
+            "review_repairs",
+            &[
+                ("begin_review_repair", "pending("),
+                ("authorized", "current("),
+                ("recheck", "place_rest_in("),
+            ],
+        ),
+        (
+            "rollouts",
+            &[
+                ("begin", "wait_to_schedule("),
+                ("tap_rollout", "wait_to_schedule("),
+                ("wait_to_schedule", "crate::place_rest("),
+                ("move_on", "place_rest_in(&mut tx, space, flag)"),
+                ("move_on", "place_rest_in(&mut tx, space, log)"),
+                ("move_on", "log_rest("),
+                ("move_on", "pass.live_off("),
+                ("may_still_move", "pass.live_off("),
+                ("may_still_move", "place_rest_in("),
+                ("forecast", "place_rest_in("),
+            ],
+        ),
+        (
+            "log_readers",
+            &[
+                ("may_dispatch", "place_rest_in("),
+                ("log_reader_rest", "place_rest_in("),
+                ("log_reader_rest", "log_rest("),
+                ("log_rest", "place_rest(fetched)"),
+                ("log_rest", "place_rest(current)"),
+            ],
+        ),
+        (
+            "sendings",
+            &[
+                ("send_by_rule", "wishes::is_due("),
+                ("send_on_by_rule", "resume_in("),
+                ("resume_in", "Self::retry("),
+                ("retry", "place_rest_in("),
+                ("may_push", "still_goes("),
+                ("may_ask", "still_goes("),
+                ("still_goes", "what_stops("),
+                ("what_stops", "place_rest_in("),
+            ],
+        ),
+        (
+            "wishes",
+            &[("is_due", "due("), ("due", "draft_rights::due(")],
+        ),
+        (
+            "draft_rights",
+            &[("due", "find("), ("find", "place_rest_in(")],
+        ),
+    ] {
+        let source = std::fs::read_to_string(root.join(format!("{file}.rs"))).unwrap();
+        for &(name, asks) in steps {
+            ways.remove(name);
+            let (before, after) = source
+                .split_once(&format!("fn {name}("))
+                .unwrap_or_else(|| panic!("{file}::{name}"));
+            let indent = before
+                .lines()
+                .last()
+                .unwrap()
+                .chars()
+                .take_while(|c| c.is_whitespace())
+                .count();
+            let end = format!("\n{spaces}}}\n", spaces = " ".repeat(indent));
+            let body = after.split_once(&end).unwrap().0;
+            assert!(body.contains(asks), "{file}::{name} must ask {asks}");
+        }
+    }
+    assert!(
+        ways.is_empty(),
+        "Does each new action need a confirmed place? {ways:?}"
+    );
 }

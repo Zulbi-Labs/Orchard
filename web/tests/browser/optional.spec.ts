@@ -719,3 +719,25 @@ test("switching off the report uses the review accepted last even if listed firs
   await dock(page).getByRole("button", { name: /^Approve/ }).first().click();
   await expect.poll(() => taps(orchard)).toMatchObject([{ effects: [effect.fact] }]);
 });
+
+test("approving the new design shows its flag even while the earlier work has another one", async ({ page, orchard }) => {
+  const task = optional(orchard.mock);
+  task.design.publication = { number: 1, revision: 1, by: "Drew", at: new Date().toISOString() };
+  orchard.mock.parts.choose(task, [{ part: "phase", name: "Rollout", on: true }, { part: "step", name: "Log check", on: true }]);
+  task.phaseDetails.forEach((phase, i) => (phase.status = i < 3 ? "done" : "ready"));
+  const last = task.phaseDetails[2]!;
+  last.result = structuredClone(orchard.mock.task("t-index").phaseDetails[0]!.result!);
+  orchard.mock.addRevision(task, task.design.latest.text + "\nAnother flag.", "Sam");
+  const after = (target: string, says: string) => {
+    const effects = [{ fact: { kind: "exposure" as const, target, later: false, then: [] }, says }];
+    return { endsWith: last.result!.id, accept: effects, onlyAccept: effects, send: [], sendDraft: [], hasWork: false, nothing: "" };
+  };
+  task.afterEnding = after("old", "Off for everyone.");
+  task.afterApproval = after("new", "“People in Europe”");
+  await orchard.open("tasks/t-guide?show=design");
+  await box(approve(page), "Log check").click();
+  await expect(dock(page)).toContainText("People in Europe");
+  await expect(dock(page)).not.toContainText("Off for everyone.");
+  await dock(page).getByRole("button", { name: /^Approve/ }).first().click();
+  await expect.poll(() => taps(orchard)).toMatchObject([{ effects: [{ target: "new" }] }]);
+});

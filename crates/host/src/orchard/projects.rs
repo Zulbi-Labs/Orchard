@@ -697,7 +697,7 @@ impl Orchard {
                 self.notes_of(&project).await?,
             ),
             // Its files never change, so no branch has to follow.
-            RunFor::Thread | RunFor::Logs { .. } => return Ok(()),
+            RunFor::Thread | RunFor::Logs { .. } | RunFor::ReviewRequest { .. } => return Ok(()),
         };
         let to = Commit::parse(commit)?;
         let step = (copy.clone(), branch.clone(), to.clone());

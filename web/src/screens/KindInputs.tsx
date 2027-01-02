@@ -15,7 +15,7 @@ export const valueOf = (input: InputValue[], name: string): Value | undefined =>
 export const withValue = (input: InputValue[], name: string, value: Value | undefined): InputValue[] =>
   [...input.filter((one) => one.name !== name), ...(value === undefined ? [] : [{ name, value }])];
 
-/** What an action of a kind asks for, as fields of Orchard's own. */
+/** What an action of an artifact type asks for, as fields of Orchard's own. */
 export function KindInputs({ of, input, set, entries }: { of: KindInput[]; input: InputValue[]; set: (next: InputValue[]) => void; entries: ArtifactEntry[] }) {
   return of.map((one) => <OneInput key={one.name} of={one} value={valueOf(input, one.name)} set={(value) => set(withValue(input, one.name, value))} entries={entries} />);
 }

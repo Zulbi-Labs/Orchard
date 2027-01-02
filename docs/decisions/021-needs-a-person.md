@@ -12,7 +12,7 @@ One rule in [core](../../crates/core/src/needs_person.rs): any level is enough, 
 | Accept a result | The Lead's yes, giving it a result at all, and [accepting a step by its checks](012-who-decides.md#the-checks-accept-a-step) |
 | Push a commit, open a pull request | The right to open something new, before it is written down, before the push and before the opening. It pushes first, so either of the two is enough. |
 | Answer on a pull request, merge it, anything else outside | Rules for artifacts, for themselves, the Lead and a worker. See [what counts as a merge](#what-counts-as-a-merge-and-as-a-flag). |
-| Open a flag for more people | Each step of a schedule, also the first, and a rule for any kind with a `share` |
+| Open a flag for more people | Each step of a schedule, also the first, and a rule for any artifact type with a `share` |
 
 **A new way by itself is noticed.** [A test](../../journeys/always-needs-a-person.rs) reads which methods of the store write without a tap. Whoever adds one says there which action it asks for, or why nothing happens by it. It cannot see a new action inside a method that it knows already. In core, every reason to start names whether it is a tap.
 
@@ -20,9 +20,9 @@ One rule in [core](../../crates/core/src/needs_person.rs): any level is enough, 
 
 **What nobody can be sure about is more of them, never less.** Any switch that fits keeps it.
 
-- **A merge** has "merge" in its name or in what its program is told, stands in for one that does, or proves itself by a part or a field with "merge" or "queue" in its name or by the state `merged`. So do words that tell a bot to merge, such as `/merge`, `@bot ship it` or `bors r+`, or that are done once it is not open any more. On a pull request those are an answer as well, and at a kind that Orchard does not know something outside.
-- **Orchard cannot know every word that a bot takes for a merge.** The page says so at the switch: keep "Answer on a pull request" too, and for a kind of their own "Change anything else outside Orchard".
-- **A flag** is every kind that gives something to a share of the people. The exact way in which its kind turns it off is none of the eight, so no switch holds it.
+- **A merge** has "merge" in its name or in what its program is told, stands in for one that does, or proves itself by a part or a field with "merge" or "queue" in its name or by the state `merged`. So do words that tell a bot to merge, such as `/merge`, `@bot ship it` or `bors r+`, or that are done once it is not open any more. On a pull request those are an answer as well, and at an artifact type that Orchard does not know something outside.
+- **Orchard cannot know every word that a bot takes for a merge.** The page says so at the switch: keep "Answer on a pull request" too, and for an artifact type of their own "Change anything else outside Orchard".
+- **A flag** is every artifact type that gives something to a share of the people. The exact way in which its artifact type turns it off is none of the eight, so no switch holds it.
 
 ## What does not ask
 

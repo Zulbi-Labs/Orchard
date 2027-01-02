@@ -97,7 +97,7 @@ after(() => rmSync(root, { recursive: true }));
 test("a change stands near to a test through its file, its helpers and the page of its name, and not through everything", () => {
   const near = (file, ...files) => touches(root, files, one => one === "Cargo.lock", { file });
   for (const [file, changed] of [
-    [LOOK, LOOK], [LOOK, "web/tests/browser/orchard.ts"], [LOOK, "web/mock/server.ts"], [LOOK, "web/mock/story.ts"], [LOOK, "web/mock/proof/a.json"], [LOOK, "web/mock/gone.ts"], [LOOK, "kinds/a/kind.json"],
+    [LOOK, LOOK], [LOOK, "web/tests/browser/orchard.ts"], [LOOK, "web/mock/server.ts"], [LOOK, "web/mock/story.ts"], [LOOK, "web/mock/proof/a.json"], [LOOK, "web/mock/gone.ts"], [LOOK, "kinds/a/kind.json"], [LOOK, "artifact-types/a/artifact-type.json"],
     [LOOK, "web/src/screens/Settings.tsx"], [LOOK, "web/src/ui/settings.ts"], [LOOK, "web/src/screens/Setting.tsx"], ["web/tests/browser/notices.spec.ts", "web/src/ui/notices.ts"], ["web/tests/browser/ask.spec.ts", "web/src/screens/Asks.tsx"],
     [LOOK, "web/src/ui/words.ts"], [LOOK, "web/src/ui/deep.ts"], [LOOK, "web/src/theme.css"], [LOOK, "web/public/sign.svg"],
     ["web/tests/browser/components.spec.ts", "web/components/main.tsx"], ["web/tests/browser/components.spec.ts", "web/src/components/menu.tsx"], ["web/tests/browser/components.spec.ts", "web/src/ui/copy.ts"], [LOOK, "crates/host/src/panel/policy.txt"], ["web/tests/browser/hand-over.spec.ts", "web/src/screens/HandOver.tsx"], ["web/tests/host/proof.spec.ts", "web/src/screens/Proof.tsx"],

@@ -1,4 +1,4 @@
-//! What is different for the owner at one kind, as one text. What it means is up to whoever reads it.
+//! What is different for the owner at one artifact type, as one text. What it means is up to whoever reads it.
 
 use sqlx::{Result, Row, SqliteConnection, sqlite::SqliteRow};
 
@@ -8,21 +8,21 @@ use crate::{
     values::json,
 };
 
-/// The one that counts for a kind.
+/// The one that counts for an artifact type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OverrideView {
     pub kind: String,
     /// Goes up with each change, also when there was none in between.
     pub number: i64,
     pub text: String,
-    /// The files of the kind at the last yes that was for both.
+    /// The files of the artifact type at the last yes that was for both.
     pub files: String,
     pub by: String,
     /// In Unix milliseconds.
     pub at: i64,
 }
 
-/// With this in a query, `kind` says a kind for which something may happen by itself.
+/// With this in a query, `kind` says an artifact type for which something may happen by itself.
 pub(crate) const BY_ITSELF: &str = "SELECT o.kind FROM kind_overrides o, json_tree(o.text) j
     WHERE o.space=?1 AND o.ended_at IS NULL AND j.key='may' AND j.value='by_itself'";
 
@@ -120,6 +120,14 @@ impl Store {
         if done.rows_affected() != 1 {
             return Ok(Refusal::Outdated.into());
         }
+        sqlx::query(
+            "UPDATE rollouts SET asked_at=0 WHERE space=?1 AND ended IS NULL
+            AND (artifact=?2 OR id IN (SELECT rollout FROM log_readers WHERE space=?1 AND artifact=?2))",
+        )
+        .bind(tap.space)
+        .bind(artifact)
+        .execute(&mut *tx)
+        .await?;
         tap.record(&mut tx, &what, artifact, None).await?;
         tx.commit().await?;
         Ok(Tapped::Done(()))

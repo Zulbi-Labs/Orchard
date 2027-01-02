@@ -1,4 +1,4 @@
-//! Copies the folder of a kind to where only Orchard writes, so that nobody changes it there afterwards.
+//! Copies the folder of an artifact type to where only Orchard writes, so that nobody changes it there afterwards.
 
 use std::{
     fs,
@@ -11,7 +11,7 @@ use crate::{Invalid, files::Folder, kind::Kind};
 type Files = Vec<(PathBuf, Vec<u8>)>;
 
 impl Kind {
-    /// Copies the whole folder to `to`, where nothing may be yet, and reads the kind from there. The
+    /// Copies the whole folder to `to`, where nothing may be yet, and reads the artifact type from there. The
     /// folder has the same limits as everywhere. Nothing of it runs. After an error, whatever lies at
     /// `to` is good for nothing.
     pub fn copy(from: &Path, to: &Path) -> Result<Self, Invalid> {
@@ -96,13 +96,17 @@ mod tests {
 
     use super::*;
 
-    const KIND: &str = include_str!("../../../contracts/artifact/example/kind.json");
+    const KIND: &str = include_str!("../../../contracts/artifact/example/artifact-type.json");
 
     fn a_folder() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let (from, to) = (dir.path().join("mine"), dir.path().join("copy"));
         fs::create_dir_all(from.join("cases/bin")).unwrap();
-        fs::write(from.join("kind.json"), KIND.replace("\"node\", ", "")).unwrap();
+        fs::write(
+            from.join("artifact-type.json"),
+            KIND.replace("\"node\", ", ""),
+        )
+        .unwrap();
         fs::write(from.join("main.mjs"), "#!/usr/bin/env node\n").unwrap();
         fs::write(from.join("cases/bin/gh"), "#!/bin/sh\n").unwrap();
         for file in ["main.mjs", "cases/bin/gh"] {
@@ -123,7 +127,14 @@ mod tests {
         assert!(!to.join(".git").exists() && !to.join(".DS_Store").exists());
         let mode = |file: &str| fs::metadata(to.join(file)).unwrap().permissions().mode() & 0o777;
         assert_eq!(
-            ["", "cases", "main.mjs", "cases/bin/gh", "kind.json"].map(mode),
+            [
+                "",
+                "cases",
+                "main.mjs",
+                "cases/bin/gh",
+                "artifact-type.json"
+            ]
+            .map(mode),
             [0o700, 0o700, 0o700, 0o700, 0o600]
         );
     }
@@ -158,7 +169,7 @@ mod tests {
         fs::write(from.join("panel.html"), "x".repeat(1_000_001)).unwrap();
         let refused = Kind::copy(&from, &to).unwrap_err();
         assert!(refused.why.contains("larger than 1 MB"), "{refused:?}");
-        fs::remove_file(from.join("kind.json")).unwrap();
+        fs::remove_file(from.join("artifact-type.json")).unwrap();
         assert!(Kind::copy(&from, &to).is_err());
         assert!(!to.exists(), "nothing was written before all of it fits");
     }

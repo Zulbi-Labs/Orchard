@@ -1,4 +1,4 @@
-//! A small kind of a stranger that says what a place contains.
+//! A small artifact type of a stranger that says what a place contains.
 #![allow(dead_code)] // Each journey uses its own part of this.
 
 use std::{fs, os::unix::fs::PermissionsExt};
@@ -30,9 +30,9 @@ say({ done: true });
 "#;
 
 pub fn add_places(place: &Place) {
-    let folder = place.data().join("kinds/place");
+    let folder = place.data().join("artifact-types/place");
     fs::create_dir_all(&folder).unwrap();
-    for private in [place.data(), place.data().join("kinds")] {
+    for private in [place.data(), place.data().join("artifact-types")] {
         fs::set_permissions(private, fs::Permissions::from_mode(0o700)).unwrap();
     }
     let says = json!({
@@ -42,7 +42,7 @@ pub fn add_places(place: &Place) {
         "fields": [{"name": "open", "title": "Open", "type": "yes_no"}],
         "reaches": ["Only a file."],
     });
-    fs::write(folder.join("kind.json"), says.to_string()).unwrap();
+    fs::write(folder.join("artifact-type.json"), says.to_string()).unwrap();
     fs::write(folder.join("main.mjs"), PLACES).unwrap();
 }
 

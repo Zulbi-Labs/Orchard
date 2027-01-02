@@ -363,17 +363,25 @@ impl Orchard {
         Ok(as_hash(who, said))
     }
 
+    pub(super) async fn watch_conversations(self) {
+        let mut closing = self.closing.subscribe();
+        loop {
+            tokio::select! {
+                () = self.forget_soon.notified() => {}
+                _ = closing.wait_for(|closing| *closing) => return,
+            }
+            self.forget_conversations().await;
+        }
+    }
+
     /// Whatever tools and Orchard kept of conversations that nobody goes on with. What cannot go now is
     /// tried again.
-    pub(super) async fn forget_conversations(&self) {
-        // Two at a time would only stand in each other's way.
-        let Ok(_turn) = self.forgetting.try_lock() else {
-            return;
-        };
+    async fn forget_conversations(&self) {
         let finished = match self.store.finished_conversations(SPACE).await {
             Ok(finished) => finished,
             Err(error) => return eprintln!("Finished conversations are not known: {error}"),
         };
+        fault::point("conversations checked");
         for one in finished {
             if self.is_closing() {
                 return;

@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { EVERY_KIND } from "./what-to-check.mjs";
+import { EVERY_KIND, hostSource, pageSource } from "./what-to-check.mjs";
 import { filesOf, partOf, TEST } from "./rust-files.mjs";
 
 /** All of the workspace, so that each command takes the same builds of what they depend on. */
@@ -50,6 +50,11 @@ export function nearest(root, packages, files, namesIn = () => []) {
     .filter(one => one.count > 0).sort((a, b) => b.count - a.count).slice(0, 1);
 
   for (file of files) {
+    if (hostSource(file)) {
+      const name = "review_requests::repair::tests::every_use_of_a_repair_names_its_authority";
+      add("Tests: " + name, ["cargo", "test", "--locked", "-p", "orchard-store", "--lib", name, "--", "--exact"], "crates/store/src/lib.rs " + name);
+    }
+    if (pageSource(file)) add("Types: the page", node("web/scripts/typecheck.mjs"));
     const parts = /^(crates|journeys)\/.*\.rs$/.test(file) ? partOf(root, packages, file) : [];
     const tests = parts.filter(one => one.kind === "test");
     if (parts.length > 0) {
@@ -71,12 +76,12 @@ export function nearest(root, packages, files, namesIn = () => []) {
       libraries.add(file);
     } else if (/^web\/tests\/unit\/.*\.test\.ts$/.test(file) && text(file)) {
       add("Types: the page", node("web/scripts/typecheck.mjs"));
-      add(`Tests: ${file}`, node("--test", "--test-reporter", "dot", file));
+      add(`Tests: ${file}`, node("--import", "./web/scripts/contract.ts", "--test", "--test-reporter", "dot", file));
     } else if (/^web\/(src|components|mock|tests|scripts)\/|^web\/[^/]+\.ts$/.test(file)) {
       add("Types: the page", node("web/scripts/typecheck.mjs"));
-      if (/^web\/(src|mock|scripts)\//.test(file)) add("Tests: the page's unit tests", node("--test", "--test-reporter", "dot", "web/tests/unit/*.test.ts"));
-    } else if (/^kinds\/([^/]+)\//.test(file) && EVERY_KIND.includes(file.split("/")[1])) {
-      add(`Tests: the kind ${file.split("/")[1]}`, node(`kinds/${file.split("/")[1]}/check.mjs`));
+      if (/^web\/(src|mock|scripts)\//.test(file)) add("Tests: the page's unit tests", node("--import", "./web/scripts/contract.ts", "--test", "--test-reporter", "dot", "web/tests/unit/*.test.ts"));
+    } else if (/^artifact-types\/([^/]+)\//.test(file) && EVERY_KIND.includes(file.split("/")[1])) {
+      add(`Tests: the artifact type ${file.split("/")[1]}`, node(`artifact-types/${file.split("/")[1]}/check.mjs`));
     } else if (/^scripts\/[\w-]+?(\.test)?\.mjs$/.test(file) && text(file.replace(/(\.test)?\.mjs$/, ".test.mjs"))) {
       const test = file.replace(/(\.test)?\.mjs$/, ".test.mjs");
       add(`Tests: ${test}`, node("--test", test));

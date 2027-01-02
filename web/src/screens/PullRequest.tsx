@@ -400,16 +400,19 @@ export function standsOf(task: Task, sent: SentPullRequest): PrState | undefined
   return sent.stands === "merged" || sent.stands === "closed" ? sent.stands : (linked && prState(linked)) ?? (sent.draft ? "draft" : sent.stands);
 }
 
+export const heldResult = (task: Task, sent: SentPullRequest) => sent.holdsAccepted ? delivered(task) ?? sent.resultId : sent.resultId;
+
 function Sent({ task, project, sent, result, may, next: coming, quiet, free, asked, looking, look }: Looking & { next: ReactNode; quiet: boolean; free: boolean; asked: Asks; task: OneChange; project: Project | undefined; sent: SentPullRequest; result: string | undefined; may: boolean }) {
   const problem = sent.problem && <p className={sent.state === "half" ? "note bad" : "note"}><Why text={sent.problem} kept={task.kept} /></p>;
   // Nobody accepted what a draft by itself has, so there is no other result that could take its place.
   const early = sent.beforeYes;
-  const own = early || result === sent.resultId;
+  const own = early || sent.holdsAccepted;
   // An open one has what was accepted then. A closed one can be followed by another one for the same result.
   const next = may && sent.state === "opened" && (!own || sent.stands === "closed");
   if ((next || (sent.state === "half" && may)) && looking === anew(sent) && project) return <>{problem}<Proposal task={task} project={project} next={coming} helps leave={() => { look(undefined); focusOn(HEAD); }} /></>;
-  const merged = task.plan.merged.includes(sent.resultId);
-  const against = heard(task.plan.words, { resultId: sent.resultId, flag: task.plan.flag }, "merged").some((word) => word.reached);
+  const resultId = heldResult(task, sent);
+  const merged = task.plan.merged.includes(resultId);
+  const against = heard(task.plan.words, { resultId, flag: task.plan.flag }, "merged").some((word) => word.reached);
   const into = project && project.base !== sent.base ? "the project’s base branch" : <Name of={sent.base} />;
   const { link, github } = linksOf(task, sent);
   const state = standsOf(task, sent);
@@ -475,7 +478,7 @@ export function WhatWasSent({ task, sent }: { task: Task; sent: SentPullRequest 
 /** What reopening leaves at GitHub, for the owner to read before that tap. */
 export function StaysSent({ task, sent }: { task: Task; sent: SentPullRequest }) {
   const { link, github } = linksOf(task, sent);
-  if (task.plan.merged.includes(sent.resultId) || sent.stands === "merged") {
+  if (task.plan.merged.includes(heldResult(task, sent)) || sent.stands === "merged") {
     return <p className="note"><b>{link} stays merged in <Name of={sent.base} />.</b> New work will need another pull request. {github}</p>;
   }
   if (sent.state === "sending") {
@@ -500,7 +503,7 @@ function Since({ task, sent, result }: { task: Task; sent: SentPullRequest; resu
     return <p className="text-sm text-muted-foreground">{half ? "Nothing further will be sent." : <>Task dropped.{sent.stands === "open" && " Close it on GitHub if it should not be merged."}</>}</p>;
   }
   if (result === undefined) return <p className="text-sm text-muted-foreground">Work continues. {half ? "What is accepted next can be sent then." : "This pull request holds the earlier result."}</p>;
-  if (result !== sent.resultId) return <p className="text-sm text-muted-foreground">Newer result accepted.{half ? " This attempt will not continue."
+  if (!sent.holdsAccepted) return <p className="text-sm text-muted-foreground">Newer result accepted.{half ? " This attempt will not continue."
     : sent.stands === "open" && sent.changed ? " Close this pull request on GitHub before opening a new one." : ""}</p>;
   return null;
 }

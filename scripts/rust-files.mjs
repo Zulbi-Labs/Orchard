@@ -12,19 +12,19 @@ export const topOf = (text) => text.match(/^#!\[\s*cfg\([^\]]*\]/gm)?.join("\n")
  * Each file that a program or library is made of, by its path from `root`. `module` is its place, such as
  * `orchard::brief`, `chain` has the files from the first one down to it, and `gates` the attributes on that way.
  */
-export function modulesOf(root, start) {
+export function modulesOf(root, start, { exists = existsSync, read = readFileSync } = {}) {
   const files = new Map();
   const add = (path, module, folder, chain, gates) => {
     const name = relative(root, path);
-    if (files.has(name) || !existsSync(path)) return;
+    if (files.has(name) || !exists(path)) return;
     chain = [...chain, name];
     files.set(name, { module, chain, gates });
-    const text = readFileSync(path, "utf8"), top = topOf(text);
+    const text = read(path, "utf8"), top = topOf(text);
     for (const [, all, child] of text.matchAll(MOD)) {
       const above = all.replaceAll(/("(?:[^"\\]|\\[^])*")|\/\/.*|\/\*(?:[^*]|\*(?!\/))*\*\//g, "$1");
       const given = /#\[path = "([^"]+)"\]/.exec(above)?.[1];
       const places = given ? [join(dirname(path), given)] : [join(folder, child + ".rs"), join(folder, child, "mod.rs")];
-      const found = places.find(place => existsSync(place));
+      const found = places.find(place => exists(place));
       // Inside a module with a body, a path counts from another folder. Unseen, a test of it would be left out.
       if (!found && given) throw new Error(`${name} has a module at ${given}, and scripts/rust-files.mjs finds no such file.`);
       if (!found) continue;

@@ -68,7 +68,7 @@ macro_rules! terms {
                 OR n.initiative IN (SELECT initiative FROM members
                     WHERE space=a.space AND task IN (SELECT id FROM linked)))
         )
-        SELECT json_insert(json_array(
+        SELECT json_insert(json_insert(json_array(
             (SELECT json_group_array(json_array(project,number) ORDER BY project,number)
                 FROM rules WHERE ended_at IS NULL),
             (SELECT count(*) FROM rules),
@@ -78,7 +78,10 @@ macro_rules! terms {
             (SELECT number FROM kind_overrides WHERE space=a.space AND kind=a.kind AND ended_at IS NULL),
             (SELECT max(number) FROM kind_overrides WHERE space=a.space AND kind=a.kind)),
             CASE WHEN EXISTS (SELECT 1 FROM changes) THEN '$[#]' ELSE '$[0]' END,
-            (SELECT json_group_array(line ORDER BY line) FROM changes)))")
+            (SELECT json_group_array(line ORDER BY line) FROM changes)),
+            CASE WHEN EXISTS(SELECT 1 FROM task_limits WHERE space=a.space AND task IN (SELECT id FROM linked)) THEN '$[#]' ELSE '$[0]' END,
+            (SELECT json_group_array(json_array(task,revision) ORDER BY task) FROM task_limits
+                WHERE space=a.space AND task IN (SELECT id FROM linked))))")
     };
 }
 
@@ -129,7 +132,7 @@ pub struct DraftYes<'a> {
     /// The tasks whose rules they read.
     pub tasks: &'a [String],
     pub kind: &'a OfKind,
-    /// When the place is uncertain, the kinds at all the places the owner read.
+    /// When the place is uncertain, the artifact types at all the places the owner read.
     pub places: &'a [OfKind],
 }
 
@@ -161,7 +164,11 @@ async fn actions(
             let kind = (name.as_str(), place);
             for rule in rules_for(tx, space, at, kind, &whose).await? {
                 for action in what_rule_covers(kind, &rule) {
-                    names.insert(action.name());
+                    // These names select needs_person settings. Task-only limits are
+                    // bound separately by their revision, even on a restore.
+                    if orchard_core::needs_person::Action::ALL.contains(&action) {
+                        names.insert(action.name());
+                    }
                 }
             }
         }
@@ -409,7 +416,7 @@ pub(crate) async fn names_all(
 
 /// Whether the owner's tap that ends this draft is at work. It is for the commit on screen, so Orchard adds
 /// none by itself meanwhile. `artifact` is what Orchard linked and `parent` the commit below the new one,
-/// because the address can be another one since, or another kind writes it in its own way.
+/// because the address can be another one since, or another artifact type writes it in its own way.
 pub(crate) async fn is_ending(
     tx: &mut SqliteConnection,
     space: &str,
@@ -479,7 +486,7 @@ pub(crate) async fn keep_yes(
 /// One reading, for what it says about a draft.
 pub(crate) struct ReadAs<'a> {
     pub kind: &'a OfKind,
-    /// The name of the kind, and the ID that it gave this one.
+    /// The name of the artifact type, and the ID that it gave this one.
     pub theirs: (&'a str, &'a str),
     pub before: &'a Values,
     pub now: &'a Values,
@@ -501,7 +508,7 @@ const CAN_BE_ONE: &str =
         AND lower('https://' || k.host || '/' || k.repository || '/pull/' || k.number)=lower(?6))";
 
 /// Remembers for good that this is or was a draft, and how often it was made one again. That is a second
-/// line only: what Orchard knows can be too little, so a kind says all of it each time. If it is one again,
+/// line only: what Orchard knows can be too little, so an artifact type says all of it each time. If it is one again,
 /// an earlier yes ends.
 pub(crate) async fn keep_drafted(
     tx: &mut SqliteConnection,
@@ -561,12 +568,12 @@ pub(crate) async fn keep_drafted(
 }
 
 /// Another commit is there than the one that the owner said yes to, so that is over, also if the same one comes
-/// back. It is over under each kind that has this pull request, because another one may never look while it is
+/// back. It is over under each artifact type that has this pull request, because another one may never look while it is
 /// there. Each look counts, because a commit that was taken out can come once more, and
 /// nothing looks new then.
 ///
-/// Another kind can mean something else by its version. So it has to be one that Orchard sent after the commit of the
-/// yes, or this kind had that commit until now.
+/// Another artifact type can mean something else by its version. So it has to be one that Orchard sent after the commit of the
+/// yes, or this artifact type had that commit until now.
 async fn end_yeses(
     tx: &mut SqliteConnection,
     (space, id): (&str, &str),

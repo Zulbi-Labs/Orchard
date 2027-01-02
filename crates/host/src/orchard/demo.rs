@@ -21,23 +21,22 @@ mod files {
     include!(concat!(env!("OUT_DIR"), "/demo.rs"));
 }
 
-/// A kind as it is in this repository.
+/// An artifact type as it is in this repository.
 macro_rules! kind {
     ($name:literal: $($file:literal)*) => {
-        &[$(($file, include_bytes!(concat!("../../../../kinds/", $name, "/", $file)))),*]
+        &[$(($file, include_bytes!(concat!("../../../../artifact-types/", $name, "/", $file)))),*]
     };
 }
 
 type Files = &'static [(&'static str, &'static [u8])];
-const FLAG_FILE: Files = kind!("flag-file": "kind.json" "main.py" "file.py" "panel.html");
+const FLAG_FILE: Files = kind!("flag-file": "artifact-type.json" "main.py" "file.py" "panel.html");
 /// The real one, but the module that talks to GitHub is the demo's.
-const PULL_REQUEST: Files = kind!("pull-request": "kind.json" "main.mjs" "look.mjs" "checks.mjs" "labels.mjs" "act.mjs" "create.mjs" "panel.html");
-/// These are real, but `demo.mjs` stands before them. It begins the small server of the kind's own tests.
-const JIRA: Files = kind!("jira-ticket": "kind.json" "main.mjs" "look.mjs" "act.mjs" "jira.mjs" "words.mjs" "stand-in.mjs" "panel.html");
-const SLACK: Files = kind!("slack-thread": "kind.json" "main.mjs" "look.mjs" "act.mjs" "slack.mjs" "words.mjs" "stand-in.mjs" "panel.html");
-const NUMBER_FILE: Files = kind!("number-file": "kind.json" "main.mjs");
-const DEPLOYMENT: Files =
-    kind!("deployment": "kind.json" "main.mjs" "look.mjs" "runs.mjs" "github.mjs" "stand-in.mjs");
+const PULL_REQUEST: Files = kind!("pull-request": "artifact-type.json" "main.mjs" "look.mjs" "checks.mjs" "labels.mjs" "act.mjs" "create.mjs" "panel.html");
+/// These are real, but `demo.mjs` stands before them. It begins the small server of the artifact type's own tests.
+const JIRA: Files = kind!("jira-ticket": "artifact-type.json" "main.mjs" "look.mjs" "act.mjs" "jira.mjs" "words.mjs" "stand-in.mjs" "panel.html");
+const SLACK: Files = kind!("slack-thread": "artifact-type.json" "main.mjs" "look.mjs" "act.mjs" "slack.mjs" "words.mjs" "stand-in.mjs" "panel.html");
+const NUMBER_FILE: Files = kind!("number-file": "artifact-type.json" "main.mjs");
+const DEPLOYMENT: Files = kind!("deployment": "artifact-type.json" "main.mjs" "look.mjs" "runs.mjs" "github.mjs" "stand-in.mjs");
 /// Slack names a conversation after the moment of its first message, so the demo has to choose it.
 const BEGAN: &str = "slack-began";
 /// What is different in two of Ridgeline's repositories.
@@ -165,9 +164,9 @@ impl Demo {
         self.folder.join("data")
     }
 
-    /// The only kinds of artifacts in a demo.
+    /// The only artifact types in a demo.
     pub fn own_kinds(&self) -> PathBuf {
-        self.folder.join("kinds")
+        self.folder.join("artifact-types")
     }
 
     fn kinds(&self) -> [PathBuf; 6] {
@@ -279,7 +278,7 @@ fn write<'a>(folder: &Path, files: impl Iterator<Item = (&'a str, &'a [u8])>) ->
 
 /// Nobody needs a sign-in for a demo, and nobody's real one may go into it.
 fn without_sign_in(folder: &Path, outside: &str) -> io::Result<()> {
-    let manifest = folder.join("kind.json");
+    let manifest = folder.join("artifact-type.json");
     let mut kind: serde_json::Value = serde_json::from_slice(&fs::read(&manifest)?)?;
     kind.as_object_mut().map(|kind| kind.remove("token"));
     // Replacing the real service changes the files, so these examples need their own declarations.
@@ -331,8 +330,8 @@ mod tests {
             .unwrap();
         let mut input = child.stdin.take().unwrap();
         writeln!(input, "{question}").unwrap();
-        // Some kinds ask once more before they write. Here they always may.
-        let kind = std::fs::read_to_string(folder.join("kind.json")).unwrap_or_default();
+        // Some artifact types ask once more before they write. Here they always may.
+        let kind = std::fs::read_to_string(folder.join("artifact-type.json")).unwrap_or_default();
         if question["question"] == "act" && kind.contains("asksBefore") {
             writeln!(input, "{}", json!({ "yes": true })).unwrap();
         }
@@ -373,7 +372,7 @@ mod tests {
         assert_eq!(waiting, 2);
     }
 
-    /// The demo has its own part in one of them, so a change of the kind could leave it behind.
+    /// The demo has its own part in one of them, so a change of the artifact type could leave it behind.
     /// A task without a script of its own would get the one that builds nothing, and nobody would notice.
     #[test]
     fn the_story_fits_together() {

@@ -34,7 +34,7 @@ const REOPENED: &str = "You opened earlier work again meanwhile.";
 const APPROVED: &str = "You approved another brief meanwhile.";
 const ALLOWED: &str = "You allowed its account without a limit meanwhile.";
 
-/// What an agent waits for. The kind says of the second one that a task only observes it, so without the wait
+/// What an agent waits for. The artifact type says of the second one that a task only observes it, so without the wait
 /// nobody would get it.
 const EVENTS: [&str; 2] = ["signed", "longer"];
 

@@ -3,7 +3,7 @@ import { timeNow } from "./settings.ts";
 import { numberOf } from "./tabs.ts";
 import { list } from "./words.ts";
 
-// How the page says what a kind of artifacts told Orchard: its fields, its inputs and the rules of the owner.
+// How the page says what an artifact type told Orchard: its fields, its inputs and the rules of the owner.
 // contracts/artifact has the meaning of each. The Host decides; this is for what the owner is still choosing.
 
 type Value = string | number | boolean;
@@ -60,7 +60,7 @@ export function allowedBy({ by, decidedBy, rule }: Pick<ArtifactAction, "by" | "
 
 type Worded = { type: FieldType; valueTitles?: Record<string, string> };
 
-/** A value inside a sentence: in the words that the kind has for it, or as it is. What is sent is always the value. */
+/** A value inside a sentence: in the words that the artifact type has for it, or as it is. What is sent is always the value. */
 export const within = (of: Worded | undefined, value: Value): string => {
   if (typeof value === "boolean") return value ? "yes" : "no";
   const text = String(value);
@@ -70,13 +70,13 @@ export const within = (of: Worded | undefined, value: Value): string => {
 
 /** The same where it stands alone. What somebody wrote or named themselves stays as it is. */
 export const valueSaid = (of: Worded | undefined, value: Value | undefined): string => {
-  // A kind leaves out a text that it does not know, and one that is not there.
+  // An artifact type leaves out a text that it does not know, and one that is not there.
   if (value === undefined) return of?.type === "text" || of?.type === "link" ? "None given" : "Not known";
   const said = within(of, value);
   return typeof value === "boolean" || of?.type === "choice" ? said.charAt(0).toUpperCase() + said.slice(1) : said;
 };
 
-/** A field in one short word, where its title has no room. A kind writes a unit behind the title: "Share (%)". */
+/** A field in one short word, where its title has no room. An artifact type writes a unit behind the title: "Share (%)". */
 export const fieldSaid = ({ type, value, valueTitle, title }: ArtifactField): string =>
   valueSaid({ type, ...(valueTitle !== undefined && { valueTitles: { [String(value)]: valueTitle } }) }, value) + (type === "number" && value !== undefined ? /\((\S{1,3})\)$/.exec(title)?.[1] ?? "" : "");
 
@@ -123,7 +123,7 @@ export const possible = (action: KindAction, fields: ArtifactField[]): KindActio
 const PART = "part ";
 export const partOf = (field: string): string | undefined => (field.startsWith(PART) ? field.slice(PART.length) : undefined);
 
-/** Such as “Checks” is “all passed”: Orchard's words around the kind's. */
+/** Such as “Checks” is “all passed”: Orchard's words around the artifact type's. */
 export function conditionSaid(fields: Pick<KindField, "name" | "title" | "type" | "valueTitles">[], { field, is, atLeast, atMost }: Condition): string {
   const of = fields.find(({ name }) => name === field);
   const name = `“${of?.title ?? partOf(field) ?? field}”`;
@@ -173,7 +173,7 @@ export function ruleSaid(kind: Pick<Kind, "fields">, action: Pick<KindAction, "t
   return `${whom} may do ${what}${where} without asking you${how && `, with ${how}`}${only && `, if ${only}`}${every}. Otherwise it is a draft for you.`;
 }
 
-/** A sentence of the kind with the inputs in it. None as long as one of them is missing. */
+/** A sentence of the artifact type with the inputs in it. None as long as one of them is missing. */
 export function changesSaid(changes: string, input: InputValue[], of: KindInput[]): string | undefined {
   let missing = false;
   const said = changes.replace(/\{(\w+)\}/g, (all, name: string, at: number) => {
@@ -229,7 +229,7 @@ export const standing = ({ conditions, waitsFor }: Pick<RuleHere, "conditions" |
   return needed ? [{ ...one, now: needed.is ?? "not known" }] : [];
 });
 
-/** What the form begins with, as far as nobody gave it: what the owner chose for it, what the artifact has now if the kind says so, else the first choice, or no. */
+/** What the form begins with, as far as nobody gave it: what the owner chose for it, what the artifact has now if the artifact type says so, else the first choice, or no. */
 export function starts({ input: of, starts: mine = [] }: Pick<KindAction, "input"> & Partial<Pick<KindAction, "starts">>, fields: ArtifactField[], given: InputValue[] = []): InputValue[] {
   return of.flatMap((one): InputValue[] => {
     const { name, type, values, optional, startsWith } = one;
@@ -246,7 +246,7 @@ export function starts({ input: of, starts: mine = [] }: Pick<KindAction, "input
 export const fixedNow = ({ fixed }: Pick<KindAction, "fixed">, version = ""): KindAction["fixed"] =>
   fixed.map((one) => (typeof one.value === "string" ? { ...one, value: one.value.replaceAll("{version}", version) } : one));
 
-export const fromWord = (from: FromYou | undefined, place = "this place"): string => (from === undefined ? "from the kind" : from === "everywhere" ? "from you, everywhere" : `from you, for ${place}`);
+export const fromWord = (from: FromYou | undefined, place = "this place"): string => (from === undefined ? "from the artifact type" : from === "everywhere" ? "from you, everywhere" : `from you, for ${place}`);
 
 /** What of an action the owner changed, and where they said so. */
 export function differs({ from, input, fixed }: Pick<KindAction, "from" | "input" | "fixed">, place?: string): string[] {
@@ -290,29 +290,33 @@ export type OverrideDoc = { defaults?: OverrideLayer; places?: Record<string, Ov
 /** All that the words of the owner are read from. */
 type Written = { override?: Pick<KindOverride, "text"> };
 
-export const parseOverride = ({ override }: Written): OverrideDoc => {
+function overrideText(text: string): OverrideDoc | undefined {
   try {
-    const parsed = JSON.parse(override?.text ?? "{}") as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as OverrideDoc) : {};
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as OverrideDoc;
   } catch {
-    // Then the Host lets every action of the kind rest, and says why.
-    return {};
+    // Then the Host lets every action of the artifact type rest, and says why.
   }
+  return undefined;
+}
+
+export const usesOldSelector = (text: string) => Object.hasOwn(overrideText(text) ?? {}, "kind");
+
+export const parseOverride = ({ override }: Written): OverrideDoc => {
+  const doc = overrideText(override?.text ?? "{}") ?? {};
+  if (Object.hasOwn(doc, "kind") && !Object.hasOwn(doc, "artifactType")) {
+    const { kind, ...rest } = doc;
+    return { ...rest, artifactType: kind };
+  }
+  return doc;
 };
 /** The Host does not tell upper from lower case here either. */
 const keyOf = (places: Record<string, OverrideLayer>, place: string) => Object.keys(places).find((one) => one.toLowerCase() === place.toLowerCase()) ?? place;
 
 /** Whether an edit can keep all that the owner wrote there. What cannot be read would be gone with it. */
-export const canEdit = ({ override }: Pick<Kind, "override">): boolean => {
-  try {
-    const parsed = JSON.parse(override?.text ?? "{}") as unknown;
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
-  } catch {
-    return false;
-  }
-};
+export const canEdit = ({ override }: Pick<Kind, "override">): boolean => overrideText(override?.text ?? "{}") !== undefined;
 
-/** Every place that has its own overrides in this kind. */
+/** Every place that has its own overrides in this artifact type. */
 export const overridePlaces = (kind: Pick<Kind, "override">): string[] => Object.keys(parseOverride(kind).places ?? {});
 
 /** What the owner changed about one action, everywhere or at one place. */
@@ -388,13 +392,13 @@ function finalizeOverride(doc: OverrideDoc): string | undefined {
     if (Object.keys(places).length) out.places = places;
     else delete out.places;
   }
-  const hasAnything = Object.keys(out).some((key) => key !== "format" && key !== "kind");
+  const hasAnything = Object.keys(out).some((key) => key !== "format" && key !== "artifactType");
   return hasAnything ? JSON.stringify(out, null, 2) : undefined;
 }
 
 /** Updates or removes one action's override, returning `undefined` if nothing differs from Orchard's version any more. */
 export function withActionOverride(kind: Pick<Kind, "id" | "override">, action: string, next: OverrideAction | undefined, place?: string): string | undefined {
-  const all: OverrideDoc = { format: 1, kind: kind.id, ...parseOverride(kind) };
+  const all: OverrideDoc = { format: 1, artifactType: kind.id, ...parseOverride(kind) };
   const clean = next ? Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined && (typeof v !== "object" || v === null || Object.keys(v).length > 0))) as OverrideAction : undefined;
   const put = (layer: OverrideLayer = {}): OverrideLayer => {
     const actions = { ...layer.actions };
@@ -461,7 +465,7 @@ export function editedAction(saved: OverrideAction | undefined, wider: OverrideA
 
 /** Removes all overrides for one action (both everywhere and every place), returning `undefined` if nothing else differs. */
 export function withoutActionOverrides(kind: Pick<Kind, "id" | "override">, action: string): string | undefined {
-  const all: OverrideDoc = { format: 1, kind: kind.id, ...parseOverride(kind) };
+  const all: OverrideDoc = { format: 1, artifactType: kind.id, ...parseOverride(kind) };
   if (all.defaults?.actions) {
     const actions = { ...all.defaults.actions };
     delete actions[action];
@@ -480,7 +484,7 @@ export function withoutActionOverrides(kind: Pick<Kind, "id" | "override">, acti
 
 /** Removes one field's override, returning `undefined` if nothing differs from Orchard's version any more. */
 export function withFieldReset(kind: Pick<Kind, "id" | "override">, field: string, place?: string): string | undefined {
-  const all: OverrideDoc = { format: 1, kind: kind.id, ...parseOverride(kind) };
+  const all: OverrideDoc = { format: 1, artifactType: kind.id, ...parseOverride(kind) };
   const drop = (layer: OverrideLayer = {}): OverrideLayer => {
     const fields = { ...layer.fields };
     delete fields[field];
@@ -496,7 +500,7 @@ export function withFieldReset(kind: Pick<Kind, "id" | "override">, field: strin
 
 /** The same text with only this choice changed. */
 export function withWho(kind: Pick<Kind, "id" | "override">, action: string, { who, conditions, input, everyHours, when, again }: Omit<Choosing, "scope">, place?: string): string {
-  const all: OverrideDoc = { format: 1, kind: kind.id, ...parseOverride(kind) };
+  const all: OverrideDoc = { format: 1, artifactType: kind.id, ...parseOverride(kind) };
   const said: Who = {
     may: who, ...(when !== undefined && { when }), ...(conditions.length && { conditions: conditions.map(({ field, ...rest }) => { const part = partOf(field); return part === undefined ? { field, ...rest } : { part, ...rest }; }) }), ...(again && { again }), ...(everyHours !== undefined && { everyHours }),
     ...(input.length && { input: Object.fromEntries(input.map(({ name, ...limit }) => [name, limit])) }),

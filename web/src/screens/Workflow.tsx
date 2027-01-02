@@ -121,7 +121,7 @@ function FlowDetail({ flow: supplied, pack, bundles, words, copy, copies, scope 
         const shared = sharedScope(projects, copies);
         return <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <Scope projects={projects} scope={scope} copies={copies} />
-          <p>{copy ? <><Inert text={copy.scope === "all" ? shared : "Project copy"} /> · Version {copy.revision}</> : "Supplied version"} · Current tasks stay as they are.</p>
+          <p>{copy ? <><Inert text={copy.scope === "all" ? shared : "Project copy"} /> · Version {copy.revision}</> : "Supplied version"} · Approved tasks keep their workflow.</p>
           {scope !== "all" && !project ? <p>Choose an available project.</p> : editing ?
             <WorkflowCopy {...{ flow, project, copy, shared }} close={() => edit(false)} /> :
             <div><Button onClick={() => edit(true)}>Edit a copy</Button></div>}
@@ -396,6 +396,7 @@ function StepBody({ flow, pack, words, phase, one, kept }: Known & { phase: Flow
     {phase.off && <p className={QUIET}>Its phase <Inert text={named(words, phase.word)} /> is off until you switch it on for a task.{off && " This step needs both."}</p>}
     <Framed by={words}>
       <Has name="What it asks of the agent"><p><Inert text={step.purpose} /></p></Has>
+      {step.actions && <Has name="Actions">{step.actions.map((row) => <p key={row.action}>{row.title} · {row.workflow}</p>)}</Has>}
       <Has name="Done when"><p><Inert text={step.proof} /></p></Has>
       {step.designs && !step.review && <Has name="A new design starts from this text"><Doc text={flow.designTemplate} top={4} /></Has>}
       {step.skills.length > 0 && (

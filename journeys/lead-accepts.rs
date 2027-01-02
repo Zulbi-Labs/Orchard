@@ -1785,3 +1785,52 @@ async fn later_reviews_cannot_hide_a_group_the_lead_steered() -> Result<()> {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn the_last_reviewer_of_a_flagged_change_waits_for_the_owner_in_either_order() -> Result<()> {
+    for first in [1, 2] {
+        let trial = Trial::open().await?;
+        let reviews = [("Code", Some("Review")), ("Tests", Some("Review"))];
+        trial
+            .allow_reviews("codex", seen(1, false), &reviews)
+            .await?;
+        let task = trial.with_reviews(DESIGN, &reviews).await?;
+        // Simulate the approved link. A decision needs only its existence.
+        sqlx::query(
+            "INSERT INTO change_flags(space,task,publication,line,binding)
+            SELECT space,task,1,id,'{}' FROM lines WHERE task=?",
+        )
+        .bind(&task)
+        .execute(&trial.desk.raw)
+        .await?;
+        let accept = Verdict::Accept {
+            despite_checks: false,
+        };
+        let worker = trial.start(&task, 0).await?;
+        let build = trial.end(&worker, &task, &[], Word::Clear).await?;
+        trial.check(CheckState::Pass).await?;
+        done(trial.decide(&build, &task, accept).await?);
+        let peer = done(trial.desk.start_from(&task, first, &task).await?).worker;
+        let other = trial.end(&peer, &task, &[], Word::Clear).await?;
+        assert!(
+            !trial.offer(&other, &nothing()).await?,
+            "the other word is missing"
+        );
+        let reviewer = done(trial.desk.start_from(&task, 3 - first, &task).await?).worker;
+        let last = trial.end(&reviewer, &task, &[], Word::Clear).await?;
+        let lead = trial.lead_with(&last).await?;
+        done(trial.decide(&other, &task, accept).await?);
+        trial
+            .refused(
+                &lead,
+                &last,
+                owner_has("Check who gets this change when it goes live."),
+            )
+            .await?;
+        assert_eq!(
+            trial.decide(&last, &task, accept).await?,
+            Tapped::Refused(Refusal::EffectsChanged)
+        );
+    }
+    Ok(())
+}

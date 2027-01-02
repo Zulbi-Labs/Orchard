@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "One line of the program of a kind, format 1",
+  "title": "One line of the program of an artifact type, format 1",
   "oneOf": [
     {
       "type": "object",
@@ -30,7 +30,7 @@
               "$ref": "#/$defs/link"
             },
             "place": {
-              "description": "Where it is, with its server. Only for a kind that has `place`.",
+              "description": "Where it is, with its server. Only for an artifact type that has `place`.",
               "$ref": "#/$defs/text",
               "maxLength": 300
             }
@@ -339,7 +339,7 @@
                     ]
                   },
                   "outcome": {
-                    "description": "One of `outcomes` in kind.json.",
+                    "description": "One of `outcomes` in artifact-type.json.",
                     "$ref": "#/$defs/name"
                   },
                   "link": {
@@ -354,7 +354,7 @@
               "maxLength": 200
             },
             "place": {
-              "description": "Where it is, with its server. Only for a kind that has `place`.",
+              "description": "Where it is, with its server. Only for an artifact type that has `place`.",
               "$ref": "#/$defs/text",
               "maxLength": 300
             }
@@ -432,7 +432,7 @@
               "maxLength": 200
             },
             "made": {
-              "description": "Another artifact of this kind that came of it. Required after `create`.",
+              "description": "Another artifact of this artifact type that came of it. Required after `create`.",
               "type": "object",
               "additionalProperties": false,
               "required": [
@@ -453,7 +453,7 @@
                   "$ref": "#/$defs/link"
                 },
                 "place": {
-                  "description": "Where it is, with its server. Only for a kind that has `place`, or after `create`. There it is required: the place that the question named.",
+                  "description": "Where it is, with its server. Only for an artifact type that has `place`, or after `create`. There it is required: the place that the question named.",
                   "$ref": "#/$defs/text",
                   "maxLength": 300
                 }
@@ -559,7 +559,7 @@
         }
       }
     },
-    { "type": "object", "additionalProperties": false, "required": ["held"], "properties": { "held": { "description": "Only for `act` of a kind with `merge`: nothing happened, because somebody holds it at its source. Words of others. Orchard drops hidden characters and direction marks, and cuts it after 500 characters.", "type": "string" } } },
+    { "type": "object", "additionalProperties": false, "required": ["held"], "properties": { "held": { "description": "Only for `act` of an artifact type with `merge`: nothing happened, because somebody holds it at its source. Words of others. Orchard drops hidden characters and direction marks, and cuts it after 500 characters.", "type": "string" } } },
     { "type": "object", "additionalProperties": false, "required": ["held"], "properties": { "held": {
       "type": "object", "additionalProperties": false, "required": ["says", "version"],
       "properties": { "says": { "type": "string" }, "version": { "type": "string", "maxLength": 200 } }

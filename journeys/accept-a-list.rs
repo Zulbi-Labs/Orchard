@@ -79,6 +79,7 @@ fn line(key: &str, title: &str) -> Line {
         key: key.into(),
         title: title.into(),
         outcome: "A file".into(),
+        ask_me: vec![],
         workflow: CHANGE.into(),
         initiative: None,
         flag: None,
@@ -139,6 +140,7 @@ type Accepted = std::result::Result<Tapped<BTreeMap<String, String>>, NotAccepte
 
 /// What the owner's page shows beside the list, and what they choose.
 struct Screen {
+    limits: Vec<String>,
     checks_accept: Vec<(&'static str, &'static str)>,
     drafts: bool,
     leaves: BTreeSet<&'static str>,
@@ -157,12 +159,22 @@ impl Screen {
     /// As it is now.
     async fn of(store: &Store, number: i64) -> Result<Self> {
         let view = store.proposal("home", number).await?;
+        let limits = view
+            .iter()
+            .flat_map(|v| {
+                v.list
+                    .tasks
+                    .iter()
+                    .filter_map(move |line| v.limits.get(&line.key)?.shown.clone())
+            })
+            .collect();
         let (project, base, flags) = view
             .map(|view| (view.project, view.base, view.flags))
             .unwrap_or_default();
         let projects = store.projects("home").await?;
         let its = projects.iter().find(|one| one.id == project);
         Ok(Self {
+            limits,
             checks_accept: vec![],
             drafts: false,
             leaves: BTreeSet::new(),
@@ -197,6 +209,7 @@ impl Screen {
         let accounts = self.starts.values().map(|account| (*account, on));
         let bound = orchard_core::may_create::Bound::default();
         let accept = Accept {
+            limits: &self.limits,
             agents: &BTreeMap::new(),
             tries: 2,
             checks_accept: &self.checks_accept,
@@ -898,6 +911,7 @@ async fn only_the_newest_list_as_it_was_shown_counts() -> Result<()> {
     later.insert(CHANGE.into(), r#"{"version":2}"#.into());
     let screen = Screen::of(store, newer).await?;
     let accept = Accept {
+        limits: &[],
         agents: &BTreeMap::new(),
         tries: 0,
         checks_accept: &[],
@@ -1005,6 +1019,18 @@ async fn a_list_that_does_not_fit_is_no_proposal() -> Result<()> {
         Box::new(move |list| list.tasks[0].starts = started(account, phase))
     };
     let cases: Vec<(Change<'_>, Unfit)> = vec![
+        (
+            format(|line| line.ask_me = vec!["publish:Implement".into()]),
+            Unfit::NoSuchPhase("publish:Implement".into()),
+        ),
+        (
+            format(|line| line.ask_me = vec!["start:Unknown".into()]),
+            Unfit::NoSuchPhase("start:Unknown".into()),
+        ),
+        (
+            format(|line| line.ask_me = vec!["accept:Review".into(); 2]),
+            Unfit::NoSuchPhase("accept:Review".into()),
+        ),
         (
             format(|line| line.workflow = "gone".into()),
             Unfit::NoSuchWorkflow,
@@ -2408,6 +2434,23 @@ async fn only_approved_work_in_a_mixed_list_gets_the_right_to_open_a_draft() -> 
 }
 
 #[tokio::test]
+async fn a_list_cannot_approve_a_flag_without_showing_its_links() -> Result<()> {
+    let desk = Desk::open().await?;
+    let lead = desk.lead().await?;
+    let mut list = example();
+    list.tasks[0]
+        .design
+        .push_str("\n```behind\nflag: menu\nruns in: shop\n```");
+    let number = desk.sends(&lead, "flag", &list).await?;
+    assert!(matches!(
+        desk.accepts(tap(), number).await?,
+        Ok(Tapped::Refused(Refusal::Schedule(_)))
+    ));
+    assert_eq!(desk.count().await?, 0);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_concurrent_copy_stops_both_a_proposal_and_its_acceptance() -> Result<()> {
     for scope in ["all", "project"] {
         let desk = Desk::open().await?;
@@ -2452,5 +2495,113 @@ async fn a_concurrent_copy_stops_both_a_proposal_and_its_acceptance() -> Result<
         );
         assert_eq!(desk.count().await?, 0);
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stricter_line_stays_with_its_task() -> Result<()> {
+    use orchard_core::needs_person::{Action, Level};
+    let mut desk = Desk::open().await?;
+    let mut list = says_nothing_of_starts();
+    list.tasks[0].ask_me = vec!["start:Implement".into()];
+    list.tasks[1].waits.clear();
+    let number = desk.sends(&desk.lead().await?, "c1", &list).await?;
+    let mut screen = Screen::of(&desk.store, number).await?;
+    screen.starts.insert("button", "codex");
+    assert_eq!(screen.limits.len(), 1);
+    let shown = screen.limits.pop().unwrap();
+    assert_eq!(
+        screen.accept(&desk.store, tap(), number).await?,
+        Ok(Tapped::Refused(Refusal::Outdated))
+    );
+    assert_eq!(desk.count().await?, 0);
+    screen.limits.push(shown);
+    let tasks = done(screen.accept(&desk.store, tap(), number).await?.unwrap());
+    let first = &tasks["format"];
+    let second = &tasks["button"];
+    desk.restart().await?;
+    let store = &desk.store;
+    let rules = store.task_limits("home", first).await?;
+    assert_eq!(rules.at("Implement", Action::Start), Some(Level::Task));
+    assert_eq!(rules.at("Review", Action::Start), None);
+    let ready = store.to_start("home").await?;
+    let held = ready.iter().find(|r| &r.task == first).unwrap();
+    assert_eq!(held.needs.as_ref().unwrap().level, Level::Task);
+    let free = ready.iter().find(|r| &r.task == second).unwrap();
+    assert!(free.needs.is_none());
+    assert_eq!(
+        store
+            .start_approved(
+                "home",
+                &held.phase,
+                "base",
+                Order {
+                    plan: desk.plan(first).await?.version,
+                    ..order()
+                },
+                held.signed_in.as_deref()
+            )
+            .await?
+            .err(),
+        Some(Refusal::Handoff(Blocked::NeedsPerson))
+    );
+    assert!(
+        store
+            .start_approved(
+                "home",
+                &free.phase,
+                "base",
+                Order {
+                    plan: desk.plan(second).await?.version,
+                    ..order()
+                },
+                free.signed_in.as_deref()
+            )
+            .await?
+            .is_ok()
+    );
+    assert_eq!(desk.phases(first).await?[0].2, 0);
+    assert_eq!(desk.phases(second).await?[0].2, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stricter_line_checks_the_project_again_after_waiting() -> Result<()> {
+    use orchard_core::needs_person::{Action, Level};
+    let mut desk = Desk::open().await?;
+    let mut list = says_nothing_of_starts();
+    list.tasks[0].ask_me = vec!["answer:Implement".into()];
+    let number = desk.sends(&desk.lead().await?, "c1", &list).await?;
+    let tasks = done(desk.accepts(tap(), number).await?.unwrap());
+    let task = &tasks["format"];
+    let wait = desk.store.to_start("home").await?.remove(0);
+    assert!(wait.needs.is_none());
+    let here = orchard_store::NeedsAt::Project(&desk.project);
+    done(
+        desk.store
+            .always_needs_person(tap(), here, Action::Start)
+            .await?,
+    );
+    desk.restart().await?;
+    let rules = desk.store.task_limits("home", task).await?;
+    assert_eq!(rules.at("Implement", Action::Start), Some(Level::Project));
+    let order = Order {
+        plan: desk.plan(task).await?.version,
+        ..order()
+    };
+    assert_eq!(
+        desk.store
+            .start_approved(
+                "home",
+                &wait.phase,
+                "base",
+                order,
+                wait.signed_in.as_deref()
+            )
+            .await?
+            .err(),
+        Some(Refusal::Handoff(Blocked::NeedsPerson))
+    );
+    assert_eq!(desk.phases(task).await?[0].2, 0);
     Ok(())
 }

@@ -18,6 +18,7 @@ import { acceptedByChecks, ChangedTests } from "./ChecksAccept.tsx";
 import { afterAccepting } from "../ui/way.ts";
 import { accountName, list, short, steeredSays } from "../ui/words.ts";
 import { checksChanged, doubt, onlyPassed, useAccept } from "./Accept.tsx";
+import { useWriting } from "./textDraft.ts";
 import { Effects } from "./Wish.tsx";
 import { useWhoGoesOn } from "./AgentLine.tsx";
 import { continuing, factsToGoOn, goesOn, namesToGoOn, wentOn } from "./answer.ts";
@@ -286,6 +287,9 @@ function Decision({ result, phase, view, checks, review }: { result: PhaseResult
   const sends = last && !only && !one.refusal;
   const choice = sends ? isReady(one) && one.draft ? "sendDraft" : "send" : only ? "onlyAccept" : "accept";
   const effects = (shown: AfterAcceptance | undefined) => shown?.[choice].map(({ fact }) => fact) ?? [];
+  const exposure = (shown: AfterAcceptance | undefined) => effects(shown).find(({ kind }) => kind === "exposure");
+  const behind = final && exposure(after);
+  const write = useWriting(task, "design");
   // Where that ends, the page is at another step already.
   const change = useChange("task");
   const { run } = phase;
@@ -307,7 +311,7 @@ function Decision({ result, phase, view, checks, review }: { result: PhaseResult
   }, {
     result: (was, now) => (was.id === now.id ? "the words of the result" : `the result, from commit ${short(was.commit)} to ${short(now.commit)}`),
     accepted: "which steps Orchard accepted", checksLeft: "why Orchard did not accept this by itself",
-    design: designChanged, after: (was, now) => was?.endsWith === now?.endsWith && was?.hasWork === now?.hasWork && same(effects(was), effects(now)) ? undefined : "what accepting does",
+    design: designChanged, after: (was, now) => !same(exposure(was), exposure(now)) ? "who gets the change" : was?.endsWith === now?.endsWith && was?.hasWork === now?.hasWork && same(effects(was), effects(now)) ? undefined : "what accepting does",
     checks: (was, now) => (onlyPassed(was, now) ? undefined : checksChanged(was, now)), claims: "the worker’s claims", steered: steeredChanged, requestChecks: requestChecksChanged, branch: "the branch",
     // Where the project loads only later, its checks are news only if they are others than the ones that count.
     takesOut: "which flag it takes out of the code",
@@ -339,7 +343,13 @@ function Decision({ result, phase, view, checks, review }: { result: PhaseResult
   const yes = useAccept({ id: `d-${phase.id}`, shown, checks, label, accept });
   const next = !final ? <Follows view={view} />
     : !project || sends && !isReady(one) ? null
-    : after && <Effects after={after} tap={choice} />;
+    : after && <>
+      <Effects after={after} tap={choice} />
+      {behind && <div className="flex flex-wrap gap-x-4">
+        <a className="link" href={href([])}>Wait</a>
+        <button type="button" className="link" onClick={() => { write(); view.design({ at: "design" }); }}>Propose a separate flag</button>
+      </div>}
+    </>;
   const sendsBack = review && toSend > 0 && !back ? review : undefined;
   const says = result.offer?.because || result.checksLeft || saysMore(result) || own || tested.old || sendsBack || (last && !back && !only);
 
@@ -366,7 +376,7 @@ function Decision({ result, phase, view, checks, review }: { result: PhaseResult
     );
   } else if (yes.asked) {
     dock = (
-      <Decide about={exact} above={yes.asked}>
+      <Decide about={exact} above={yes.asked} next={behind ? next : null} showNext={!!behind}>
         {goBack}
         <Act {...yes.act} change={change} shown={shown} off={sends && isReady(one) && one.off} />
       </Decide>

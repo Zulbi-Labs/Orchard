@@ -1,4 +1,4 @@
-//! What is different for the owner at a kind: one text, a look at what it would change, and the yes to
+//! What is different for the owner at an artifact type: one text, a look at what it would change, and the yes to
 //! exactly that. What it means is in [`orchard_core::effective`].
 
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use crate::{secret, types::*};
 #[derive(Clone)]
 pub(super) struct Different {
     pub view: OverrideView,
-    /// Or why nobody can read it any more. Then no action of the kind can happen.
+    /// Or why nobody can read it any more. Then no action of the artifact type can happen.
     pub says: Result<Override, String>,
 }
 
@@ -95,7 +95,7 @@ pub(super) fn stands_for(files: &str, action: &Effective) -> String {
     secret::hex(&Sha256::digest(all.to_string()))
 }
 
-/// A sentence for each thing that is different: everywhere from the kind, and at a place from everywhere.
+/// A sentence for each thing that is different: everywhere from the artifact type, and at a place from everywhere.
 fn changes(known: &Known, over: &Override) -> Vec<String> {
     let of_kind = resolve(known.kind.says(), None, Place::Everywhere);
     let everywhere = known.at(Place::Everywhere);
@@ -217,7 +217,7 @@ fn itself(
         }
         (Some(own), None) => {
             if before.is_some() && same.is_none() {
-                say(format!("“{}” is the one of the kind.", own.title));
+                say(format!("“{}” is the one of the artifact type.", own.title));
             }
             if before.is_none() {
                 say(format!("“{}” is there.", own.title));
@@ -326,7 +326,7 @@ impl Known {
 }
 
 impl Orchard {
-    /// The kind as it would be with this text, or with none.
+    /// The artifact type as it would be with this text, or with none.
     fn with_text(known: &Known, text: Option<&str>) -> Result<Known, Vec<OverrideProblem>> {
         let Some(text) = text else {
             return Ok(known.clone().with(None));
@@ -346,7 +346,9 @@ impl Orchard {
 
     pub(super) async fn would_change(&self, kind: &str, text: Option<&str>) -> Reply<OverrideLook> {
         let all = self.all_kinds().await?;
-        let known = all.named(kind).ok_or_else(|| nothing_here("kind"))?;
+        let known = all
+            .named(kind)
+            .ok_or_else(|| nothing_here("artifact type"))?;
         let mut look = OverrideLook {
             problems: vec![],
             changes: vec![],
@@ -392,11 +394,15 @@ impl Orchard {
     ) -> Reply<Kinds> {
         let _turn = self.owner_turn.lock().await;
         let all = self.all_kinds().await?;
-        let known = all.named(kind).ok_or_else(|| nothing_here("kind"))?;
+        let known = all
+            .named(kind)
+            .ok_or_else(|| nothing_here("artifact type"))?;
         let tap = tap(owner, &new.request_id);
         if !self.store.was_made(tap).await? {
             if known.digest != new.files {
-                return Err(outdated("The files of this kind have changed since."));
+                return Err(outdated(
+                    "The files of this artifact type have changed since.",
+                ));
             }
             if let Err(problems) = Self::with_text(known, Some(&new.text)) {
                 let all = problems
@@ -426,7 +432,9 @@ impl Orchard {
             // Without it rules for these files can act again.
             let other = |known: &Arc<Known>| known.digest != remove.files;
             if all.named(kind).is_some_and(other) {
-                return Err(outdated("The files of this kind have changed since."));
+                return Err(outdated(
+                    "The files of this artifact type have changed since.",
+                ));
             }
         }
         let (files, after) = (&remove.files, remove.after);
@@ -471,6 +479,7 @@ impl Orchard {
             eprintln!("Nobody looked at a new place: {}", refusal.message);
         }
         self.rules_soon(artifact);
+        self.create_soon();
         self.show_artifact(&all, artifact).await
     }
 

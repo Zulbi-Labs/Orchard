@@ -16,7 +16,7 @@ export type Answered = { state: "did" | "asked" | "refused" | "unsure" | "declin
 export interface Asks {
   suggest: (action: string, input: InputValue[], proposal: string | undefined, answered: (how: Answered) => void) => string | undefined;
   open: (url: string) => boolean;
-  /** The title of an action of this kind. */
+  /** The title of an action of this artifact type. */
   named: (action: string) => string | undefined;
   look: () => void;
 }
@@ -47,7 +47,7 @@ const CLOSED = {
 type Why = keyof typeof CLOSED;
 
 /**
- * The kind's own page in a closed frame. It gets one artifact and can only ask; whatever it asks is decided outside
+ * The artifact type's own page in a closed frame. It gets one artifact and can only ask; whatever it asks is decided outside
  * of it. The panel says how high it wants to be before anybody sees it. After that nothing around it moves because of it,
  * and before that nothing moves while the owner presses: what is below would slip away, and the browser drops their tap.
  */
@@ -187,7 +187,7 @@ function Frame({ which, name, artifact, asks, large, close, setMore }: { which: 
           return next();
         case "ping": return send(answer(asked.id));
         case "look":
-          // Whoever looks all the time would run the kind's program all the time.
+          // Whoever looks all the time would run the artifact type's program all the time.
           if (at - looked < 10_000 && looked) return send(refuse(asked.id, "Orchard looked a moment ago."));
           looked = at;
           ask.look();
@@ -200,7 +200,7 @@ function Frame({ which, name, artifact, asks, large, close, setMore }: { which: 
         case "suggest": {
           const { id, action, input: values, proposal } = asked;
           const title = ask.named(action);
-          if (title === undefined) return send(refuse(id, "This kind has no such action."));
+          if (title === undefined) return send(refuse(id, "This artifact type has no such action."));
           return want(`“${title}”`, id, () => {
             const no = ask.suggest(action, values, proposal, (how) => send(answer(id, how)));
             if (no !== undefined) send(refuse(id, no));

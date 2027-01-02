@@ -6,6 +6,11 @@ import { audit, dock, expect, type Orchard, part, startLater, step, test } from 
 const flag = (page: Page): Locator => part(page, "Rollout").getByRole("region", { name: "who-pays" });
 
 test("a design says what Orchard would do with its flag, and the yes to it is a part of the approval", async ({ page, orchard }) => {
+  const previews: unknown[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/approval-plan")) previews.push(JSON.parse(url.searchParams.get("choices") ?? "{}").rollouts);
+  });
   orchard.mock.plans(orchard.mock.task("t-guide"));
   await orchard.open("tasks/t-guide");
   const asks = page.getByRole("region", { name: "Approve r1" });
@@ -17,7 +22,9 @@ test("a design says what Orchard would do with its flag, and the yes to it is a 
   await expect(move).toBeChecked();
   // It is a part of what the button does, so it stands beside it.
   await expect(dock(page).getByText("Brief r1, and Orchard moves who-pays", { exact: true })).toBeVisible();
+  await expect.poll(() => previews.at(-1)).toEqual([null]);
   await move.click();
+  await expect.poll(() => previews.at(-1)).toBeUndefined();
   await expect(dock(page).getByText("Brief r1", { exact: true })).toBeVisible();
   await move.click();
   await audit(page);
@@ -42,7 +49,7 @@ test("a design whose flag is not there yet can be approved, and the flag gets it
   mock.plans(task);
   await expect(yes).toBeEnabled();
   await audit(page);
-  // Its kind does something else now, with the same sentence.
+  // Its artifact type does something else now, with the same sentence.
   task.rolloutPlans!.plans[0]!.shown = "k1 k3";
   mock.changed([task.id], [task.projectId]);
   await expect(yes).toBeDisabled();
@@ -385,4 +392,38 @@ test("turning off from the question announces when this flag is still on", async
   await expect(flag(page)).toContainText("10% have it");
   await expect(flag(page)).toContainText(answer);
   expect(moves).toMatchObject([{ does: "off" }]);
+});
+
+test("the approval names the changes of this flag and the card says which ones still wait", async ({ page, orchard }) => {
+  const draft = orchard.mock.task("t-guide");
+  orchard.mock.plans(draft);
+  const plan = draft.rolloutPlans!.plans[0]!;
+  plan.says += " It needs these changes: alarms-in-the-data, alarms-on-the-page.";
+  const task = orchard.mock.task("t-index");
+  orchard.mock.rolls(task);
+  const waiting = "It waits because alarms-in-the-data is not running there, nobody can tell whether alarms-on-the-page runs there.";
+  task.rollouts[0]!.now = waiting;
+  await orchard.open("tasks/t-guide");
+  await expect(page.getByRole("group", { name: "Rollout of who-pays" })).toContainText(plan.says);
+  await (await startLater(page)).click();
+  await expect.poll(() => orchard.sent().at(-1)?.body).toMatchObject({ rollouts: [{ says: plan.says }] });
+  await orchard.open("tasks/t-index");
+  await expect(flag(page).getByText(waiting, { exact: true })).toBeVisible();
+  await audit(page);
+});
+
+test("an unreadable deployment keeps its last reading on the finished flag", async ({ page, orchard }) => {
+  const task = orchard.mock.task("t-index");
+  const placeReadAt = "2026-10-04T18:30:00.000Z";
+  const placeWarning = "Orchard could not read “Production”.";
+  const one = orchard.mock.rolls(task, { state: "done", share: "100%", now: "All of its steps are over.", placeWarning, placeReadAt });
+  await orchard.open("tasks/t-index");
+  const note = flag(page).getByRole("status").filter({ hasText: placeWarning });
+  await expect(note).toBeVisible();
+  await expect(note.locator("time")).toHaveAttribute("datetime", placeReadAt);
+  await audit(page);
+  delete one.placeWarning;
+  delete one.placeReadAt;
+  orchard.mock.changed([task.id], [task.projectId]);
+  await expect(note).toHaveCount(0);
 });

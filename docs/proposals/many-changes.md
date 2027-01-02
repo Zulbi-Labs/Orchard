@@ -74,7 +74,7 @@ An action happens by itself only if the workflow allows it and no level holds it
 
 **An account's own rule still counts.** On a plan that a person has to start, approving a task names the agents that begin by themselves, and how often each may try again. A changed workflow gives a task that is already approved nothing new.
 
-**Two ready workflows:** **small** (one change, no design to read) and **usual**, in which the rollout is [optional](#optional-phases-and-steps). A design can live in Orchard, then in a file in the repository, a Google Doc, Word and others, as kinds of an artifact.
+**Two ready workflows:** **small** (one change, no design to read) and **usual**, in which the rollout is [optional](#optional-phases-and-steps). A design can live in Orchard, then in a file in the repository, a Google Doc, Word and others, as artifact types.
 
 **Also a small change goes through a workflow,** the small one. The Lead proposes it and never builds.
 

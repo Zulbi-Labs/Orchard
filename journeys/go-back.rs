@@ -1104,7 +1104,10 @@ fn before_log_readers(place: &Place) {
             ))
             .remove(0)
     };
-    let facts = view("phase_facts").replace("p.rollout, ", "");
+    // Before lines, the view already lacks review_task.
+    let facts = view("phase_facts")
+        .replace("p.rollout, ", "")
+        .replace("p.review_task, ", "");
     place.rows(&format!("DROP VIEW phase_facts; {facts}"));
     place.rows(
         "DROP VIEW phase_owners;
@@ -1119,6 +1122,7 @@ fn before_log_readers(place: &Place) {
         "DROP TABLE log_readings",
         "DROP TABLE log_readers",
         "DROP TABLE logs_go_to",
+        "ALTER TABLE phases DROP COLUMN review_task",
         "ALTER TABLE phases DROP COLUMN rollout",
         "ALTER TABLE rollouts DROP COLUMN found",
     ] {
@@ -1149,9 +1153,12 @@ fn going_back_before_log_readers_restores_the_previous_views_and_data() {
     let now = schema();
     assert_eq!(now.len(), 7);
     for view in ["phase_owners", "phase_facts"] {
-        assert!(now.iter().any(
-            |sql| sql.starts_with(&format!("CREATE VIEW {view} ")) && sql.contains("p.rollout")
-        ));
+        assert!(
+            now.iter()
+                .any(|sql| sql.starts_with(&format!("CREATE VIEW {view} "))
+                    && sql.contains("p.rollout")
+                    && sql.contains("p.review_task"))
+        );
     }
     assert!(place.rows("SELECT provider FROM logs_go_to").is_empty());
     assert_eq!(orchard.task(&task)["id"], task);
@@ -1281,6 +1288,7 @@ fn going_back_starts_nothing_that_was_kept_for_a_person() {
     for change in [
         "DROP TABLE needs_person",
         "DROP TABLE opening_needed_person",
+        "DROP TRIGGER limits_revoke",
         "ALTER TABLE artifact_actions DROP COLUMN kept",
         "ALTER TABLE artifact_actions DROP COLUMN does",
         "ALTER TABLE beforehand_phases DROP COLUMN rested",
@@ -1408,7 +1416,7 @@ fn going_back_lets_nothing_act_that_the_owner_only_allowed_before() {
         "a tool that was taken away can read again"
     );
 
-    // Agreeing to the kind again is no yes to the rule.
+    // Agreeing to the artifact type again is no yes to the rule.
     agree(&orchard);
     look(&orchard, &artifact);
     std::thread::sleep(std::time::Duration::from_millis(900));
@@ -1536,6 +1544,7 @@ fn an_older_copy_without_approvals_goes_back_as_before() {
     let place = Place::new();
     let orchard = Orchard::start(&place);
     orchard.stop();
+    place.rows("DROP TRIGGER limits_account");
     place.rows("DROP VIEW task_paces; DROP TABLE beforehand_phases; DROP TABLE beforehand");
     let number = make_older(&place);
     Orchard::start(&place).stop();
@@ -2016,6 +2025,7 @@ fn a_single_agent_approval_upgrades_and_going_back_restores_no_right() {
     let (path, body) = by_itself(&host, &host.task(&task), STAND_IN, &[PART, "Verify"]);
     let approved = host.tap(&path, &body)["startsItself"].clone();
     host.stop();
+    place.rows("DROP TRIGGER limits_account");
     for column in [
         "agent",
         "person",
@@ -2226,6 +2236,70 @@ fn going_back_restores_the_rollouts_from_before_missing_numbers() {
 }
 
 #[test]
+fn going_back_restores_the_rollouts_from_before_a_flag_named_its_changes() {
+    let place = Place::new();
+    let orchard = Orchard::start(&place);
+    let project = orchard.add_project_with(&place, &json!([]));
+    let task = orchard.add_task(&project, "Quiet hours");
+    orchard.stop();
+    let previous = make_older(&place);
+    place.rows("ALTER TABLE rollouts DROP COLUMN required_lines");
+    let columns = || place.rows("SELECT name FROM pragma_table_info('rollouts') ORDER BY name");
+    let old = columns();
+    let orchard = Orchard::start(&place);
+    assert_eq!(copies(&place), [format!("data-{previous}")].into());
+    assert!(columns().iter().any(|name| name == "required_lines"));
+    assert_eq!(orchard.task(&task)["id"], task);
+    orchard.stop();
+    went_back(&place, &[], &format!("{previous}\n"));
+    assert_eq!(number(&place), previous);
+    assert_eq!(columns(), old);
+}
+
+#[test]
+fn upgrading_to_named_flags_and_going_back_preserves_each_earlier_schema() {
+    for previous in [104, 105, 106, 107] {
+        let place = Place::new();
+        let host = Orchard::start(&place);
+        let project = host.add_project_with(&place, &json!([]));
+        let task = host.add_task(&project, "Quiet hours");
+        let current = number(&place);
+        host.stop();
+        place.rows("ALTER TABLE rollouts DROP COLUMN required_lines");
+        if previous < 107 {
+            for name in place.rows(
+                "SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'merge_yes_*'",
+            ) {
+                place.rows(&format!("DROP TRIGGER {name}"));
+            }
+            place.rows("DROP TABLE merge_yes");
+        }
+        if previous < 106 {
+            place.rows("DROP TABLE workflow_versions");
+        }
+        place.rows(&format!("PRAGMA user_version = {previous}"));
+        let schema =
+            || place.rows("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type,name");
+        let before = schema();
+        let host = Orchard::start(&place);
+        assert_eq!(number(&place), current);
+        assert_eq!(copies(&place), [format!("data-{previous}")].into());
+        assert_eq!(host.task(&task)["id"], task);
+        assert_eq!(place.rows("SELECT name FROM sqlite_master WHERE name IN ('merge_yes','workflow_versions') ORDER BY name"), ["merge_yes","workflow_versions"]);
+        assert_eq!(
+            place
+                .rows("SELECT name FROM pragma_table_info('rollouts') WHERE name='required_lines'"),
+            ["required_lines"]
+        );
+        host.stop();
+        went_back(&place, &[], &format!("{previous}\n"));
+        assert_eq!(number(&place), previous);
+        assert_eq!(schema(), before);
+        assert_eq!(place.rows("SELECT id FROM tasks"), [task]);
+    }
+}
+
+#[test]
 fn a_workflow_copy_never_rewrites_an_older_task() {
     let place = Place::new();
     let host = Orchard::start(&place);
@@ -2326,7 +2400,85 @@ fn going_back_before_flag_ends_restores_the_rollout_schema() {
 }
 
 #[test]
+fn upgrading_each_step_from_task_limits_to_review_repairs_keeps_a_rollback_copy() {
+    for previous in 113..=116 {
+        let place = Place::new();
+        let host = Orchard::start(&place);
+        let project = host.add_project_with(&place, &json!([]));
+        let task = host.add_task(&project, "Quiet hours");
+        let current = number(&place);
+        host.stop();
+        place.rows(
+            "DROP TABLE repair_rechecks; DROP TABLE review_repairs; DROP TABLE repair_rights",
+        );
+        place.rows("ALTER TABLE review_referrals DROP COLUMN waiting");
+        if previous < 116 {
+            place.rows(
+                "DROP TRIGGER end_reviews_after_removing_a_writer;
+                DROP TRIGGER reviews_of_another_version; DROP TRIGGER reviews_without_a_draft;
+                DROP TRIGGER reviews_without_a_start; DROP TABLE review_referrals;
+                DROP TABLE review_questions; DROP TABLE review_batches; DROP TABLE review_rights",
+            );
+            for view in ["phase_facts", "phase_owners"] {
+                let old = place.rows(&format!(
+                    "SELECT sql FROM sqlite_schema WHERE name='{view}'"
+                ))[0]
+                    .replace(", p.review_task", "");
+                place.rows(&format!("DROP VIEW {view}; {old}"));
+            }
+            place.rows("ALTER TABLE phases DROP COLUMN review_task");
+        }
+        if previous < 115 {
+            place.rows("DROP TABLE change_flags");
+        }
+        if previous < 114 {
+            place.rows(
+                "DROP TRIGGER limits_workflow; DROP TRIGGER limits_person;
+                DROP TRIGGER limits_person_removed; DROP TRIGGER limits_sign_in;
+                DROP TRIGGER limits_account; DROP TABLE task_limits",
+            );
+        }
+        place.rows(&format!("PRAGMA user_version = {previous}"));
+        let schema =
+            || place.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY type,name");
+        let before = schema();
+        let host = Orchard::start(&place);
+        assert_eq!(number(&place), current);
+        assert_eq!(copies(&place), [format!("data-{previous}")].into());
+        assert_eq!(host.task(&task)["id"], task);
+        assert_eq!(
+            place.number(
+                "SELECT count(*) FROM sqlite_schema WHERE name IN
+            ('task_limits','change_flags','review_rights','review_batches','review_questions',
+             'review_referrals','review_repairs','repair_rights','repair_rechecks')"
+            ),
+            Some(9)
+        );
+        assert_eq!(
+            place.number(
+                "SELECT count(*) FROM sqlite_schema WHERE name IN ('phase_facts','phase_owners')
+              AND sql LIKE '%p.review_task%'"
+            ),
+            Some(2)
+        );
+        assert!(place.rows("PRAGMA foreign_key_check").is_empty());
+        host.stop();
+        let saved = went_back(&place, &[], &format!("{previous}\n"));
+        assert!(saved.join("private/orchard.db").is_file());
+        assert_eq!(number(&place), previous);
+        assert_eq!(schema(), before);
+        assert_eq!(place.rows("SELECT id FROM tasks"), [task]);
+    }
+}
+
+#[test]
 fn project_limits_belong_to_the_copy_that_had_them() {
+    for older in [117, 118] {
+        upgrade_without_project_limits(older);
+    }
+}
+
+fn upgrade_without_project_limits(older: i64) {
     let place = Place::new();
     let orchard = Orchard::start(&place);
     let project = orchard.add_project(&place);
@@ -2349,8 +2501,11 @@ fn project_limits_belong_to_the_copy_that_had_them() {
     ] {
         place.rows(change);
     }
-    let older = make_older(&place);
+    place.rows(&format!("PRAGMA user_version = {older}"));
     let orchard = Orchard::start(&place);
+    assert_eq!(number(&place), orchard_store::VERSION);
+    assert_eq!(copies(&place), [format!("data-{older}")].into());
+    assert!(place.rows("PRAGMA foreign_key_check").is_empty());
     assert!(orchard.get("/api/projects")[0]["limits"].is_null());
     let current = orchard.task(&task);
     assert_eq!(current["design"]["publication"], approval);

@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, sync::Mutex};
 
-use orchard_core::{RoutePolicy, artifact::Logs, rollout::Says};
+use orchard_core::{RoutePolicy, artifact::Logs, effective::Where, rollout::Says};
 use orchard_store::{self as store, AccountView, Reach, RolloutView, Worker as Holder};
 
 use super::{
@@ -38,16 +38,28 @@ pub(super) const WITHOUT_LOGS: &str =
 
 /// What agents read now, by their runs.
 #[derive(Default)]
-pub(super) struct Kept(Mutex<HashMap<Key, LogsToRead>>);
+pub(super) struct Kept(Mutex<HashMap<Key, Reading>>);
+
+#[derive(Clone)]
+struct Reading {
+    place: Where,
+    logs: LogsToRead,
+}
 
 impl Kept {
-    fn keep(&self, worker: &Holder, logs: LogsToRead) {
+    fn keep(&self, worker: &Holder, logs: Reading) {
         lock(&self.0).insert(key(worker), logs);
     }
 
-    fn of(&self, worker: &Holder) -> Reply<LogsToRead> {
+    fn of(&self, worker: &Holder) -> Reply<Reading> {
         let logs = lock(&self.0).get(&key(worker)).cloned();
         logs.ok_or_else(|| Refusal::new(Problem::Failed, WITHOUT_LOGS))
+    }
+
+    pub fn place(&self, worker: &Holder) -> Option<Where> {
+        lock(&self.0)
+            .get(&key(worker))
+            .map(|reading| reading.place.clone())
     }
 
     pub fn forget(&self, worker: &Holder) {
@@ -69,6 +81,7 @@ pub(super) struct ToHand {
 
 /// All that a start needs.
 struct Ready {
+    place: Where,
     text: String,
     policy: RoutePolicy,
     reach: Reach,
@@ -86,24 +99,31 @@ impl ToHand {
             from: self.from,
             until: self.until,
             agent: match &self.ready {
-                Ok(ready) => Ok(store::MayStart {
-                    policy: ready.policy,
-                    reach: ready.reach,
-                    base: &ready.base,
-                }),
+                Ok(ready) => Ok((
+                    store::MayStart {
+                        policy: ready.policy,
+                        reach: ready.reach,
+                        base: &ready.base,
+                    },
+                    &ready.place,
+                )),
                 Err(why) => Err(why),
             },
         }
     }
 }
 
-fn whole_text(looked: Reply<Then>) -> Result<String, String> {
-    match looked.map(|then| then.logs) {
-        Ok(Some(Logs { text, whole: true })) => Ok(text),
-        Ok(Some(_)) => Err(
+fn whole_text(looked: Reply<Then>) -> Result<(Where, String), String> {
+    match looked {
+        Ok(Then {
+            place,
+            logs: Some(Logs { text, whole: true }),
+            ..
+        }) => Ok((place, text)),
+        Ok(Then { logs: Some(_), .. }) => Err(
             "A part of the log is missing for this time, or it is too long for one agent.".into(),
         ),
-        Ok(None) => Err("Its program did not say what the log has of this time.".into()),
+        Ok(_) => Err("Its program did not say what the log has of this time.".into()),
         Err(refusal) => Err(format!("Nobody could read the log. {}", refusal.message)),
     }
 }
@@ -179,16 +199,16 @@ impl Orchard {
             logs: Some((from, *until)),
         };
         let looked = self.look_over(&turn, all, &logs.artifact, over).await;
-        let text = whole_text(looked.map(|(_, then)| then)).map_err(failed)?;
+        let (place, text) = whole_text(looked.map(|(_, then)| then)).map_err(failed)?;
         // A log can take longer than such a reading counts, and then nobody would ever read this one.
         if self.still_leaves_the_rest(&account, rest).is_err() {
             rest = self.leaves_the_rest(&account).await.map_err(too_little)?;
         }
         let room = self.take_room(0);
         let room = room.map_err(|lack| failed(format!("{}.", lack.words())))?;
-        let mut policy = self.tools.policy(&account);
-        policy.provider_allowed &= self.tools.why_not_start(&account.id).is_none();
+        let policy = self.reader_policy(&account);
         Ok(Ready {
+            place,
             text,
             policy,
             reach: self.tools.reach(&account),
@@ -200,7 +220,17 @@ impl Orchard {
         })
     }
 
-    async fn reader_can_begin(&self, account: &AccountView, asks: &store::Asks) -> Reply<LookedAt> {
+    fn reader_policy(&self, account: &AccountView) -> RoutePolicy {
+        let mut policy = self.tools.policy(account);
+        policy.provider_allowed &= self.tools.why_not_start(&account.id).is_none();
+        policy
+    }
+
+    pub(super) async fn reader_can_begin(
+        &self,
+        account: &AccountView,
+        asks: &store::Asks,
+    ) -> Reply<LookedAt> {
         self.is_known_to_have(account, asks).await?;
         self.is_not_known_to_be_kept(account).await?;
         self.ask_before_start(&account.id).await?;
@@ -238,12 +268,21 @@ impl Orchard {
             until: moment(to.until),
             text: ready.text,
         };
-        self.reads_logs.keep(&worker, logs);
-        self.launch_with(worker, ready.account, ready.who, Some(ready.room));
+        self.reads_logs.keep(
+            &worker,
+            Reading {
+                place: ready.place,
+                logs,
+            },
+        );
+        self.launch_with(worker, ready.account, ready.who, Some(ready.room), None);
     }
 
     pub(super) async fn brief_with_logs(&self, worker: &Holder, rollout: &str) -> Reply<Brief> {
-        let logs = self.reads_logs.of(worker)?;
+        let Reading { place, logs } = self.reads_logs.of(worker)?;
+        if let Some(why) = self.store.log_reader_rest(worker, &place).await? {
+            return Err(Refusal::new(Problem::Blocked, why));
+        }
         let one = self.store.rollout(SPACE, rollout).await?;
         let one = one.ok_or_else(|| nothing_here("flag"))?;
         let task = self.task_view(&one.task).await?;
@@ -279,6 +318,9 @@ impl Orchard {
             artifacts: vec![],
             skills: vec![],
             logs: Some(logs),
+            review_requests: vec![],
+            accepted_summary: None,
+            accepted_change: None,
         })
     }
 

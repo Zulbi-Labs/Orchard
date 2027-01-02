@@ -208,6 +208,10 @@ impl Store {
                 .execute(&mut *tx)
                 .await?;
         }
+        if was != to {
+            sqlx::query("UPDATE task_limits SET changed='The initiative changed.', revision=lower(hex(randomblob(16))) WHERE space=? AND task=?")
+                .bind(space).bind(task).execute(&mut *tx).await?;
+        }
         interrupts::need_person(&mut tx, space).await?;
         keep_resting(&mut tx, space, task, rests).await?;
         tap.record(&mut tx, &what, task, Some(&project)).await?;
@@ -614,7 +618,7 @@ fn of<'a>(
 async fn running(tx: &mut SqliteConnection, space: &str, id: &str) -> Result<Vec<Worker>> {
     let rows: Vec<(String, i64)> = sqlx::query_as(
         "SELECT w.phase, w.generation FROM workers w
-        JOIN phases p ON p.space=w.space AND p.id=w.phase
+        JOIN phase_owners p ON p.space=w.space AND p.phase=w.phase
         JOIN members m ON m.space=p.space AND m.task=p.task
         WHERE w.space=? AND m.initiative=? AND w.state<>'replaced' AND w.stopped=0
         ORDER BY w.rowid",
@@ -760,4 +764,82 @@ fn last_read(known: &Known) -> i64 {
         last.filter(|_| unread)
     });
     unread.min().or(known.done()).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use orchard_core::RunFor;
+    use sqlx::{ConnectOptions, Result, sqlite::SqliteConnectOptions};
+
+    use super::running;
+    use crate::{
+        runs::{Of, at_work, cut_off},
+        values::{Whose, is_for},
+    };
+
+    #[tokio::test]
+    async fn every_kind_of_run_counts_until_it_is_stopped() -> Result<()> {
+        let mut db = SqliteConnectOptions::new()
+            .in_memory(true)
+            .foreign_keys(false)
+            .connect()
+            .await?;
+        sqlx::raw_sql(include_str!("schema.sql"))
+            .execute(&mut db)
+            .await?;
+        sqlx::raw_sql(include_str!("host.sql"))
+            .execute(&mut db)
+            .await?;
+        sqlx::raw_sql(
+            "INSERT INTO tasks(space,id,project,title,outcome,workflow,snapshot) VALUES ('s','t','p','','','','{}');
+            INSERT INTO lines(space,id,task,number) VALUES ('s','l','t',1);
+            INSERT INTO members VALUES ('s','t','p','i');
+            INSERT INTO rollouts(space,id,task,publication,newest,artifact,numbers,schedule,says,digest,
+                set_by,set_at,share,since,read_to,asked_at) VALUES ('s','r','t',1,1,'a','[]','','','','',1,0,0,0,0);
+            INSERT INTO phases(space,id,project,task,rollout,review_task,position,name,purpose,proof,read_only,skills,line)
+            VALUES ('s','step','p','t',NULL,NULL,1,'Step','','',0,'[]','l'),
+                   ('s','lead','p',NULL,NULL,NULL,0,'Lead','','',1,'[]',NULL),
+                   ('s','thread',NULL,NULL,NULL,NULL,0,'Thread','','',1,'[]',NULL),
+                   ('s','logs',NULL,NULL,'r',NULL,0,'Logs','','',1,'[]',NULL),
+                   ('s','reader',NULL,NULL,NULL,'t',0,'Reader','','',1,'[]',NULL);
+            INSERT INTO threads(space,id,phase) VALUES ('s','p','thread');
+            INSERT INTO workers(space,phase,generation,state,automatic,own_logins)
+                SELECT space,id,1,'active',1,0 FROM phases;
+            INSERT INTO runs(space,phase,generation,account,publication,base)
+                SELECT space,id,1,'a',0,'' FROM phases;"
+        ).execute(&mut db).await?;
+        let project = at_work(&mut db, "s", Of::Project("p")).await?;
+        let task = at_work(&mut db, "s", Of::Task("t")).await?;
+        crate::pauses::mark_pause(&mut db, "s", "p", None).await?;
+        let paused: Vec<String> =
+            sqlx::query_scalar("SELECT phase FROM workers WHERE paused_since_start")
+                .fetch_all(&mut db)
+                .await?;
+        let stopped = cut_off(&mut db, "s", Of::Project("p")).await?;
+        let waiting = running(&mut db, "s", "i").await?;
+        for id in ["step", "lead", "thread", "logs", "reader"] {
+            let whose: Whose =
+                sqlx::query_as("SELECT project,task,rollout,review_task FROM phases WHERE id=?")
+                    .bind(id)
+                    .fetch_one(&mut db)
+                    .await?;
+            let (in_project, in_task) = match is_for(whose) {
+                RunFor::Thread => (false, false),
+                RunFor::Lead { .. } => (true, false),
+                RunFor::Task { .. } | RunFor::Logs { .. } | RunFor::ReviewRequest { .. } => {
+                    (true, true)
+                }
+            };
+            assert_eq!(project.iter().any(|w| w.phase == id), in_project, "{id}");
+            assert_eq!(task.iter().any(|w| w.phase == id), in_task, "{id}");
+            assert_eq!(paused.iter().any(|phase| phase == id), in_project, "{id}");
+            assert_eq!(stopped.iter().any(|w| w.phase == id), in_project, "{id}");
+            assert_eq!(waiting.iter().any(|w| w.phase == id), in_task, "{id}");
+        }
+        sqlx::query("UPDATE workers SET stopped=1 WHERE state='fenced'")
+            .execute(&mut db)
+            .await?;
+        assert!(running(&mut db, "s", "i").await?.is_empty());
+        Ok(())
+    }
 }

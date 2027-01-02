@@ -586,7 +586,17 @@ fn a_yes_to_every_step_starts_each_of_them_once() {
     orchard.allow_spending();
     let task = orchard.task(&story.task);
     let (path, body) = by_itself(&orchard, &task, STAND_IN, &[FIRST, NEXT, OWN]);
+    assert_eq!(orchard.action_row(&story.task, "start")["task"], "Ask me");
     orchard.tap(&path, &body);
+    let approved = orchard.until_status(&story.task, FIRST, "result");
+    let starts = approved["limits"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["action"] == "start" && row["task"] == "By itself")
+        .map(|row| text(&row["step"]))
+        .collect::<Vec<_>>();
+    assert_eq!(starts, [NEXT, OWN]);
     for step in [FIRST, NEXT, OWN] {
         let (agent, _) = story.after(&orchard, step, "result");
         assert_eq!(agent == SAME, step == NEXT, "{step}");

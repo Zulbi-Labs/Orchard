@@ -12,7 +12,7 @@ const NAMES = "Orchard can do “Change how many people get it” by itself, eve
 function attach(dir: string): (change?: object) => { percent: number; draft: boolean } {
   const folder = join(dir, "data/kinds/switch-file");
   for (const one of [join(dir, "data/kinds"), folder]) mkdirSync(one, { mode: 0o700, recursive: true });
-  const kind = JSON.parse(readFileSync(join(EXAMPLE, "kind.json"), "utf8")) as { fields: object[]; actions: object[] };
+  const kind = JSON.parse(readFileSync(join(EXAMPLE, "artifact-type.json"), "utf8")) as { fields: object[]; actions: object[] };
   kind.fields.push({ name: "draft", title: "Draft", type: "yes_no" }, { name: "ever", title: "Ever a draft", type: "yes_no" }, { name: "again", title: "Times a draft again", type: "number" });
   kind.actions.unshift({ name: "ready", title: "Make it ready", says: "It is no draft any more.", input: [], changes: "It is ready.", protects: "Nothing.", possibleIf: [{ field: "draft", is: true }], sets: ["draft"], seenByOthers: true, canBeUndone: true });
   writeFileSync(join(folder, "kind.json"), JSON.stringify({ ...kind, draft: { field: "draft", ever: "ever", again: "again", ends: "ready" } }));
@@ -35,12 +35,13 @@ function attach(dir: string): (change?: object) => { percent: number; draft: boo
 
 test("a rule rests at a draft, and acts only after the owner's yes to what is there", async ({ page, orchard }) => {
   const there = attach(orchard.dir);
-  await orchard.open("kinds");
+  await orchard.open("artifact-types");
   await page.getByRole("link", { name: /Switch in a file/ }).click();
+  await expect(page.getByText("Move this folder from kinds to artifact-types and rename kind.json to artifact-type.json.")).toBeVisible();
   await page.getByRole("button", { name: "Let Orchard run “Switch in a file”" }).click();
   await page.getByText("Show the file").first().click();
   const who = { may: "by_itself", conditions: [{ field: "state", is: "on" }], input: { percent: { is: 50 } } };
-  await page.getByLabel("The whole text").fill(JSON.stringify({ format: 1, kind: "example/switch-file", defaults: { actions: { set_percent: { who } } } }));
+  await page.getByLabel("The whole text").fill(JSON.stringify({ format: 1, artifactType: "example/switch-file", defaults: { actions: { set_percent: { who } } } }));
   await page.getByRole("button", { name: "See what would change" }).click();
   await page.getByRole("button", { name: "Use this from now on" }).click();
   await expect(page.getByRole("region", { name: "What is different for you now" })).toBeVisible();

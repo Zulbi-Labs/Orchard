@@ -25,7 +25,7 @@ A program on your own computer, with a page in the browser. It lets agents such 
 | Part | What it is | Example | Works |
 |---|---|---|---|
 | **Pack** | Text for agents: workflows with your own phases, and **skills**, which are instructions for one kind of work | "Look back at an incident" with three phases | **Today** |
-| **Kind** | A description of a thing from your tools, and a small program of yours that says how it stands and can change it. Orchard shows it beside a task, tells the agent what is new, and asks you before it changes anything. | An incident with severity, start and state, and the action "Close it" | **Today** |
+| **Artifact type** | A description of a thing from your tools, and a small program of yours that says how it stands and can change it. Orchard shows it beside a task, tells the agent what is new, and asks you before it changes anything. | An incident with severity, start and state, and the action "Close it" | **Today** |
 | **Extension** | A small program of yours. It looks at a version of the code and reports. | "This service has no runbook" | Planned |
 | **Runner** | A program that starts the agents somewhere else than on your computer | A shared service that runs agents for a team | **Today** |
 
@@ -35,9 +35,9 @@ These could change how the parts are built, and that gets harder with time. For 
 
 | | Question | An example of a yes | Your answer |
 |---|---|---|---|
-| A | A kind signs in with one line of text, a token that a command on your computer prints, or with what its program finds in your home folder. Does one of your tools need **something else**? | A key that never leaves a device, a cookie from the browser, a tap each time | |
-| B | A kind shows a thing, brings what is new there to the agent, and changes it once you allow that. Does it have to **do more**? | A phase must not begin until somebody approved a change request in another tool | |
-| C | A kind is asked about one thing by its ID and says how it is now. Does one of your tools need **more than an ID** to answer? | "Errors since this version went out" needs a time and a version | |
+| A | An artifact type signs in with one line of text, a token that a command on your computer prints, or with what its program finds in your home folder. Does one of your tools need **something else**? | A key that never leaves a device, a cookie from the browser, a tap each time | |
+| B | An artifact type shows a thing, brings what is new there to the agent, and changes it once you allow that. Does it have to **do more**? | A phase must not begin until somebody approved a change request in another tool | |
+| C | An artifact type is asked about one thing by its ID and says how it is now. Does one of your tools need **more than an ID** to answer? | "Errors since this version went out" needs a time and a version | |
 | D | Your additions can add things but set no rules. Do you need a **stricter rule** for everybody who uses it? | "What this tool shows never goes to somebody's personal AI account" | |
 | E | A bundle fits as a whole or is refused as a whole, and it cannot use parts of another one. Would that **stop a team**? | Some have an older Orchard than others. Two teams want to share one kind of incident. | |
 
@@ -49,19 +49,19 @@ Write **must**, **nice** or **no** for each row. If you need it, say what would 
 |---|---|---|---|---|
 | | *Example: see a ticket beside a task* | *Planned* | *must* | *Our tickets have no `https` link, only a number* |
 | | **See things from our tools** | | | |
-| 1 | see a ticket or document from our own tool beside a task | Works today: a kind | | |
-| 2 | see how far it is and what comes next | Works today: the fields of a kind | | |
-| 3 | see numbers, tables, formatted text or a picture from it | Works today: numbers and text as fields, the rest in the kind's own panel | | |
-| 4 | see a live chart, a map or a small app of our own | Works today: the panel of a kind. It has no network of its own and draws what the kind's program read. | | |
-| 5 | read a tool that has no `https` address, or things that have only a number such as ABC-123 | Works today: a kind says which texts it knows | | |
-| 6 | see at once when something changes there | Nearly. Orchard looks every minute, or every 15 seconds if the kind says so. A tool cannot call it. | | |
+| 1 | see a ticket or document from our own tool beside a task | Works today: an artifact type | | |
+| 2 | see how far it is and what comes next | Works today: the fields of an artifact type | | |
+| 3 | see numbers, tables, formatted text or a picture from it | Works today: numbers and text as fields, the rest in the artifact type's own panel | | |
+| 4 | see a live chart, a map or a small app of our own | Works today: the panel of an artifact type. It has no network of its own and draws what the artifact type's program read. | | |
+| 5 | read a tool that has no `https` address, or things that have only a number such as ABC-123 | Works today: an artifact type says which texts it knows | | |
+| 6 | see at once when something changes there | Nearly. Orchard looks every minute, or every 15 seconds if the artifact type says so. A tool cannot call it. | | |
 | | **Sign in to our tools** | | | |
 | 7 | use a token that is valid for a short time | Works today: Orchard runs a command that you allowed, and the command prints the token | | |
 | 8 | sign in where somebody has to tap or use a security key | Partly. You sign in yourself first. The command then has to work without asking. | | |
 | | **Change things in our tools** | | | |
-| 9 | let Orchard turn on a feature for more and more users, by a schedule that I approved | Works today: a schedule in the text that you approve, if a kind for your flags says how to give one to a part of the people. So far only tried with flags in a file. | | |
-| 10 | stop that when our own numbers say that something is wrong | Works today: the same schedule names the number and its limits, if a kind reads it. So far only tried with numbers in a file. | | |
-| 11 | change something else: close a ticket, write a comment, start a deployment | Works today: the actions of a kind. Each one asks you, until you choose who else may do it. | | |
+| 9 | let Orchard turn on a feature for more and more users, by a schedule that I approved | Works today: a schedule in the text that you approve, if an artifact type for your flags says how to give one to a part of the people. So far only tried with flags in a file. | | |
+| 10 | stop that when our own numbers say that something is wrong | Works today: the same schedule names the number and its limits, if an artifact type reads it. So far only tried with numbers in a file. | | |
+| 11 | change something else: close a ticket, write a comment, start a deployment | Works today: the actions of an artifact type. Each one asks you, until you choose who else may do it. | | |
 | | **Tell agents how we work** | | | |
 | 12 | have workflows with our own phases | Works today: a pack | | |
 | 13 | give agents instructions for our own methods | Works today: skills in a pack, one text file each | | |

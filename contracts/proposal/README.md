@@ -9,6 +9,7 @@ A running Lead proposes a list with `propose_tasks`. The owner accepts exactly t
 | Field | Meaning |
 |---|---|
 | `message` | The owner's message that the list is for, by its `n` in `take_messages`. A run that read what the owner wrote has to name one, also one that an earlier run answered. |
+| `askMe` | Optional. Up to two entries, each naming a `step` and up to two `actions` to keep for a person on this task. For example, `[{"step":"Implement","actions":["answer","merge"]}]` keeps replies and merges with the owner. This cannot grant an action or change a review. |
 | `fingerprint` | When `read_plan` gives one with the workflow, send it unchanged. If the copy changed, read the plan again and send a new list. |
 | `key`, `onNew` | A name inside this list, so that one new task can wait for another |
 | `design.accept` | `true` for a small task: the tap approves this design too. `false`: it stays a draft and is approved later. |
@@ -44,7 +45,7 @@ A missing budget or a signed-out tool is no reason to refuse it. The owner sees 
 
 ```json
 { "requestId": "r1", "proposal": 4, "base": "main", "flags": [],
-  "starts": [{ "key": "format", "accountId": "claude", "kind": "claude", "signedIn": "4f1c" }],
+  "starts": [{ "key": "format", "accountId": "claude", "artifactType": "claude", "signedIn": "4f1c" }],
   "usual": { "agent": { "accountId": "claude" } } }
 ```
 

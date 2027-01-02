@@ -78,6 +78,7 @@
       "required": ["name", "purpose", "readOnly", "skills", "proof"],
       "properties": {
         "name": { "$ref": "#/$defs/text", "maxLength": 60 },
+        "askMe": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "enum": ["start", "accept", "push", "open", "ready", "answer", "merge", "flag", "comment", "change"] } },
         "purpose": { "$ref": "#/$defs/text", "maxLength": 2000 },
         "readOnly": { "type": "boolean" },
         "skills": {

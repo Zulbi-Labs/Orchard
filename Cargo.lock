@@ -803,6 +803,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "orchard-page"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
 name = "orchard-runner"
 version = "0.1.0"
 dependencies = [

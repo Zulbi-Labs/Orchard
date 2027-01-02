@@ -1,8 +1,8 @@
 // Guards tap, data: each moment is told once, and a draft whose reason is over takes no yes
 // Runs with: none
 // In Orchard: yes
-//! A kind hears what happens to a task of something that it knows, and what it proposes waits for the
-//! owner as long as its reason counts. The kind and the workers are stand-ins.
+//! An artifact type hears what happens to a task of something that it knows, and what it proposes waits for the
+//! owner as long as its reason counts. The artifact type and the workers are stand-ins.
 
 #[allow(dead_code)] // Each journey uses its own part of it.
 mod desk;

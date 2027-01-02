@@ -372,7 +372,7 @@ pub(crate) async fn named(
 }
 
 impl Store {
-    /// Pull requests sent or linked to steps, including a second kind's entry for the same pull request.
+    /// Pull requests sent or linked to steps, including a second artifact type's entry for the same pull request.
     pub async fn linked_changes(
         &self,
         space: &str,
@@ -405,7 +405,7 @@ impl Store {
         Ok(found)
     }
 
-    /// The pull requests of only the other changes of its task, under each kind that knows them. They are not for
+    /// The pull requests of only the other changes of its task, under each artifact type that knows them. They are not for
     /// whoever works on this step. One that designs is of no change, so all of them are for it.
     pub async fn of_other_changes(&self, space: &str, phase: &str) -> Result<BTreeSet<String>> {
         let all: Vec<String> = sqlx::query_scalar(
@@ -455,10 +455,26 @@ pub(crate) async fn as_shown(
         && set(&now.out) == set(shown.out)
         && set(&now.merged) == set(shown.merged)
         && set(&now.stay) == set(shown.stay);
+    let (ended, skipped) = ending(tx, space, of.0, &now, left_out.is_some()).await?;
+    let seen = shown.left_out.iter().cloned();
+    let seen = seen.chain(left_out.map(Into::into)).collect();
+    Ok(match same && ended == seen {
+        true => Ok((now, skipped)),
+        false => Err(Refusal::Outdated),
+    })
+}
+
+pub(crate) async fn ending(
+    tx: &mut SqliteConnection,
+    space: &str,
+    task: &str,
+    now: &Named,
+    single: bool,
+) -> Result<(BTreeSet<String>, Vec<String>)> {
     let ends = now.ends.iter();
     // The page of a task with one change shows it whatever became of that.
-    let only = left_out.is_some() && now.ends.is_empty();
-    let only = only.then(|| format!("{}-1", of.0));
+    let only = single && now.ends.is_empty();
+    let only = only.then(|| format!("{}-1", task));
     let mut ended = BTreeSet::new();
     let mut skipped = Vec::new();
     for line in ends.chain(&only) {
@@ -469,12 +485,7 @@ pub(crate) async fn as_shown(
             }
         }
     }
-    let seen = shown.left_out.iter().cloned();
-    let seen = seen.chain(left_out.map(Into::into)).collect();
-    Ok(match same && ended == seen {
-        true => Ok((now, skipped)),
-        false => Err(Refusal::Outdated),
-    })
+    Ok((ended, skipped))
 }
 
 /// Writes them down with the approval `publication`. Gives the changes that are new or come back, which

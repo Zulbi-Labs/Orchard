@@ -43,7 +43,7 @@ impl CameBack {
 pub enum Would {
     Act {
         title: String,
-        /// What is different after it, in the words of its kind.
+        /// What is different after it, in the words of its artifact type.
         changes: String,
         artifact: String,
         /// The title of that.
@@ -197,16 +197,30 @@ pub(crate) async fn still_asks(
     task: &str,
     (what, rule): (ByItself<'_>, i64),
 ) -> Result<Option<CameBack>> {
+    Ok(rest_for(tx, space, task, (what, rule)).await?.0)
+}
+
+/// An unlisted rule can wake on a new reading only until it asks its own question.
+pub(crate) async fn rest_for(
+    tx: &mut SqliteConnection,
+    space: &str,
+    task: &str,
+    (what, rule): (ByItself<'_>, i64),
+) -> Result<(Option<CameBack>, bool)> {
     if let Some(because) = came_back(tx, space, task).await? {
-        return Ok(Some(because));
+        return Ok((Some(because), false));
     }
     let (artifact, action, line, result) = what.at();
-    let row: Option<bool> = sqlx::query_scalar(
-        "SELECT initiative IS NOT NULL FROM still_resting
-        WHERE space=?1 AND task=?2 AND artifact=?3 AND line=?7 AND ?5<=rules
-            AND NOT EXISTS (SELECT 1 FROM json_each(seen) WHERE value=?4)
-            AND (EXISTS (SELECT 1 FROM json_each(asked) WHERE value=?4)
-                OR iif(artifact='', result=?6, stands<>'other' OR ?5<=uncertain_through))",
+    let row: Option<(bool, bool)> = sqlx::query_as(
+        "WITH unlisted AS (
+            SELECT initiative, artifact, result, stands,
+                EXISTS (SELECT 1 FROM json_each(asked) WHERE value=?4)
+                    OR (artifact<>'' AND coalesce(?5<=uncertain_through,0)) AS pinned
+            FROM still_resting
+            WHERE space=?1 AND task=?2 AND artifact=?3 AND line=?7 AND ?5<=rules
+                AND NOT EXISTS (SELECT 1 FROM json_each(seen) WHERE value=?4))
+        SELECT initiative IS NOT NULL, artifact<>'' AND NOT pinned FROM unlisted
+        WHERE pinned OR iif(artifact='', result=?6, stands<>'other')",
     )
     .bind(space)
     .bind(task)
@@ -217,7 +231,9 @@ pub(crate) async fn still_asks(
     .bind(line)
     .fetch_optional(tx)
     .await?;
-    Ok(row.map(why))
+    Ok(row.map_or((None, false), |(opened, changes)| {
+        (Some(why(opened)), changes)
+    }))
 }
 
 /// The same for one more try of what a right began to send. The owner did not see it on the list, because the try of then

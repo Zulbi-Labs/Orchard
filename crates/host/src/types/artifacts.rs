@@ -1,4 +1,4 @@
-//! Artifacts and their kinds, as the page has them. `contracts/artifact` says what each word means.
+//! Artifacts and their artifact types, as the page has them. `contracts/artifact` says what each word means.
 
 use std::collections::BTreeMap;
 
@@ -113,7 +113,7 @@ pub struct ActsThen {
     pub permission: Option<String>,
 }
 
-/// How a task wants one event. `event` is one of `Kind.events`.
+/// How a task wants one event. `event` is one of the artifact type’s `events`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
@@ -146,7 +146,7 @@ words! {
     /// - `asks`: the owner has to answer.
     /// - `declined`: the owner said no.
     /// - `outdated`: it was not answered in time. `why` says what changed.
-    /// - `running`: the kind's program was asked. Nobody can take that back.
+    /// - `running`: the artifact type's program was asked. Nobody can take that back.
     /// - `did`, `refused`: what the program said.
     /// - `asked`: the program did its part, and what was asked for comes later or not at all.
     /// - `unsure`: nobody knows whether it happened. The owner has to settle it.
@@ -164,17 +164,17 @@ words! {
     /// Why Orchard does not ask again by itself: another version is there, another try would fail as
     /// well, a condition of the rule does not hold, no rule let it happen, it was the last try, the
     /// action, the place or the rule is another one, or the owner said how it went. `kind` is for the
-    /// action: other files of its kind, or something else that is different for the owner.
+    /// action: other files of its artifact type, or something else that is different for the owner.
     enum AskedStop {
         NewVersion, Real, Condition, NoRule, LastTry, Kind, Place, Rule, Settled,
     }
-    /// Who wanted an action. `kind` is a proposal of the kind in a moment, such as an accepted result.
+    /// Who wanted an action. `kind` is a proposal of the artifact type in a moment, such as an accepted result.
     enum ActionBy { Owner, Agent, Lead, Kind, Rule, }
     /// Who may trigger an action without asking the owner. An agent that may not leaves a draft.
     enum WhoMay { Owner, Lead, Worker, ByItself, }
 
-    /// Where something that the owner changed about a kind stands: for everywhere, or for this place.
-    /// What is in neither is the kind's.
+    /// Where something that the owner changed about an artifact type stands: for everywhere, or for this place.
+    /// What is in neither is the artifact type's.
     enum FromYou { Everywhere, Place, }
 }
 
@@ -182,11 +182,11 @@ sent! {
     struct Kinds {
         /// These come first, because something is to be done about them.
         refused: Vec<Refused>,
-        /// Kinds that are not there any more, while artifacts of them are linked. They stay as they
+        /// Artifact types that are not there any more, while artifacts of them are linked. They stay as they
         /// were read last.
         missing: Vec<Id>,
         attached: Vec<Kind>,
-        /// A folder with a `kind.json` in here is attached as well when the page asks again. Its program
+        /// A folder with an `artifact-type.json` in here is attached as well when the page asks again. Its program
         /// does not run before the owner agrees.
         folder: String,
     }
@@ -225,7 +225,7 @@ sent! {
         people: Vec<ChosenPerson>,
         /// The same for everybody.
         everyone: bool,
-        /// What stands still without it. Only for a kind that can be taken out, which is one with
+        /// What stands still without it. Only for an artifact type that can be taken out, which is one with
         /// `copiedFrom`.
         uses: Vec<KindUse>,
         /// What only the owner knows, with the value that counts everywhere.
@@ -234,7 +234,8 @@ sent! {
         /// What is different for the owner. It is already in `fields`, `actions` and `settings`.
         #[serde(rename = "override")]
         over: KindOverride,
-        /// The kind says of each artifact where it is, and something can be different there.
+        rename: String,
+        /// The artifact type says of each artifact where it is, and something can be different there.
         place: KindPlace,
         /// It can follow named parts, such as automatic checks.
         parts: KindParts,
@@ -260,7 +261,7 @@ sent! {
     struct KindParts {
         /// What it calls one of them.
         title: String,
-        /// The kind's words for `AskedOutside.outcome`.
+        /// The artifact type's words for `AskedOutside.outcome`.
         outcomes: BTreeMap<String, String>,
     }
 
@@ -279,7 +280,7 @@ sent! {
         text: String,
         /// What it changes, a sentence for each.
         changes: Vec<String>,
-        /// What does not fit the kind any more. Only that counts for nothing, and nothing else takes its
+        /// What does not fit the artifact type any more. Only that counts for nothing, and nothing else takes its
         /// place.
         rests: Vec<OverrideProblem>,
         /// No artifact is from there, so the name can be wrong.
@@ -355,7 +356,7 @@ sent! {
         can_be_undone: bool,
         /// Whole conditions under one name, for a rule by itself. `SetRule.when` names one.
         choices: Vec<KindChoice>,
-        /// Stands for this action as it is here: the files of its kind, and what the owner changed about
+        /// Stands for this action as it is here: the files of its artifact type, and what the owner changed about
         /// it. `ActOnArtifact` and `SetRule` send it back, so a yes is one to these words.
         shown: String,
         /// Inputs with a value that nobody can change. The question shows them.
@@ -374,7 +375,7 @@ sent! {
         /// Nobody knows for sure where the artifact is, and somewhere the owner changed this action. Show it
         /// with each question and each rule. Until that is known, only the owner's own tap does it.
         unsure: String,
-        /// Why nobody can do it, such as that the kind lost what it needs.
+        /// Why nobody can do it, such as that the artifact type lost what it needs.
         rests: String,
         /// It ends a draft, so it is always the owner's own tap. Offer no rule for it.
         only_you: bool,
@@ -405,7 +406,7 @@ sent! {
         /// `{version}` in it stands for the version on screen.
         value: Scalar,
         ;
-        /// What the kind calls this value.
+        /// What the artifact type calls this value.
         value_title: String,
     }
 
@@ -431,24 +432,24 @@ sent! {
 
     struct ChosenPerson { id: Id, name: String, }
 
-    /// What the kinds say about a text that the owner pasted.
+    /// What the artifact types say about a text that the owner pasted.
     struct Found {
         found: Vec<FoundArtifact>,
-        /// What a kind said that is about this text and could not find it, one sentence each. Also if a
-        /// kind waits for the owner's yes.
+        /// What an artifact type said that is about this text and could not find it, one sentence each. Also if an
+        /// artifact type waits for the owner's yes.
         problems: Vec<String>,
-        /// If nothing was found, why the kinds that were asked do not know this text.
+        /// If nothing was found, why the artifact types that were asked do not know this text.
         hints: Vec<String>,
     }
 
     struct FoundArtifact {
         kind_id: Id,
-        /// The kind's own ID of it.
+        /// The artifact type's own ID of it.
         theirs: Id,
         title: String,
         ;
         link: String,
-        /// Where it is, if the kind knows that. As in `ArtifactSummary.place`.
+        /// Where it is, if the artifact type knows that. As in `ArtifactSummary.place`.
         place: String,
         /// If Orchard has it already.
         artifact_id: Id,
@@ -457,9 +458,9 @@ sent! {
     struct ArtifactSummary {
         id: Id,
         kind_id: Id,
-        /// The kind's own ID of it.
+        /// The artifact type's own ID of it.
         theirs: Id,
-        /// The title of its kind.
+        /// The title of its artifact type.
         kind: String,
         title: String,
         state: ArtifactState,
@@ -467,7 +468,7 @@ sent! {
         /// an action was done here. 0 if there is none.
         reading: i64,
         fields: Vec<ArtifactField>,
-        /// Its way from the beginning to the end, as its kind says it. Empty for a kind that names none,
+        /// Its way from the beginning to the end, as its artifact type says it. Empty for an artifact type that names none,
         /// and before the first reading.
         steps: Vec<ArtifactStep>,
         links: Vec<ArtifactLink>,
@@ -478,7 +479,7 @@ sent! {
         ;
         icon: String,
         link: String,
-        /// Where it is, as its kind says it.
+        /// Where it is, as its artifact type says it.
         place: String,
         version: String,
         /// The account under which an action appears there. Say it in each question.
@@ -499,18 +500,18 @@ sent! {
         more: bool,
         /// The newest 100, the newest one first.
         news: Vec<ArtifactNews>,
-        /// What can be done here. For this artifact it counts instead of `Kind.actions`.
+        /// What can be done here. For this artifact it counts instead of the artifact type’s `actions`.
         can: Vec<KindAction>,
         /// The newest 50 and any older decisions waiting for the owner, newest first.
         actions: Vec<ArtifactAction>,
         /// What counts on each linked task, for each action where the owner did not keep the choice.
         rules: Vec<RuleHere>,
-        /// The fields of its kind with the owner's words for this place.
+        /// The fields of its artifact type with the owner's words for this place.
         kind_fields: Vec<KindField>,
         /// Whether it contains each change that a linked task merged, those of open tasks first. Empty if
-        /// its kind cannot tell, or if nothing was merged yet.
+        /// its artifact type cannot tell, or if nothing was merged yet.
         contains: Vec<ChangeThere>,
-        /// What the kind's own panel gets besides the rest, as JSON.
+        /// What the artifact type's own panel gets besides the rest, as JSON.
         data: String,
         /// Its tasks that came back and for which a rule would do something now.
         rules_rest: Vec<RulesRest>,
@@ -519,9 +520,9 @@ sent! {
         ;
         /// Only these whole values of `data` may open outside. The rest stays text.
         data_links: Vec<String>,
-        /// Absent if the kind has none, or if its files changed.
+        /// Absent if the artifact type has none, or if its files changed.
         panel: PanelAt,
-        /// Since when Orchard compares anew, because the files of its kind changed. What happened right
+        /// Since when Orchard compares anew, because the files of its artifact type changed. What happened right
         /// before is not in the news.
         began_again_at: String,
         /// It was here before. What is different for the owner at `place` lets nobody act until they
@@ -558,7 +559,7 @@ sent! {
         /// The owner set it in Orchard.
         own: OwnHold,
         /// What holds it where it is and who set that, in words of others, or which other artifact in
-        /// Orchard knows of a hold on the same change. Empty if its kind does not say.
+        /// Orchard knows of a hold on the same change. Empty if its artifact type does not say.
         there: String,
     }
 
@@ -659,7 +660,7 @@ sent! {
         of: FieldType,
         ;
         value: Scalar,
-        /// What to show for the value, if the kind has its own words for it.
+        /// What to show for the value, if the artifact type has its own words for it.
         value_title: String,
         tone: Tone,
     }
@@ -698,16 +699,16 @@ sent! {
     struct ArtifactNews {
         /// Goes up. `HandleNews` sends it back.
         id: i64,
-        /// Its name in `Kind.events`. `gone`, `gap` and those with a dot are Orchard's own.
+        /// Its name in the artifact type’s `events`. `gone`, `gap` and those with a dot are Orchard's own.
         event: String,
-        /// The kind's words, such as "A check failed".
+        /// The artifact type's words, such as "A check failed".
         says: String,
         at: String,
         /// The reading that it came with.
         reading: i64,
         ;
         version: String,
-        /// The values of the field in the words of the kind, if it is about one.
+        /// The values of the field in the words of the artifact type, if it is about one.
         was: Scalar,
         is: Scalar,
         /// As it was in that reading.
@@ -820,6 +821,12 @@ sent! {
         ;
         /// The file and line may still be known when all comments are missing.
         place: String,
+        /// The latest assessment that belongs to this task and conversation.
+        assessment: String,
+        /// Why this conversation needs the owner. Closed work never asks.
+        needs_owner: String,
+        /// A confirmed reply, independent of the source's resolution.
+        answered: bool,
     }
 
     /// The same, for the page of the task.
@@ -986,13 +993,13 @@ sent! {
         holds: bool,
     }
 
-    /// Who may trigger the actions of a kind in a project. Where there is no rule, only the owner may.
+    /// Who may trigger the actions of an artifact type in a project. Where there is no rule, only the owner may.
     /// It holds for what goes through Orchard. Say so beside it: an agent with a sign-in of its own can
     /// act past it.
     struct Rules {
         rules: Vec<ActionRule>,
         /// What the owner lets somebody do everywhere or at a place, where the project has no choice of
-        /// its own. It stands in `Kind.override`.
+        /// its own. It stands in the artifact type’s `override`.
         everywhere: Vec<RuleEverywhere>,
     }
 
@@ -1030,7 +1037,7 @@ sent! {
         /// The one of `KindAction.choices` that the owner took.
         when: String,
         again: Again,
-        /// Why it does nothing now, such as that the files of its kind changed. Saving it again is the
+        /// Why it does nothing now, such as that the files of its artifact type changed. Saving it again is the
         /// yes that it needs.
         rests: String,
         save_again: bool,
@@ -1039,7 +1046,7 @@ sent! {
 }
 
 received! {
-    /// Orchard copies this folder. The same kind again is an update.
+    /// Orchard copies this folder. The same artifact type again is an update.
     struct BringKind {
         request_id: RequestId,
         /// The full path on the computer where Orchard runs.
@@ -1048,7 +1055,7 @@ received! {
 
     struct AgreeToKind {
         request_id: RequestId,
-        /// `Kind.shown` on screen, so it is a yes to exactly those files. It can be the one of `newer`.
+        /// The artifact type’s `shown` on screen, so it is a yes to exactly those files. It can be the one of `newer`.
         shown: String,
         /// `KindOverride.number` beside them. The yes is for both.
         #[serde(rename = "override")]
@@ -1064,16 +1071,16 @@ received! {
         text: String,
         /// `KindOverride.number` on screen, and 0 if there was none.
         after: i64,
-        /// `Kind.shown` on screen.
+        /// The artifact type’s `shown` on screen.
         files: String,
     }
 
-    /// The kind is as its maker made it again.
+    /// The artifact type is as its maker made it again.
     struct RemoveOverride {
         request_id: RequestId,
         /// `KindOverride.number` on screen.
         after: i64,
-        /// `Kind.shown` on screen.
+        /// The artifact type’s `shown` on screen.
         files: String,
     }
 
@@ -1134,15 +1141,15 @@ received! {
     /// It also takes back the yes.
     struct TakeOutKind {
         request_id: RequestId,
-        /// `Kind.shown` on screen. If it is the one of `newer`, only that copy goes, and the yes stays.
+        /// The artifact type’s `shown` on screen. If it is the one of `newer`, only that copy goes, and the yes stays.
         shown: String,
-        /// The `id` of each of `Kind.uses` on screen. Nothing else of it is compared.
+        /// The `id` of each entry in the artifact type’s `uses` on screen. Nothing else of it is compared.
         uses: Vec<Id>,
     }
 
     struct TakeBackKind {
         request_id: RequestId,
-        /// `Kind.yes_at` on screen.
+        /// The artifact type’s `agreedAt` on screen.
         at: String,
     }
 
@@ -1163,7 +1170,7 @@ received! {
         place: Option<String>,
         task_id: Id,
         role: String,
-        /// The events that are not here come as the kind suggests.
+        /// The events that are not here come as the artifact type suggests.
         wants: Vec<Wanted>,
         phase_id: Option<Id>,
         /// `WouldAct.byItself` as on screen. The Host refuses if more can happen by itself now.

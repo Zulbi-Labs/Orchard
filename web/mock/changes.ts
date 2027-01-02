@@ -54,7 +54,7 @@ export function several(mock: Mock): T.Task {
   task.changes = [
     change(1, "Refuse them in the data", data, { pullRequest: {
       shown: { id: "sent-data", tries: 1 }, state: "opened", stands: "merged", resultId: last!.result!.id, work: last!.result!.commit, host: upstream.host, repository: upstream.repository, base: "next",
-      branch: "orchard/t-late-1", commit: "c7", title: "Refuse them in the data", sentAt: "2026-12-21T09:00:00Z", number: 7, address: "https://github.com/tide/timer/pull/7", letBe: false, left: [], changed: false, onto: false, draft: false, beforeYes: false, notLinked: false,
+      branch: "orchard/t-late-1", commit: "c7", title: "Refuse them in the data", sentAt: "2026-12-21T09:00:00Z", number: 7, address: "https://github.com/tide/timer/pull/7", letBe: false, left: [], changed: false, onto: false, draft: false, beforeYes: false, holdsAccepted: true, notLinked: false,
     } }),
     change(2, "Refuse them on the page", own, { standsOn: `${task.id}-1` }),
     change(3, "Say how many came late", watch, { standsOn: `${task.id}-2` }),

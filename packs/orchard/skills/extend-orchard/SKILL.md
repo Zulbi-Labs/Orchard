@@ -1,6 +1,6 @@
 ---
 name: extend-orchard
-description: "Use when writing or changing an Orchard pack, workflow, skill, extension or kind of artifact. Skip changes to the Orchard code that loads or runs them."
+description: "Use when writing or changing an Orchard pack, workflow, skill, extension or artifact type. Skip changes to the Orchard code that loads or runs them."
 ---
 
 Choose the form that fits the job.
@@ -9,7 +9,7 @@ Choose the form that fits the job.
 |---|---|
 | A worker to know a method | A skill |
 | A repeatable order of steps, each with its own proof | A workflow |
-| To follow something outside, such as a ticket or a flag, and maybe act there | A kind of artifact |
+| To follow something outside, such as a ticket or a flag, and maybe act there | An artifact type |
 | To check a version of the code in a way of your own | An extension |
 | To allow, refuse or start something | None of these. That is a rule in the Host and needs a design. |
 

@@ -79,14 +79,20 @@ fn class(name: &str, kind: &OfKind, action: &str, says: &Values) -> Option<usize
     {
         return None;
     }
-    let words = act.effect == Effect::Comment
+    Some(usize::from(!plain_words(kind, action, says)))
+}
+
+pub(crate) fn plain_words(kind: &OfKind, action: &str, says: &Values) -> bool {
+    let Some(act) = kind.acts.get(action) else {
+        return false;
+    };
+    act.effect == Effect::Comment
         && act.later.is_none()
         && [action, &act.runs]
             .iter()
             .all(|key| kind.sets.get(*key).is_none_or(Vec::is_empty))
         && !addresses_a_bot(&act.fixed)
-        && !addresses_a_bot(says);
-    Some(usize::from(!words))
+        && !addresses_a_bot(says)
 }
 
 /// The same decision for a proposed rule, its saved form and its last check before acting.
@@ -274,23 +280,46 @@ async fn permissions(
     .fetch_all(&mut *tx)
     .await?;
     let latest: Option<i64> = row.try_get("latest_override")?;
-    let scopes = [0, 1].map(|index| {
-        let acts: Vec<_> = kind
-            .acts
-            .iter()
-            .filter(|(key, act)| {
-                !act.may_differ
-                    && match class(name, kind, key, &act.fixed) {
-                        // A text action can also carry a command in a rule's fixed input.
-                        Some(0) => index == 0 || act.accepts_words,
-                        Some(1) => index == 1,
-                        _ => false,
-                    }
-            })
-            .map(|(key, act)| (key, &act.digest))
-            .collect();
-        (!acts.is_empty()).then(|| fingerprint(&(name, &kind.digest, kind.over, latest, acts)))
-    });
+    let about = crate::needs_person::About::Artifact { artifact, task };
+    let mut scopes = [None, None];
+    for (index, effect) in [Action::Comment, Action::Change].into_iter().enumerate() {
+        if crate::needs_person::held(tx, space, effect, about)
+            .await?
+            .is_some()
+        {
+            continue;
+        }
+        let mut acts = Vec::new();
+        for (key, act) in &kind.acts {
+            if act.may_differ
+                || !match class(name, kind, key, &act.fixed) {
+                    Some(0) => index == 0 || act.accepts_words,
+                    Some(1) => index == 1,
+                    _ => false,
+                }
+            {
+                continue;
+            }
+            let effects = what_it_is((name, kind), key, &act.fixed);
+            if crate::action_rules::needs_at(tx, space, about, effects)
+                .await?
+                .is_none()
+            {
+                acts.push((key, &act.digest));
+            }
+        }
+        scopes[index] =
+            (!acts.is_empty()).then(|| fingerprint(&(name, &kind.digest, kind.over, latest, acts)));
+    }
+    let limits: Vec<(String, String)> = sqlx::query_as(
+        "SELECT t.task,t.revision FROM task_limits t
+        JOIN artifact_links l ON t.space=l.space AND t.task=l.task
+        WHERE t.space=? AND l.artifact=? AND l.ended IS NULL ORDER BY t.task",
+    )
+    .bind(space)
+    .bind(artifact)
+    .fetch_all(&mut *tx)
+    .await?;
     let [comment, change] = [0, 1].map(|i| {
         scopes[i]
             .as_ref()
@@ -324,7 +353,7 @@ async fn permissions(
             comment,
             change,
         ),
-        &scopes,
+        (&scopes, &limits),
     ));
     Ok(Some(LinkAccess {
         shown,
@@ -662,13 +691,37 @@ pub struct LinkChoice {
 
 #[derive(Default)]
 pub struct ApprovalLinks {
+    pub reviews: Option<crate::ReviewPermission>,
+    pub now: i64,
+    pub places: BTreeMap<String, Vec<OfKind>>,
+    pub behind: Option<String>,
+    pub limits: Option<String>,
     pub choices: Vec<LinkChoice>,
     pub kinds: BTreeMap<String, OfKind>,
 }
 
 impl ApprovalLinks {
     pub(crate) fn told(&self) -> String {
-        if self.choices.is_empty() {
+        if let Some(reviews) = &self.reviews {
+            if self.behind.is_none() && self.limits.is_none() {
+                return json(&("links", &self.choices, "reviews", reviews));
+            }
+            return json(&(
+                "links",
+                &self.choices,
+                "reviews",
+                reviews,
+                &self.behind,
+                &self.limits,
+            ));
+        }
+        if let (Some(behind), Some(limits)) = (&self.behind, &self.limits) {
+            json(&("limits", limits, &self.choices, behind))
+        } else if let Some(behind) = &self.behind {
+            json(&("links", &self.choices, behind))
+        } else if let Some(limits) = &self.limits {
+            json(&("limits", limits, &self.choices))
+        } else if self.choices.is_empty() {
             String::new()
         } else {
             json(&("links", &self.choices))

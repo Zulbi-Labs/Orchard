@@ -363,7 +363,7 @@ pub(crate) struct Known {
     results: Vec<Option<String>>,
     /// The other changes, on which nobody works, with the same.
     left_out: Vec<(String, Option<String>)>,
-    pub rollout: Option<f64>,
+    pub rollout: Option<crate::rollouts::Reach>,
     ends: Ends,
 }
 
@@ -875,18 +875,18 @@ impl Board {
         };
         let current = crate::rollouts::current(tx, space, &board).await?;
         for task in &mut board.tasks {
-            task.rollout = current.get(&task.id).copied().flatten();
+            task.rollout = current.get(&task.id).copied();
             for heard in &mut task.heard {
                 let word = &mut heard.view;
                 if matches!(&word.by, Speaker::Connector(name) if name == crate::rollouts::CONNECTOR)
                 {
-                    word.fresh &= task.rollout.is_some_and(|share| {
+                    word.fresh &= task.rollout.is_some_and(|reach| {
                         let reached = match word.point {
-                            Point::FlagEveryone => orchard_core::rollout::is(share, 100.0),
-                            Point::FlagSome => share > 0.0,
+                            Point::FlagEveryone => reach.everyone.report(),
+                            Point::FlagSome => reach.share.map(|share| share > 0.0),
                             _ => return false,
                         };
-                        reached == word.reached
+                        reached == Some(word.reached)
                     });
                 }
             }

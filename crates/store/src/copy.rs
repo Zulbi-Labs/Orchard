@@ -187,12 +187,22 @@ struct Allowed {
 /// All of them. Whoever adds a table or a column with such a yes adds it here too, or going back brings
 /// it back after the owner took it away. The end is the one that the owner's own tap has, so the older
 /// Orchard knows it.
-const ALLOWED: [Allowed; 25] = [
+const ALLOWED: [Allowed; 27] = [
+    Allowed {
+        table: "task_limits",
+        columns: &["changed", "revision"],
+        ends: "UPDATE task_limits SET changed='An older copy was restored.', revision=lower(hex(randomblob(16)))",
+    },
     // Before the accounts, which would end it for another reason.
     Allowed {
         table: "limit_choices",
         columns: &["ended"],
         ends: "UPDATE limit_choices SET ended='taken_back' WHERE ended IS NULL",
+    },
+    Allowed {
+        table: "review_rights",
+        columns: &["ended"],
+        ends: "UPDATE review_rights SET ended=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE ended IS NULL",
     },
     // With its tries, and with an answer that lets a phase go on.
     Allowed {
@@ -237,7 +247,7 @@ const ALLOWED: [Allowed; 25] = [
         ends: "UPDATE logs_go_to SET ended_by='Orchard',
             ended_at=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE ended_at IS NULL",
     },
-    // It can have a rule in it, and that would count again with the next yes to the kind.
+    // It can have a rule in it, and that would count again with the next yes to the artifact type.
     Allowed {
         table: "kind_overrides",
         columns: &["ended_by", "ended_at"],
@@ -537,7 +547,16 @@ mod tests {
     use crate::Store;
 
     /// One row of each, and what says that it still counts.
-    const COUNTS: [(&str, &str); 24] = [
+    const COUNTS: [(&str, &str); 26] = [
+        (
+            "INSERT INTO review_rights(space,task,publication,builder,revision,pause,starts_with,draft,kind_yes,reviewers,since,starts,rounds,answer,owner,at)
+            VALUES ('s','t',1,'p',1,0,1,1,1,'[\"writer\"]',0,1,1,0,'owner',1)",
+            "SELECT count(*) FROM review_rights WHERE ended IS NULL",
+        ),
+        (
+            "INSERT INTO task_limits(space,task,workflow) VALUES ('s','t','[]')",
+            "SELECT count(*) FROM task_limits WHERE changed IS NULL",
+        ),
         (
             "INSERT INTO link_access(space,link,action,scope,owner,at) VALUES ('s','l','change','was','owner',1)",
             "SELECT count(*) FROM link_access",

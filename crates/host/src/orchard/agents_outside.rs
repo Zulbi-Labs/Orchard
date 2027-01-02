@@ -232,7 +232,8 @@ impl Orchard {
             (_, None) => {
                 let why = match found.problems.is_empty() {
                     true => {
-                        let one = "No kind of artifact in Orchard knows this. Only the owner can add one.";
+                        let one =
+                            "No artifact type in Orchard knows this. Only the owner can add one.";
                         [&[one.to_owned()], &*found.hints].concat().join(" ")
                     }
                     false => found.problems.join(" "),
@@ -243,7 +244,7 @@ impl Orchard {
                 let all = found.found.iter().chain([&last]);
                 let kinds: Vec<_> = all.map(|one| &*one.kind_id).collect();
                 return refuse(format!(
-                    "Nothing was linked, because more than one kind knows this. Name one in `kind`: {}.",
+                    "Nothing was linked, because more than one artifact type knows this. Name one in `artifactType`: {}.",
                     kinds.join(", ")
                 ));
             }
@@ -561,7 +562,7 @@ fn proposed(view: store::ActionView) -> ActionProposed {
     }
 }
 
-/// An agent sends each value as text. The kind says what it is.
+/// An agent sends each value as text. The artifact type says what it is.
 fn of_text(of: Option<&Input>, given: &InputAsText) -> Reply<Scalar> {
     let text = &given.value;
     let value = match of.map(|input| input.of) {

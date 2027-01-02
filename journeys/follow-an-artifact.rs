@@ -2,7 +2,7 @@
 // Runs with: none
 // In Orchard: yes
 //! What happens to a thing outside reaches the agent that works on it: once, in time, and never as a
-//! fact if somebody else wrote it. The kind and its readings are made up, and a worker process is
+//! fact if somebody else wrote it. The artifact type and its readings are made up, and a worker process is
 //! killed for real. That a program runs only after a yes, alone and with a limit on what it says, is
 //! tried with the Host.
 
@@ -897,7 +897,10 @@ async fn _12_a_wait_that_cannot_end_says_why_it_is_over() -> Result<()> {
     for (phase, expected) in [
         ("time", "The news did not come in time."),
         ("gone", "“A letter” is gone."),
-        ("kind", "“A letter” is of a kind that may not run now."),
+        (
+            "kind",
+            "“A letter” is of an artifact type that may not run now.",
+        ),
         ("silent", "“A letter” could not be read for an hour."),
         (
             "unlinked",
@@ -1421,7 +1424,10 @@ async fn one_that_was_never_there_has_its_first_reading_once_it_comes() -> Resul
     let said = signed().remark("r1", "sam", "Softer");
     assert_eq!(desk.see(&ids, 3, &said).await?, 0, "it is only the state");
     let there = desk.artifact("home", &ids.artifact).await?.unwrap();
-    assert_eq!(there.artifact.began_again, None, "its kind is the same one");
+    assert_eq!(
+        there.artifact.began_again, None,
+        "its artifact type is the same one"
+    );
     assert_eq!(desk.see(&ids, 4, &first()).await?, 0);
     assert_eq!(desk.see(&ids, 5, &signed()).await?, 1, "now it compares");
     Ok(())

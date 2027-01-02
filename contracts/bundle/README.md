@@ -23,7 +23,7 @@ example/
 
 ## Something outside: a ticket, a flag, a pull request
 
-**Write a [kind of artifact](../artifact/README.md), in a folder of its own.** That works today, and `orchard check-kind <folder>` checks it. A bundle cannot bring one yet, so [name its folder to Orchard](../../kinds/README.md).
+**Write an [artifact type](../artifact/README.md), in a folder of its own.** That works today, and `orchard check-artifact-type <folder>` checks it. A bundle cannot bring one yet, so [name its folder to Orchard](../../artifact-types/README.md).
 
 `kinds` and `connectors` in a bundle are an older proposal, which [decision 018](../../docs/decisions/018-artifacts.md) replaced. `check-bundle` still accepts them, by the schemas of [a kind](kind.schema.json) and [a connector](connector.schema.json), of [what it would be asked](read.schema.json) and of [what it would answer](seen.schema.json). Nothing runs them and nothing will, so write no new ones.
 

@@ -423,15 +423,21 @@ impl Store {
         }
         // Use the same before-image as an ordinary acceptance. A rule that
         // this tap would free can change even if the files have not moved.
-        if !now.accepted
-            && effects
+        let seen = if now.accepted {
+            "[]".to_owned()
+        } else {
+            let Some(seen) = effects
                 .await
-                .is_none_or(|seen| now.shown_with(&at, &seen) != shown)
-        {
-            return Ok(Refusal::EffectsChanged.into());
-        }
+                .filter(|seen| now.shown_with(&at, seen) == shown)
+            else {
+                return Ok(Refusal::EffectsChanged.into());
+            };
+            seen
+        };
         let (number, project) =
-            match Self::accept_reviewed(&mut tx, tap.space, tap.owner, at, &now, true).await? {
+            match Self::accept_reviewed(&mut tx, tap.space, tap.owner, at, &now, true, &seen)
+                .await?
+            {
                 Ok(done) => done,
                 Err(why) => return Ok(why.into()),
             };
@@ -450,6 +456,7 @@ impl Store {
         at: ReviewAt<'_>,
         now: &MergeBasis,
         merge: bool,
+        effects: &str,
     ) -> Result<Result<(Option<i64>, Option<String>), Refusal>> {
         let busy: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM merge_yes WHERE space=?1 AND (artifact=?2 OR sending=?3)
@@ -465,6 +472,11 @@ impl Store {
         if !now.accepted {
             if proposal.facts.status != Status::Result || !proposal.waits(&now.files) {
                 return Ok(Err(Refusal::Outdated));
+            }
+            if crate::behind::needs_owner(tx, space, &proposal.phase).await?
+                && !crate::behind::reviewed(tx, space, at.result, effects).await?
+            {
+                return Ok(Err(Refusal::EffectsChanged));
             }
             let setting = crate::who_accepts::in_force(tx, space, &proposal.phase).await?;
             proposal
@@ -904,7 +916,9 @@ mod tests {
         let first = store.confirmation("s", "a").await?.unwrap();
         assert_eq!(
             first.next(&mut db, "s", &at, Progress::Pending).await?,
-            Next::Wait
+            Next::Wait(orchard_core::merging::confirmed::Waiting::Merge(
+                orchard_core::merging::Merging::OnOpen
+            ))
         );
 
         sqlx::query("UPDATE sendings SET stood='merged',as_sent=0 WHERE id='lower'")
@@ -939,7 +953,9 @@ mod tests {
             .await?;
         assert_eq!(
             second.next(&mut db, "s", &at, Progress::Pending).await?,
-            Next::Wait
+            Next::Wait(orchard_core::merging::confirmed::Waiting::Merge(
+                orchard_core::merging::Merging::Held
+            ))
         );
         Ok(())
     }
@@ -1120,6 +1136,165 @@ mod tests {
         }
         Ok(())
     }
+
+    #[tokio::test]
+    async fn resume_lists_only_confirmed_steps_that_can_still_begin() -> Result<()> {
+        use orchard_core::merging::confirmed::Step;
+        for step in [Step::MakeReady, Step::Merge] {
+            use orchard_core::resume::Forecast;
+            for event in [
+                "same",
+                "hold",
+                "source hold",
+                "withdrawn",
+                "failed checks",
+                "new head",
+                "waiting",
+            ] {
+                if event == "waiting" && step == Step::MakeReady {
+                    continue;
+                }
+                let dir = tempfile::tempdir().unwrap();
+                let (store, mut db) = reviewed(dir.path()).await?;
+                let target = target();
+                let artifact = crate::PauseArtifact {
+                    id: "a".into(),
+                    kind: OfKind::default(),
+                    places: vec![],
+                    flags: vec![],
+                };
+                sqlx::query("UPDATE artifacts SET fields=json_set(fields,'$.draft',json(?),'$.merge','ready')")
+                    .bind(if step == Step::MakeReady {
+                        "true"
+                    } else {
+                        "false"
+                    })
+                    .execute(&mut db)
+                    .await?;
+                let at = ReviewAt {
+                    task: "one",
+                    artifact: "a",
+                    sending: "sending",
+                    result: "r1",
+                    target: &target,
+                    kind: &artifact.kind,
+                    places: &[],
+                };
+                let tap = |request| Tap::new("s", "owner", request);
+                let shown = store
+                    .merge_basis("s", at)
+                    .await?
+                    .unwrap()
+                    .shown_with(&at, "[]");
+                let Tapped::Done(number) = store
+                    .confirm_merge(tap("yes"), at, &shown, async { Some("[]".into()) })
+                    .await?
+                else {
+                    panic!("{step:?}")
+                };
+                sqlx::query(
+                    "INSERT INTO pauses(space,project,at,by) VALUES ('s','project',1,'owner')",
+                )
+                .execute(&mut db)
+                .await?;
+                match event {
+                    "waiting" => {
+                        sqlx::query(
+                            "UPDATE artifacts SET fields=json_set(fields,'$.merge','waiting')",
+                        )
+                        .execute(&mut db)
+                        .await?;
+                    }
+                    "withdrawn" => assert_eq!(
+                        store.withdraw_merge(tap("no"), "one", "a", number).await?,
+                        Tapped::Done(())
+                    ),
+                    "hold" => {
+                        assert!(matches!(
+                            store.hold_merge(tap("hold"), "a").await?,
+                            Tapped::Done(_)
+                        ));
+                    }
+                    "source hold" => {
+                        sqlx::query("UPDATE artifacts SET hold='yes'")
+                            .execute(&mut db)
+                            .await?;
+                    }
+                    "failed checks" => {
+                        sqlx::query("UPDATE checks SET state='fail'")
+                            .execute(&mut db)
+                            .await?;
+                    }
+                    "new head" => {
+                        sqlx::query("UPDATE artifacts SET version='other'")
+                            .execute(&mut db)
+                            .await?;
+                    }
+                    _ => {}
+                }
+                let page = store
+                    .after_pause("s", "project", 1, std::slice::from_ref(&artifact), 5)
+                    .await?;
+                let words = crate::ActionWords {
+                    title: "One change".into(),
+                    changes: String::new(),
+                    protects: String::new(),
+                    risk: None,
+                    acts_as: None,
+                    seen_by_others: true,
+                    can_be_undone: false,
+                };
+                let order = crate::ConfirmedStep {
+                    number,
+                    step,
+                    at,
+                    operation: "op",
+                };
+                assert_eq!(
+                    store.go_on(tap("go"), "project", 1, &[]).await?,
+                    Tapped::Done(())
+                );
+                let began = store
+                    .begin_confirmed("s", &order, Some(&words), 5)
+                    .await?
+                    .is_some();
+                assert_eq!(began, event == "same", "{step:?}: {event}");
+                if event == "waiting" {
+                    sqlx::query("UPDATE artifacts SET fields=json_set(fields,'$.merge','ready')")
+                        .execute(&mut db)
+                        .await?;
+                    assert!(
+                        store
+                            .begin_confirmed("s", &order, Some(&words), 6)
+                            .await?
+                            .is_some()
+                    );
+                }
+                let expected = match event {
+                    "waiting" => Some((
+                        "a".into(),
+                        "one".into(),
+                        step,
+                        Forecast::When("GitHub allows the merge"),
+                    )),
+                    "source hold" => Some((
+                        "a".into(),
+                        "one".into(),
+                        Step::Merge,
+                        Forecast::When("the hold at the source is lifted"),
+                    )),
+                    _ => began.then(|| ("a".into(), "one".into(), step, Forecast::Now)),
+                };
+                assert_eq!(
+                    page.confirmed,
+                    Vec::from_iter(expected),
+                    "{step:?}: {event}"
+                );
+            }
+        }
+        Ok(())
+    }
+
     #[tokio::test]
     async fn one_confirmation_checks_the_same_work_at_both_permissions() -> Result<()> {
         use crate::ConfirmedStep;
@@ -1136,6 +1311,8 @@ mod tests {
                 "pause",
                 "new tip",
                 "ordinary tap",
+                "moved",
+                "another publication",
                 "refusal",
             ] {
                 let dir = tempfile::tempdir().unwrap();
@@ -1158,6 +1335,11 @@ mod tests {
                     places: &[],
                 };
                 let tap = |request| Tap::new("s", "owner", request);
+                if event == "moved" {
+                    sqlx::query("UPDATE artifacts SET place='now'")
+                        .execute(&mut db)
+                        .await?;
+                }
                 let needs_owner = async || {
                     let there = store.artifact("s", "a").await?.unwrap().artifact;
                     store
@@ -1200,6 +1382,42 @@ mod tests {
                     at,
                     operation: "op",
                 };
+                if event == "moved" {
+                    let pending = store.confirmations_after_hold("s", "a").await?;
+                    assert_eq!(pending.len(), 1);
+                    assert_eq!(crate::place_rest(&pending[0]), None);
+                    sqlx::query("UPDATE artifacts SET place_before='before'")
+                        .execute(&mut db)
+                        .await?;
+                    assert!(store.confirmation_pending("s", "a").await?);
+                    let pending = store.confirmations_after_hold("s", "a").await?;
+                    assert_eq!(pending.len(), 1);
+                    assert!(crate::place_rest(&pending[0]).is_some());
+                    assert_eq!(pending[0].before.as_deref(), Some("before"));
+                    assert!(
+                        store
+                            .begin_confirmed("s", &order, Some(&words), 5)
+                            .await?
+                            .is_none()
+                    );
+                    sqlx::query("UPDATE artifacts SET place_before=NULL")
+                        .execute(&mut db)
+                        .await?;
+                }
+                if event == "another publication" {
+                    // A confirmation belongs to its result on its original design,
+                    // even if the same change returns with identical files.
+                    sqlx::query("INSERT INTO publications(space,task,number,revision,by) VALUES ('s','one',2,2,'owner')")
+                        .execute(&mut db).await?;
+                    assert!(store.merge_basis("s", at).await?.is_none());
+                    assert!(
+                        store
+                            .begin_confirmed("s", &order, Some(&words), 5)
+                            .await?
+                            .is_none()
+                    );
+                    continue;
+                }
                 let id = store
                     .begin_confirmed("s", &order, Some(&words), 5)
                     .await?
@@ -1236,6 +1454,7 @@ mod tests {
                 }
                 let mut changed = target.clone();
                 let sql = match event {
+                    "moved" => "UPDATE artifacts SET place_before='before'",
                     "hold" => "UPDATE artifacts SET hold='yes'",
                     "withdraw" => {
                         assert_eq!(

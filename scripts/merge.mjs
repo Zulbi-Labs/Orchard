@@ -39,7 +39,7 @@ import { GROUPS } from "./places.mjs";
 import { hasRoom, MACS, macsVerdict } from "./macs-part.mjs";
 import { AREAS, changesOf, saidStrict, strictLines, toGuard, whyStrict } from "./strict.mjs";
 import { ORIGINS, TRUNK } from "./trunk.mjs";
-import { AT_GITHUB, coveredBy, hidden, HIDDEN, lastLinux, ONLY_BY_CHANCE, PASSED_THE_WHOLE, QUICK, WHOLES, whyFailed } from "./what-ran.mjs";
+import { coveredBy, hidden, HIDDEN, lastLinux, ONLY_BY_CHANCE, PASSED_THE_WHOLE, QUICK, WHOLES, whyFailed } from "./what-ran.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url)), cache = join(homedir(), ".cache/orchard");
 /** So long others may still merge while main is red. */
@@ -442,12 +442,15 @@ function entry({ base_ref, base_sha, head_sha, head_ref }, previous) {
     const paths = ["scripts", ".github", ".config", ".mise*", "mise*", ".tool-versions", ".npmrc"];
     if (git("diff", "--name-only", judge, parent, "--", ...paths)) refuse("An earlier group changes how checks run. Wait for it to land.");
   }
-  const data = [];
+  const data = [], scope = new Set(), guards = new Set();
   let base = judge, change;
   for (const link of links) {
     if (![base, judge].includes(link.base)) refuse(`${TRUNK} moved or a queue link is missing.`);
     if (active.includes(link)) {
       change = reviewed(String(link.number), undefined, true);
+      for (const area of change.areas) scope.add(area);
+      for (const area of change.guarded) guards.add(area);
+      if (change.mac.canMiss) scope.add("mac");
       if (change.head !== link.head) refuse("The queued head moved.");
     }
     const expected = joined(base, link.head).tree;
@@ -462,7 +465,7 @@ function entry({ base_ref, base_sha, head_sha, head_ref }, previous) {
     }
     base = link.commit;
   }
-  return { ...change, chain, parent };
+  return { ...change, chain, parent, scope: [...scope], guards: [...guards] };
 }
 
 const sayStatus = (sha, context, state, description) => gh("api", `repos/{owner}/{repo}/statuses/${sha}`, "--silent", "-f", `context=${context}`, "-f", `state=${state}`, "-f", `description=${description.slice(0, 139)}`, "-f", `target_url=${runUrl()}`);
@@ -493,7 +496,7 @@ function recordChance(commit, failures, chain) {
 }
 
 /** Runs only in a copy of the base. The last job must see affirmative results even when GitHub skipped a job. */
-function gate(when) {
+async function gate(when) {
   const { pull_request: pull, merge_group: group } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
   if (pull && when === "admit") {
     if (!rulesOf().some(one => one.type === "merge_queue")) return;
@@ -504,8 +507,24 @@ function gate(when) {
   if (!group || !["before", "after"].includes(when)) refuse("Expected a merge group.");
   const jobs = when === "after" && JSON.parse(process.env.JOBS);
   if (jobs && (jobs.review.result !== "success" || !jobs.review.outputs.chain)) refuse("The review did not pass.");
-  const { head, areas, guarded, mac, chain, parent } = entry(group, jobs ? JSON.parse(jobs.review.outputs.chain) : undefined), commit = group.head_sha;
-  const needsMac = areas.includes("start") || mac.canMiss;
+  const { head, areas, guarded, mac, chain, parent, scope, guards } = entry(group, jobs ? JSON.parse(jobs.review.outputs.chain) : undefined), commit = group.head_sha;
+  const mode = process.env.MODE;
+  let profile, needsMac = areas.includes("start") || mac.canMiss;
+  if (mode) {
+    // A link that landed during the run still contributed its guards and inputs.
+    if (jobs) {
+      scope.push(...JSON.parse(jobs.review.outputs.scope));
+      if (!Array.isArray(chain.guards) || chain.guards.some(area => !AREAS.includes(area))) refuse("The review did not name its guards.");
+      guarded.push(...chain.guards);
+    } else chain.guards = guards;
+    const { selection } = await import("./github/affected.mjs");
+    const plan = selection(chain, scope);
+    profile = mode === "affected" ? plan.profile : "all";
+    needsMac ||= plan.mac;
+    guarded.push(...guards, ...plan.guards);
+    appendFileSync(process.env.GITHUB_OUTPUT, `scope=${JSON.stringify(plan.scope)}\nselection=${profile}\n`);
+    console.log(JSON.stringify({ commit, profile, run: plan.run, skip: plan.skip, mac: plan.mac, reason: plan.full, mode }));
+  }
   const statuses = statusesOf(commit), red = statuses.find(one => one.context === "Mac" && one.state === "failure");
   if (red) {
     if (when === "after" && (parent === chain.judge || parent === headOf(TRUNK))) sayStatus(head, "Mac", "failure", red.description);
@@ -522,6 +541,7 @@ function gate(when) {
     return last.outputs;
   };
   const linux = played(jobs.linux, jobs.retry);
+  if (linux.selection !== profile || jobs.review.outputs.selection !== profile) refuse("The selection changed or was not confirmed.");
   if (linux.commit !== commit || !/^[1-9]\d*$/.test(linux.passed) || guarded.some(area => !linux.guarded.split(",").includes(area))) refuse("The whole suite did not cover this commit and every required guard.");
   if (needsMac || jobs.review.outputs.mac === "yes") {
     const answer = played(jobs.mac, jobs.second);
@@ -530,7 +550,6 @@ function gate(when) {
   const failures = JSON.parse(Buffer.from(linux.failures, "base64").toString());
   recordChance(commit, failures, chain);
   confirm(chain);
-  sayStatus(commit, AT_GITHUB, "success", `${PASSED_THE_WHOLE}: ${linux.passed} tests${failures.length ? `, ${failures.length} failed once and passed twenty times` : ""}`);
 }
 
 /** How `main` stands. */

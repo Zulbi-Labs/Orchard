@@ -1,22 +1,24 @@
+import { TaskActions } from "./TaskActions.tsx";
 import { useEffect, useRef, useState } from "react";
 import * as paths from "../api/paths.ts";
-import type { Account, Phase, Project, Task } from "../api/types.ts";
+import type { Account, EarlierRepairResult, LeaveRepair, Phase, Project, Task } from "../api/types.ts";
 import { Covered, DockPlace, type Covers } from "../frame/Bar.tsx";
+import { Inert } from "../text/Text.tsx";
 import { madeCommit } from "../ui/comparison.tsx";
 import { staysThere } from "../ui/focus.ts";
-import { Place, WaitPage, When } from "../ui/parts.tsx";
+import { Act, Place, WaitPage, When } from "../ui/parts.tsx";
 import { changeIn, changeNow, changesNeeding, ofChange } from "../ui/changes.ts";
 import { madeFrom, nameOf, newerIn, textAt, textWith, type TextAt } from "../ui/design.ts";
 import { namedBy } from "../talk/models.ts";
 import { hasRollout, phasesOf } from "../ui/phases.ts";
 import { cameBack, closePanel, go, href, openPanel, withPanel, type Params } from "../ui/route.ts";
 import { artifactPanel, readOf } from "../ui/tabs.ts";
-import { focusOn, useAnswered, useRead, useStatus } from "../ui/use.ts";
+import { focusOn, useAnswered, useChange, useRead, useStatus } from "../ui/use.ts";
 import { isText, placeIn } from "../ui/way.ts";
 import { ArtifactsPart, type Opens } from "./Artifacts.tsx";
 import { Asked, hasBar, useNamed } from "./Asked.tsx";
 import { canChooseAgain } from "../ui/optional.ts";
-import { same } from "../ui/shown.ts";
+import { same, useShown } from "../ui/shown.ts";
 import { AsksThere } from "./AsksThere.tsx";
 import { Changes, CHANGES } from "./Changes.tsx";
 import { useSwitched } from "./Approve.tsx";
@@ -34,6 +36,16 @@ import { TaskBar } from "./TaskBar.tsx";
 import { Head, useStanding } from "./TaskHead.tsx";
 import { useTextDraft } from "./textDraft.ts";
 import { Timeline } from "./Timeline.tsx";
+
+function EarlierResult({ task, earlier }: { task: string; earlier: EarlierRepairResult }) {
+  const change = useChange();
+  const shown = useShown(earlier, { resultId: "the earlier result", generation: "the repair", save: "the last save" });
+  return (
+    <Act change={change} shown={shown} onAct={(was) => void change.send<Task, LeaveRepair>(`${paths.task(task)}/leave-repair`, was, {
+      say: "Earlier result ready to review", shows: paths.read.task(task), focus: "title",
+    })}>Set aside repair and review earlier result</Act>
+  );
+}
 
 export interface TaskView {
   task: Task;
@@ -220,6 +232,17 @@ function Loaded({ task: whole, project, projectUnread, accounts, params }: {
           <TaskBar task={task} view={own} phase={named ?? phase} edits={(reading === "brief" ? brief : draft) !== undefined} design={{ word: textAt(task, reading).word, written: textAt(task, reading).newest !== undefined, exact, turn: () => view.design({ at: reading, ...(rev !== undefined && { rev }), ...(!exact && { read: "exact" }) }) }} />
           <div className="mx-auto grid w-full max-w-232 grid-cols-[minmax(0,1fr)] gap-5 px-(--gutter) pt-4 pb-10 @2xl:pt-7">
             <Head task={whole} accounts={accounts} />
+            {whole.reviewRepairs?.map(({ head, attempt, writer, request, state, owner, acceptedAt, draft, why, earlier }) => (
+              <section key={head + acceptedAt} className="grid min-w-0 gap-1 wrap-anywhere" aria-label="Review repair">
+                <h2 className="font-medium">{state} · Try {attempt}</h2>
+                {why && <p>{why}</p>}
+                <p><Inert text={writer} /> asked for “<Inert text={request} />”</p>
+                <p>{owner ? "You accepted" : "Accepted"} <code>{head.slice(0, 12)}</code> <When at={acceptedAt} />. Orchard reopened it for this request.</p>
+                <p>{draft ? <>Draft at <code>{draft.slice(0, 12)}</code></> : "No confirmed open draft"}</p>
+                {earlier && <EarlierResult task={whole.id} earlier={earlier} />}
+              </section>
+            ))}
+            {task.design.publication && !switches && <TaskActions limits={task.limits} choices={task.optional} />}
             <Timeline task={task} phases={phasesOf(task, project)} accounts={accounts} parts={parts} />
             {task.mergeHistory && <section aria-label="Merge history">{task.mergeHistory.map((line, index) => <p key={index}>{line}</p>)}</section>}
             <Covered value={covers}>

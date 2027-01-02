@@ -1,4 +1,4 @@
-//! Reads the folder of a kind of artifact and puts questions to its program. The format is in
+//! Reads the folder of an artifact type and puts questions to its program. The format is in
 //! `contracts/artifact`. Everything that the program says is text of others.
 
 use std::{
@@ -34,7 +34,8 @@ use crate::{
     program::{Call, Log, Problem, Why, inert},
 };
 
-const FILE: &str = "kind.json";
+const FILE: &str = "artifact-type.json";
+const OLD: &str = "kind.json";
 const PANEL: &str = "panel.html";
 const FILES: usize = 500;
 const BYTES: usize = 8_000_000;
@@ -59,7 +60,7 @@ pub const MOST_LOGS: usize = 200_000;
 /// How long to wait for a program that was asked to end.
 const PATIENCE: Duration = Duration::from_secs(2);
 
-/// What the owner, rules and overrides call the way in which a kind creates an artifact.
+/// What the owner, rules and overrides call the way in which an artifact type creates an artifact.
 pub const CREATE: &str = "create";
 /// The same for the way in which it takes one away for good.
 pub const END: &str = "end";
@@ -167,6 +168,7 @@ pub struct Kind {
     pub token: Option<Vec<String>>,
     pub has_panel: bool,
     folder: Folder,
+    manifest: (&'static str, String),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -177,7 +179,7 @@ pub struct Finds {
     pub starts: Vec<String>,
 }
 
-/// How a kind takes one away for good.
+/// How an artifact type takes one away for good.
 #[derive(Clone, Debug)]
 pub struct Ends {
     pub action: KindAction,
@@ -185,7 +187,7 @@ pub struct Ends {
     pub reads: Option<String>,
 }
 
-/// The kind can say how something stands that has a name of its own, such as one automatic check.
+/// The artifact type can say how something stands that has a name of its own, such as one automatic check.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Parts {
@@ -225,17 +227,17 @@ pub struct Follow {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ToLook {
     pub id: String,
-    /// Only for a kind with settings, and then all of them.
+    /// Only for an artifact type with settings, and then all of them.
     pub settings: Values,
-    /// Only for a kind with [`Parts`].
+    /// Only for an artifact type with [`Parts`].
     pub follow: Vec<Follow>,
-    /// Changes that were made elsewhere, such as commits. Only for a kind that can tell.
+    /// Changes that were made elsewhere, such as commits. Only for an artifact type that can tell.
     pub contains: Vec<String>,
-    /// The time that somebody wants to know the number of. Only for a kind that measures.
+    /// The time that somebody wants to know the number of. Only for an artifact type that measures.
     pub measure: Option<(i64, i64)>,
-    /// The time of which somebody wants to read the log. Only for a kind that has logs.
+    /// The time of which somebody wants to read the log. Only for an artifact type that has logs.
     pub logs: Option<(i64, i64)>,
-    /// Somebody wants to read what the checks that failed said. Only for a kind with `checks`.
+    /// Somebody wants to read what the checks that failed said. Only for an artifact type with `checks`.
     pub why_failed: bool,
 }
 
@@ -258,7 +260,7 @@ pub fn load_kinds(folders: &[PathBuf]) -> Loaded<Kind> {
     load_all(folders, Kind::load, |kind| &kind.name)
 }
 
-/// Everything about one question that the kind does not choose.
+/// Everything about one question that the artifact type does not choose.
 #[derive(Clone, Copy)]
 pub struct Ask<'a> {
     /// The whole environment. It needs a `PATH`.
@@ -297,7 +299,7 @@ pub struct Named {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Find {
     Found(Named),
-    /// Why, for an owner whose text no kind knows.
+    /// Why, for an owner whose text no artifact type knows.
     NotMine(String),
     Failed(String),
 }
@@ -720,14 +722,29 @@ impl Kind {
     /// The same for a folder that nothing runs in. A copy has only what the list of files shows.
     pub(crate) fn to_copy(folder: &Path) -> Result<Self, Invalid> {
         let folder = Folder::open(folder)?;
+        let name = match (folder.holds(FILE)?, folder.holds(OLD)?) {
+            (true, true) => {
+                return Err(
+                    folder.invalid("", "has both descriptions. Keep only artifact-type.json")
+                );
+            }
+            (false, true) => OLD,
+            _ => FILE,
+        };
+        let text = folder.text(name)?;
         let file: KindFile =
-            object_of_this_format(&folder.text(FILE)?).map_err(|why| folder.invalid(FILE, why))?;
-        let kind = Self::of(file, folder.clone()).map_err(|why| folder.invalid(FILE, why))?;
+            object_of_this_format(&text).map_err(|why| folder.invalid(name, why))?;
+        let kind = Self::of(file, folder.clone(), (name, text))
+            .map_err(|why| folder.invalid(name, why))?;
         kind.program()?;
         Ok(kind)
     }
 
-    fn of(file: KindFile, folder: Folder) -> Result<Self, String> {
+    fn of(
+        file: KindFile,
+        folder: Folder,
+        manifest: (&'static str, String),
+    ) -> Result<Self, String> {
         check_format(file.format)?;
         let (who, what) = file.name.split_once('/').unwrap_or(("", &file.name));
         check_name("name", who).and_then(|()| check_name("name", what)).map_err(|_| {
@@ -779,7 +796,7 @@ impl Kind {
         for one in file.fields {
             check_kind("fields", &one.name)?;
             ensure(one.name != VERSION, || {
-                "version is in each kind already, so no field can have this name".into()
+                "version is in each artifact type already, so no field can have this name".into()
             })?;
             check_line("title", &one.title, 60)?;
             check_values(one.of, &one.values, &one.value_titles)?;
@@ -859,7 +876,7 @@ impl Kind {
         // The owner can turn any of them into one that merges, such as a comment for a bot.
         let asks = |one: &KindAction| asks_before.contains(&one.name);
         ensure(merge.is_none() || actions.iter().all(asks), || {
-            "a kind with merge needs asksBefore in every action, because somebody can put it on hold in \
+            "an artifact type with merge needs asksBefore in every action, because somebody can put it on hold in \
              the last moment"
                 .into()
         })?;
@@ -900,12 +917,12 @@ impl Kind {
         })?;
         let taken = actions.iter().any(|one| one.name == CREATE);
         ensure(file.creates.is_none() || !taken, || {
-            format!("a kind with creates cannot have an action with the name {CREATE}")
+            format!("an artifact type with creates cannot have an action with the name {CREATE}")
         })?;
         let creates = file.creates.map(creates).transpose()?;
         let taken = actions.iter().any(|one| one.name == END);
         ensure(file.ends.is_none() || !taken, || {
-            format!("a kind with ends cannot have an action with the name {END}")
+            format!("an artifact type with ends cannot have an action with the name {END}")
         })?;
         ensure(file.ends.is_none() || share.is_some(), || {
             "ends needs share, because only what everyone has can be taken away".into()
@@ -956,6 +973,7 @@ impl Kind {
             moments,
             reaches: file.reaches,
             token: file.token,
+            manifest,
             has_panel: folder.file(PANEL).is_ok(),
             folder,
         })
@@ -972,7 +990,22 @@ impl Kind {
     }
 
     pub(crate) fn files_to_copy(&self) -> Result<Vec<(PathBuf, Vec<u8>)>, Invalid> {
-        self.folder.all(FILES, BYTES)
+        let files = self.folder.all(FILES, BYTES)?;
+        // Never bind a command parsed from one description to the bytes of another.
+        let mut descriptions = files
+            .iter()
+            .filter(|(path, _)| path == Path::new(FILE) || path == Path::new(OLD));
+        let same = descriptions.next().is_some_and(|(path, bytes)| {
+            path == Path::new(self.manifest.0)
+                && std::str::from_utf8(bytes)
+                    .is_ok_and(|text| text.replace("\r\n", "\n") == self.manifest.1)
+        });
+        if !same || descriptions.next().is_some() {
+            return Err(self
+                .folder
+                .invalid("", "changed while being read. Try again"));
+        }
+        Ok(files)
     }
 
     /// What Git keeps is in no list of files, so nobody would see a change of it.
@@ -982,7 +1015,7 @@ impl Kind {
             true => Err(self.folder.invalid(
                 "",
                 format!(
-                    "has {GIT} at its top. Copy the files of the kind into a folder without it"
+                    "has {GIT} at its top. Copy the files of the artifact type into a folder without it"
                 ),
             )),
         }
@@ -1097,7 +1130,7 @@ impl Kind {
         said.read(|lines| self.looked(all, lines, note))
     }
 
-    /// Only a kind that has settings hears of them, so the others get the same lines as ever.
+    /// Only an artifact type that has settings hears of them, so the others get the same lines as ever.
     fn tell(&self, line: &mut Json, settings: &Values) {
         if !self.settings.is_empty() {
             line["settings"] = to_json(settings);
@@ -1392,7 +1425,7 @@ impl Kind {
         let name = text_of(fields.get("action"), "action")?;
         let action = self
             .action(name)
-            .ok_or("a proposal has an action that this kind does not have")?;
+            .ok_or("a proposal has an action that this artifact type does not have")?;
         let input = values_of(fields.get("input").unwrap_or(&Json::Null))?;
         check_input(&action.inputs, &input)?;
         let why = says(fields.get("why").unwrap_or(&Json::Null))?;
@@ -1547,7 +1580,7 @@ impl Kind {
             let known = self.fields.iter().find(|one| one.field.name == *name);
             let known = known.ok_or_else(|| {
                 format!(
-                    "fields has{}, which kind.json does not have",
+                    "fields has{}, which artifact-type.json does not have",
                     crate::named(name, "")
                 )
             })?;
@@ -1628,7 +1661,7 @@ impl Kind {
         given: Option<&Json>,
     ) -> Result<Option<Vec<Contained>>, String> {
         if !self.contains {
-            let why = || "it has contains, and kind.json does not say so".into();
+            let why = || "it has contains, and artifact-type.json does not say so".into();
             return ensure(given.is_none(), why).map(|()| None);
         }
         let given = given.map(|all| all.as_array().ok_or("contains must be a list"));
@@ -1671,7 +1704,7 @@ impl Kind {
             return Ok(asked.then(Vec::new));
         };
         ensure(self.checks.is_some(), || {
-            "it has whyFailed, and kind.json does not have checks".into()
+            "it has whyFailed, and artifact-type.json does not have checks".into()
         })?;
         ensure(asked, || "it has whyFailed, and nobody asked for it".into())?;
         let given = given.as_array().ok_or("whyFailed must be a list")?;
@@ -1697,7 +1730,7 @@ impl Kind {
     /// Nobody asked about another time, so an answer about one is none.
     fn measured(&self, asked: Option<(i64, i64)>, given: &Json) -> Result<Measurement, String> {
         ensure(self.measures, || {
-            "it has measured, and kind.json does not say measures".into()
+            "it has measured, and artifact-type.json does not say measures".into()
         })?;
         let (first, last) = asked.ok_or("it has measured, and nobody asked for a time")?;
         if let Some(empty) = given.get("emptyUntil") {
@@ -1737,7 +1770,7 @@ impl Kind {
 
     fn logs(&self, asked: Option<(i64, i64)>, given: &Json) -> Result<Logs, String> {
         ensure(self.logs, || {
-            "it has logs, and kind.json does not say so".into()
+            "it has logs, and artifact-type.json does not say so".into()
         })?;
         asked.ok_or("it has logs, and nobody asked for a time")?;
         let given = fields_of(given, &["text", "whole"])?;
@@ -1753,7 +1786,10 @@ impl Kind {
     }
 
     fn parts(&self, follow: &[Follow], given: &Json) -> Result<Followed, String> {
-        let known = self.parts.as_ref().ok_or("kind.json has no parts")?;
+        let known = self
+            .parts
+            .as_ref()
+            .ok_or("artifact-type.json has no parts")?;
         let all = given.as_array().ok_or("parts must be a list")?;
         let (mut parts, mut runs) = (vec![], BTreeSet::new());
         for one in all {
@@ -1767,7 +1803,7 @@ impl Kind {
                 .transpose()?;
             ensure(
                 outcome.is_none_or(|one| known.outcomes.contains_key(one)),
-                || "a part has an outcome that kind.json does not have".into(),
+                || "a part has an outcome that artifact-type.json does not have".into(),
             )?;
             let part = Part {
                 name: line_of(one.get("name"), "name", 200)?,
@@ -1804,7 +1840,7 @@ impl Kind {
 
     fn place_of(&self, value: Option<&Json>) -> Result<Option<String>, String> {
         ensure(value.is_none() || self.place.is_some(), || {
-            "it has a place, and kind.json says nothing about places".into()
+            "it has a place, and artifact-type.json says nothing about places".into()
         })?;
         value.map(|_| line_of(value, "place", PLACE)).transpose()
     }
@@ -1924,7 +1960,7 @@ impl Kind {
         )?;
         let sort = text_of(one.get("type"), "type")?;
         ensure(self.entries.iter().any(|(name, _)| name == sort), || {
-            "an entry has a type that kind.json does not have".into()
+            "an entry has a type that artifact-type.json does not have".into()
         })?;
         let by = one
             .get("by")
@@ -2068,7 +2104,7 @@ fn link_of(value: Option<&Json>) -> Result<Option<String>, String> {
     Ok(Some(link.into()))
 }
 
-/// Whether a whole string from a kind may be offered as an outside address.
+/// Whether a whole string from an artifact type may be offered as an outside address.
 pub fn is_kind_link(link: &str) -> bool {
     let place = link
         .strip_prefix("https://")
@@ -2274,7 +2310,7 @@ fn event(
     })
 }
 
-/// These three are Orchard's own form, so a kind cannot ask for more.
+/// These three are Orchard's own form, so an artifact type cannot ask for more.
 fn creates(file: CreatesFile) -> Result<KindAction, String> {
     let asks = file.input.iter().map(|one| (&*one.name, one.of.into()));
     let form = [
@@ -2389,7 +2425,7 @@ fn action(
             let is_there = |sort: &String| entries.iter().any(|(name, _)| name == sort);
             let is_text = matches!(one.of, TypeFile::Text) && one.starts_with.is_none();
             ensure(is_text && one.entries.iter().all(is_there), || {
-                "entries of an input needs the type text, no startsWith, and sorts of the kind's entries"
+                "entries of an input needs the type text, no startsWith, and sorts of the artifact type's entries"
                     .into()
             })?;
             check_names("entries", one.entries.iter())?;
@@ -2614,7 +2650,7 @@ fn merge(file: MergeFile, fields: &[Titled]) -> Result<MergeOf, String> {
     })
 }
 
-/// Whether this one counts as a merge as its kind has it and with these words, see [`Does::all`]. Turning a flag off is no
+/// Whether this one counts as a merge as its artifact type has it and with these words, see [`Does::all`]. Turning a flag off is no
 /// reason to look away here.
 fn merges(kind: &str, action: &KindAction, says: &Values) -> bool {
     let none = Values::new();

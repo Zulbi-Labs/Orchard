@@ -1,6 +1,6 @@
 // Guards tap, data: what a tap at the Lead sends, stops and starts, and that no words are lost
 import type { Page } from "@playwright/test";
-import { asksFor, audit, chosen, expect, holdRequest, picker, sidebar, takeRow, takes, tapRow, test, type Orchard, SEND, tray } from "./orchard.ts";
+import { asksFor, audit, chosen, expect, holdRequest, picker, rested, sidebar, takeRow, takes, tapRow, test, type Orchard, SEND, tray } from "./orchard.ts";
 
 // The Lead answers in the panel that every page shares: what a message is about, and how one starts fresh with a new one.
 
@@ -22,6 +22,13 @@ const drop = (page: Page) => page.getByRole("button", { name: "Do not send what 
 const line = (page: Page, name = "A new Lead began") => talk(page).getByRole("group", { name });
 /** What the page asks before it saves another Lead. */
 const asks = (page: Page) => page.getByRole("dialog", { name: /^(Make .* the Lead|Change the (model|effort) of the Lead|Go on without a Lead)\?$/ });
+// A click can scroll the question away from its sticky button between press and release.
+// Wait for the guard and the question to settle, then tap once without scrolling.
+async function confirmLead(page: Page, name: string) {
+  const button = asks(page).getByRole("button", { name });
+  await rested(button);
+  await tapRow(button);
+}
 const last = (orchard: Orchard) => orchard.sent().at(-1)!;
 /** The Lead rests, and its last run is over. */
 const rests = ({ mock }: Orchard) => {
@@ -399,7 +406,7 @@ test("the owner chooses another Lead where they write to it, and a line says fro
   await expect(who).toBeFocused();
   expect(orchard.sent()).toEqual([]);
   await takes(page, "Claude Code");
-  await asks(page).getByRole("button", { name: "Change the Lead" }).click();
+  await confirmLead(page, "Change the Lead");
   await expect(asks(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Who answers: Claude Code/ })).toBeFocused();
   // Both take what their tool chooses, so in sight only their names tell them apart.
@@ -450,7 +457,7 @@ for (const [what, asked] of [["model", { model: "gpt-old" }], ["effort", { model
     expect(orchard.sent()).toEqual([]);
     // It is no place for that setting, which stays as it was.
     await expect(asks(page).getByRole("checkbox")).toHaveCount(0);
-    await asks(page).getByRole("button", { name: "Change the model" }).click();
+    await confirmLead(page, "Change the model");
     await expect(asks(page)).toHaveCount(0);
     expect(last(orchard)).toMatchObject({ path: LEAD, body: { accountId: "acc-codex", startsItself: true, asks: { model: "gpt-small" }, was: { startsItself: true } } });
     // Questions can start this one already, so nothing is asked.
@@ -536,7 +543,7 @@ test("the question says for whom the other account runs, and nothing else while 
     Object.assign(window, { said });
     new MutationObserver(() => { for (const one of document.querySelectorAll("[role=dialog] h2, [role=dialog] [role=status]")) if (one.textContent) said.add(one.textContent); }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
-  await asks(page).getByRole("button", { name: "Change the Lead" }).click();
+  await confirmLead(page, "Change the Lead");
   await expect(chosen(page)).toHaveAccessibleName(/^Who answers: Codex/);
   await expect(asks(page)).toHaveCount(0);
   const said = await page.evaluate(() => [...(window as unknown as { said: Set<string> }).said]);
@@ -604,7 +611,7 @@ for (const itself of [false, true]) test(`a model that would lose the chosen eff
   await expect(asks(page)).toContainText("The effort low does not go along. Codex then chooses how much, and that can cost more.");
   await audit(page);
   expect(orchard.sent()).toEqual([]);
-  await asks(page).getByRole("button", { name: "Change the model" }).click();
+  await confirmLead(page, "Change the model");
   await expect(chosen(page)).toHaveAccessibleName("Who answers: Codex, GPT Small");
   expect(orchard.sent().map(({ body: { asks, startsItself } }) => ({ asks, startsItself }))).toEqual([{ asks: { model: "gpt-small" }, startsItself: itself }]);
 });
@@ -686,7 +693,7 @@ test("the right to start by itself never goes along to another account, and none
   await expect(asks(page)).toContainText("Only you can start this Lead until you allow automatic starts in the settings.");
   await expect(asks(page).getByRole("link", { name: "the settings" })).toHaveAttribute("href", "#/projects/prj-orchard/settings/lead");
   await expect(asks(page).getByRole("checkbox")).toHaveCount(0);
-  await asks(page).getByRole("button", { name: "Change the Lead" }).click();
+  await confirmLead(page, "Change the Lead");
   await expect(asks(page)).toHaveCount(0);
   expect(last(orchard)).toMatchObject({ path: LEAD, body: { accountId: "acc-demo", startsItself: false, was: { accountId: "acc-codex", startsItself: true } } });
   // Nothing of that is there for a Lead that never started by itself.
@@ -698,7 +705,7 @@ test("the right to start by itself never goes along to another account, and none
   await takes(page, "Nobody");
   await expect(asks(page)).toContainText("Every question then comes straight to you.");
   expect(orchard.sent()).toHaveLength(had);
-  await asks(page).getByRole("button", { name: "Remove the Lead" }).click();
+  await confirmLead(page, "Remove the Lead");
   await expect(page.getByText("Orchard has no Lead yet.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Model for the Lead: Lead model" })).toBeVisible();
   expect(last(orchard).body).not.toHaveProperty("accountId");
@@ -737,7 +744,7 @@ test("one question hangs on the button before another Lead, says all that it end
   expect(orchard.sent()).toEqual([]);
   expect(lead.status).toBe("working");
   await takes(page, "Claude Code");
-  await asks(page).getByRole("button", { name: "Change the Lead" }).click();
+  await confirmLead(page, "Change the Lead");
   await expect(asks(page)).toHaveCount(0);
   await expect(chosen(page)).toHaveAccessibleName(/^Who answers: Claude Code/);
   await expect(field(page)).toHaveValue("Begin with the logs.");
@@ -778,7 +785,7 @@ test("what the Lead may do without a tap ends with it, and the question and the 
   await takes(page, "Nobody");
   await expect(asks(page)).toContainText(`This ${ENDS}`);
   await audit(page);
-  await asks(page).getByRole("button", { name: "Remove the Lead" }).click();
+  await confirmLead(page, "Remove the Lead");
   await expect(page.getByText("Orchard has no Lead yet.")).toBeVisible();
   await page.goto(`${orchard.url}#/projects/prj-orchard/settings/connections`);
   await unfold.click();
@@ -844,7 +851,7 @@ test("a change of the Lead whose answer was lost says so where it was tapped, an
   await field(page).fill("Begin with the logs.");
   await takes(page, "Claude Code");
   mock.loseAnswers = mock.loseNews = true;
-  await asks(page).getByRole("button", { name: "Change the Lead" }).click();
+  await confirmLead(page, "Change the Lead");
   await expect(asks(page).getByText(/it is not known whether this happened/)).toBeVisible();
   mock.loseAnswers = mock.loseNews = false;
   mock.changed([], ["prj-orchard"]);
@@ -863,14 +870,13 @@ test.describe("while the network fails", () => {
     rests(orchard);
     await orchard.open("projects/prj-orchard?panel=lead.prj-orchard");
     await takes(page, "Claude Code");
-    const act = asks(page).getByRole("button", { name: "Change the Lead" });
     await page.route(`**${LEAD}`, (route) => route.abort());
-    await act.click();
+    await confirmLead(page, "Change the Lead");
     await expect(asks(page).getByText(/it is not known whether this happened/)).toBeVisible();
     expect(orchard.sent()).toEqual([]);
     await page.unroute(`**${LEAD}`);
     await expect(chosen(page)).toHaveAccessibleName(/^Who answers: Codex/);
-    await act.click();
+    await confirmLead(page, "Change the Lead");
     await expect(asks(page)).toHaveCount(0);
     await expect(chosen(page)).toHaveAccessibleName(/^Who answers: Claude Code/);
     expect(new Set(orchard.sent().map(({ path, body }) => JSON.stringify([path, body]))).size).toBe(1);

@@ -14,9 +14,9 @@ A journey is a user goal across actions and outcomes that one can see. Above eac
 | Lose nothing when Orchard is killed | [`killed-host`](killed-host.rs), one kill at each point where the database, git and a process can disagree |
 | Hear what really happened | [`what-is-told`](what-is-told.rs), above all when something went wrong |
 | Build on a change once it is merged | [`build-on-others`](build-on-others.rs), with merges, squashes and pull requests that Orchard opened |
-| Send my work, and follow it from then on | [`open-as-an-artifact`](open-as-an-artifact.rs), opened by a kind or by `gh`, with a stop at each point |
+| Send my work, and follow it from then on | [`open-as-an-artifact`](open-as-an-artifact.rs), opened by an artifact type or by `gh`, with a stop at each point |
 | Have one change built, reviewed, repaired and merged while I am away | [`review-loop`](review-loop.rs), the whole story at [a made-up review service](review-service), with a killed Host. It says where Orchard still needs a tap. |
-| Know whether what I merged is live | [`merged-is-live`](merged-is-live.rs), with a small kind of its own. The deployments of GitHub have their own tests in [the kind](../kinds/deployment/README.md#tests) |
+| Know whether what I merged is live | [`merged-is-live`](merged-is-live.rs), with a small artifact type of its own. The deployments of GitHub have their own tests in [the artifact type](../artifact-types/deployment/README.md#tests) |
 | Let a new flag open step by step by itself, and go off when a number turns bad | [`open-a-flag`](open-a-flag.rs), with files as the flag, its number and its log, played agents that read the log, and a clock that the test turns. [`open-step-by-step`](open-step-by-step.rs) has everything that can go wrong with the time, a lost answer, a second Host or somebody's hand, without programs |
 | Have a flag that everyone has taken out of the code, and delete it once that runs everywhere | [`end-of-a-flag`](end-of-a-flag.rs), with everything that can change between the page and the tap, everybody who must not delete it, a lost answer, two flags of which one stays, and data from before |
 | Let an agent ask for a pull request, and decide which ones leave without my tap | [`ask-to-open`](ask-to-open.rs), with a stop at each point |
@@ -27,13 +27,13 @@ A journey is a user goal across actions and outcomes that one can see. Above eac
 | Open the page of a result before I accept it | [`try-a-result`](try-a-result.rs). The case with Orchard's own page downloads its packages, so it is started by hand. |
 | Connect the repository I mean, and test a result on my own computer | [`right-repository`](right-repository.rs) |
 | Review what somebody else changed | [`review-a-pull-request`](review-a-pull-request.rs) |
-| Link something outside, act on it with one tap, and let its news start an agent | [`act-on-an-artifact`](act-on-an-artifact.rs), with the example kind |
-| Bring in a kind of artifact by its folder, update it and take it out again | [`bring-in-a-kind`](bring-in-a-kind.rs), with the example kind |
-| Say what is different for you at a kind, everywhere or in one place: names, fixed words, who may trigger what | [`make-a-kind-yours`](make-a-kind-yours.rs), with [the tickets](ticket) of a made-up company |
-| Ask for something outside whose outcome comes later, such as a merge by a bot, and hear how it went | [`hear-the-outcome`](hear-the-outcome.rs), with the example kind and a bot. [`let-a-bot-merge`](let-a-bot-merge.rs) shows it at the pull requests of the demo |
-| Answer what somebody wrote outside, and only what is still there | [`name-an-entry`](name-an-entry.rs), with the example kind |
-| Let something happen outside without a tap, because the owner allowed it beforehand | [`act-without-asking`](act-without-asking.rs), with the example kind |
-| Link a pull request or a flag in a file, see its news and change it with a tap | [`kinds-that-come-along`](kinds-that-come-along.rs), with recorded answers of GitHub |
+| Link something outside, act on it with one tap, and let its news start an agent | [`act-on-an-artifact`](act-on-an-artifact.rs), with the example artifact type |
+| Bring in an artifact type by its folder, update it and take it out again | [`bring-in-an-artifact-type`](bring-in-an-artifact-type.rs), with the example artifact type |
+| Say what is different for you at an artifact type, everywhere or in one place: names, fixed words, who may trigger what | [`make-an-artifact-type-yours`](make-an-artifact-type-yours.rs), with [the tickets](ticket) of a made-up company |
+| Ask for something outside whose outcome comes later, such as a merge by a bot, and hear how it went | [`hear-the-outcome`](hear-the-outcome.rs), with the example artifact type and a bot. [`let-a-bot-merge`](let-a-bot-merge.rs) shows it at the pull requests of the demo |
+| Answer what somebody wrote outside, and only what is still there | [`name-an-entry`](name-an-entry.rs), with the example artifact type |
+| Let something happen outside without a tap, because the owner allowed it beforehand | [`act-without-asking`](act-without-asking.rs), with the example artifact type |
+| Link a pull request or a flag in a file, see its news and change it with a tap | [`artifact-types-that-come-along`](artifact-types-that-come-along.rs), with recorded answers of GitHub |
 | See first what matters most to me, in my own order, with what each agent does right now | [`first-things-first`](first-things-first.rs) |
 | Ask a conversation of mine what needs me, and let it write down a new task | [`connected-tool`](connected-tool.rs) |
 | Say what I want, and have a project for it | [`begin-a-project`](begin-a-project.rs), with two taps at once, a crash in between, folders that are taken, and the demo |

@@ -29,7 +29,7 @@ The conditions of a rule are the owner's. These come on top, and no rule can lea
 - **Taking a result back bars its commit from automatic merging.** Reopening accepted work or sending it back does this. A new run that replaces an undecided result after a note or a failed check leaves the decision to the workflow. A push in progress gives the old commit no right. Until Orchard knows whether the new commit reached GitHub, that one waits too. The next commit needs its own checks and reviews. If the task uses the very same commit again, only the owner's own new acceptance counts. The owner can still merge it with a tap when nothing holds it. A request already with GitHub can still go through and the card says so.
 - **Every review counts, not the newest one.** While one that the workflow asks for has not ended with "clear" on exactly this commit, nothing merges it by itself, also with an approval at GitHub. A step that is off or was left out asks for nothing. If the owner accepted a review that found something, the merge waits for their tap.
 - **What an agent says about its own work counts for nothing,** and neither does acceptance by the Lead or by the checks.
-- A kind that says nothing about merges gets no merge by itself, except with both from Orchard.
+- An artifact type that says nothing about merges gets no merge by itself, except with both from Orchard.
 - The owner's immediate merge tap needs none of this but the hold. They see what is missing before they tap.
 
 The rule is in [core](../../crates/core/src/merging.rs) and what it is asked about in the [store](../../crates/store/src/holds.rs).

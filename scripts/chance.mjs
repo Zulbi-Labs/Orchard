@@ -67,7 +67,7 @@ export function touches(root, files, isUnknown, { file }) {
     // All of them stand on its page.
     || file === "web/tests/browser/components.spec.ts" && /^web\/(src\/)?components\//.test(one)
     || file.startsWith("web/") && (TESTS.test(one) || /^web\/(src|public)\//.test(one) && !/\.tsx?$/.test(one)) && !(one.endsWith(".ts") && existsSync(join(root, one)))
-    || file.startsWith("web/") && /^(kinds|crates\/host\/src\/panel)\//.test(one) // The page's mock reads them.
+    || file.startsWith("web/") && /^(artifact-types|kinds|crates\/host\/src\/panel)\//.test(one) // The page's mock reads them.
     || file.startsWith("web/tests/host/") && /^crates\/host\/(demo|examples)\//.test(one));
   return near && `${near} changed, which belongs to it`;
 }

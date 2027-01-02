@@ -167,7 +167,9 @@ impl Orchard {
                 self.places.project(project)
             }
             (RunFor::Thread, Some(reads)) => self.places.read_by_threads(&reads.folder.git),
-            (RunFor::Thread, None) | (RunFor::Logs { .. }, _) => return Ok(0),
+            (RunFor::Thread, None) | (RunFor::Logs { .. } | RunFor::ReviewRequest { .. }, _) => {
+                return Ok(0);
+            }
         };
         Ok(self.as_a_folder(copy).await)
     }

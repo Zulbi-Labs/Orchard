@@ -1184,6 +1184,7 @@ const DOES: &[(&str, &str)] = &[
     ("GET /api/tasks/:id/may-draft", "may_draft x"),
     ("GET /api/projects/:id/may-draft", "may_draft_list x"),
     ("POST /api/tasks/:id/end-drafts", "Drew end_drafts x 1"),
+    (taps::LEAVE_REPAIR, "Drew leave_repair x 1"),
     ("POST /api/phases/:id/ask-at-limit", "Drew ask_at_limit x 1"),
     ("POST /api/phases/:id/checks/stop", "Drew stop_check x 1"),
     ("POST /api/requests/:id/answer", "Drew answer x 1"),

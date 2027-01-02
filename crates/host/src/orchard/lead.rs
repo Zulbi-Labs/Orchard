@@ -176,7 +176,7 @@ impl Orchard {
         };
         if let LeadStarted::New(handed) = started {
             fault::point("lead started");
-            self.launch_with(handed.worker, account.id, who, room);
+            self.launch_with(handed.worker, account.id, who, room, None);
         }
         Ok(())
     }
@@ -318,6 +318,7 @@ impl Orchard {
         match standing.is_for {
             RunFor::Lead { project } => self.wake_lead(&project).await,
             RunFor::Logs { rollout } => self.move_and_say(&rollout).await,
+            RunFor::ReviewRequest { .. } => self.changed(),
             RunFor::Task { .. } | RunFor::Thread => {}
         }
     }

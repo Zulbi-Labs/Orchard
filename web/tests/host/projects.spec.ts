@@ -32,6 +32,8 @@ test("a repository is chosen from its folder and brings its checks, comes back f
   await archived.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator("h1")).toHaveText("Bells");
   await expect(page.getByRole("heading", { name: "Paused" })).toBeVisible();
+  await expect(page.getByText("Nothing starts then.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "May go on after Resume" })).toHaveCount(0);
 
   await pick(page, "Archive");
   await expect(archived).toBeVisible();

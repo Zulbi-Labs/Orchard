@@ -867,6 +867,7 @@ fn a_proven_interrupt_waits_for_a_task_place() {
     assert_eq!(story.runs(), 2);
     let why = "1 task running. It goes on when a place is free.";
     assert_eq!(shown["run"]["interrupted"]["why"], why);
+    assert_eq!(shown["run"]["interrupted"]["projectLimit"], true);
     let inbox = orchard.get("/api/inbox");
     let item = inbox["items"]
         .as_array()

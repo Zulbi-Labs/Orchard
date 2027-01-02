@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { cn } from "cn";
 import type { Project, Workflow, WorkflowCopy as Copy, SaveWorkflow } from "../api/types.ts";
+import { Tick } from "../components/choice.tsx";
 import { Button } from "../components/button.tsx";
 import { cardVariants } from "../components/card.tsx";
 import { ArrowDown, ArrowRight, ArrowUp, Plus } from "../components/icons.tsx";
@@ -27,7 +28,7 @@ export function WorkflowCopy({ flow, project, copy, shared, close }: { shared: s
   const latest = stale ? comparedWith(draft, flow, copy) : draft;
   const [error, tell] = useState("");
   const save = useChange();
-  const steps = draft.lanes.flatMap(({ name: lane, steps }) => steps.map(({ key, source, step: { name, purpose, proof } }) => ({ ...(source && { id: key }), lane, name, purpose, proof })));
+  const steps = draft.lanes.flatMap(({ name: lane, steps }) => steps.map(({ key, source, step: { name, purpose, proof, actions } }) => ({ ...(source && { id: key }), lane, name, purpose, proof, ...(actions && { askMe: actions.filter((a) => a.workflow === "Ask me" && a.action !== "ready").map((a) => a.action) }) })));
   const shown = useShown({ scope, applies: project?.name ?? shared, base: flow.fingerprint, compared, steps }, { scope: "the project", applies: "which projects use it", base: "the workflow", compared: "the supplied version", steps: () => undefined });
   const [selected, select] = useState<string>();
   const beside = useRoomForPanel();
@@ -52,7 +53,7 @@ export function WorkflowCopy({ flow, project, copy, shared, close }: { shared: s
     <section aria-label="Edit a copy" className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <header>
         <h2 className="text-lg font-semibold">Edit a copy</h2>
-        <p className="text-sm text-muted-foreground">{project ? <ProjectName of={project} /> : <Inert text={shared} />} · Current tasks stay as they are.</p>
+        <p className="text-sm text-muted-foreground">{project ? <ProjectName of={project} /> : <Inert text={shared} />} · Approved tasks keep their workflow.</p>
       </header>
       <Place id={save.place} />
       {stale && <p role="alert">This workflow changed. Your edits are here. Compare them with the latest version before saving.</p>}
@@ -98,7 +99,7 @@ export function WorkflowCopy({ flow, project, copy, shared, close }: { shared: s
         ))}
           {stale ? <Button onClick={() => { shown.read(shown.round); keep({ base: flow.fingerprint, draft: latest }); }}>Use the latest version as the base</Button> :
             <Act look="go" change={save} shown={shown} onAct={({ scope, applies: _, ...body }) => void save.send<Copy[], SaveWorkflow>(paths.saveWorkflow(scope), body, {
-              shows: paths.read.workflowCopies, say: "Workflow saved. Current tasks stay as they are.", sent: key, refused: ({ message }) => tell(message), next: close,
+              shows: paths.read.workflowCopies, say: "Workflow saved. Approved tasks keep their workflow.", sent: key, refused: ({ message }) => tell(message), next: close,
             })}>Save new version</Act>}
         </div>}</More>
       )}
@@ -112,6 +113,10 @@ function Inspector({ id, lane, one, change, removable }: { removable: boolean; i
   return (
     <section id={id} aria-labelledby={id + "-name"} className={cardVariants()}>
       <h3 id={id + "-name"} className="font-semibold"><Inert text={step.name} /></h3>
+      {step.actions && <fieldset className="grid gap-1">
+        <legend className="font-semibold">Ask me</legend>
+        {step.actions.map((row) => <Tick key={row.action} checked={row.workflow === "Ask me"} disabled={row.action === "ready"} onTick={(ask) => change({ key, action: row.action, ask })}>{row.title}</Tick>)}
+      </fieldset>}
       {(["purpose", "proof"] as const).map((field) => (
         <label key={field} className="grid gap-1 text-sm font-medium">
           {field === "purpose" ? "Instruction" : "Done when"}

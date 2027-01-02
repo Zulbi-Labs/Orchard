@@ -2,7 +2,7 @@
 
 The shortest way that worked, from a new machine without a screen to the page in the browser of your laptop. Tried on 2026-12-23 on a fresh Ubuntu 24.04 server with an ARM processor and 4 GB of memory, and steps 2 to 6 on 2026-12-24 under WSL, without `ssh`, `loginctl enable-linger` and a restart of the machine. Both times a script did the work and not a real agent.
 
-You need a normal user who may use `sudo`, about 3 GB of space, and `ssh` from the laptop to the machine. If you sit at the machine itself, you need no `ssh` and leave out [step 4](#4-open-it-on-your-laptop): open the link there.
+You need a normal user who may use `sudo`, at least 4 GB of free space, and `ssh` from the laptop to the machine. If you sit at the machine itself, you need no `ssh` and leave out [step 4](#4-open-it-on-your-laptop): open the link there.
 
 ## 1. Install what is missing
 
@@ -28,7 +28,7 @@ A new login finds `mise` without the second line. You need not activate mise in 
 
 ### One sandbox inside another
 
-**Only for an account that you pay by use.** Orchard gives the tool a network of its own. The tool then builds a sandbox for its commands. Ubuntu's profile allows the first and refuses the second, with `No permissions to create new namespace`. Nothing starts then, and Orchard says why. These lines allow it, once, after the ones above:
+**For an account that you pay by use.** Orchard gives the tool a network of its own. The tool then builds a sandbox for its commands. Ubuntu's profile refuses the second sandbox with `No permissions to create new namespace`. The following change lets bubblewrap start inside itself. It was enough for Codex. **Claude Code still could not run commands.** Read what this opens before deciding.
 
 ```sh
 for name in bwrap-userns-restrict unpriv_bwrap; do
@@ -39,18 +39,25 @@ sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 
 **This opens something, for every program and user of the machine.** Ubuntu keeps ordinary programs away from parts of the kernel that only an administrator uses, because attackers often found holes there. With these lines a program can still get there on purpose: it starts bubblewrap and puts itself in the place of `/usr/bin/bwrap` in that sandbox. We tried it, and it reached the kernel's firewall for a network of its own. That alone does not make it an administrator of the machine. Programs that do not know this way, such as `unshare`, are refused as before. So do this on a machine that only you use, and leave it if you do not need such an account.
 
-To take it back, remove that line from both files and run the last command again. Do not switch the protection off for the whole machine instead. Nor give bubblewrap a profile that allows it everything, one with `flags=(unconfined)` and `userns`: then whatever any program of any user starts through it has all rights in a namespace of its own, without the detour above. Nothing shows so far that Orchard itself needs that wider access.
+To take it back, remove that line from both files and run the last command again. Keep the machine's protection on.
 
-Tried on 2026-12-24 on Ubuntu 24.04.5 with an ARM processor, its own kernel 6.8 and bubblewrap 0.9.0, also after a restart, with test programs and not with a real tool.
+### Which tools worked
 
-Some [tests on Ubuntu 24.04.5](https://github.com/Zulbi-Labs/Orchard/issues/81) failed on x86-64 with both steps above. Several tests put the Host itself inside another sandbox or change a network interface to simulate a network. Orchard does neither in ordinary use. **Whether a real tool can run its own commands and reach its gateway under this profile still needs to be checked on Ubuntu's own kernel.** If one does not start there, or starts and then cannot do its work, please add what Orchard says to [issue 81](https://github.com/Zulbi-Labs/Orchard/issues/81), with the lines of `sudo journalctl -k --no-hostname --grep DENIED` that name `bwrap`. They can name your programs and folders, so read them first.
+On Ubuntu 24.04.5 ARM64 with Ubuntu's kernel `6.8.0-147-generic`, bubblewrap 0.9.0 and both steps above, we tried real clients with a local script answering as the gateway. No model or sign-in was involved.
+
+- **Codex 0.179.0** ran commands in its own sandbox, changed a file and reached only the gateway.
+- **Claude Code 2.1.354** reached only the gateway. Every command failed before it ran. Its `apply-seccomp` helper got `Permission denied` writing `/proc/self/setgroups`, even without Orchard's network around it. See [Claude Code #43454](https://github.com/anthropics/claude-code/issues/43454) and [sandbox-runtime #429](https://github.com/anthropics/sandbox-runtime/issues/429).
+
+In a separate trial on the same disposable machine, Claude Code ran its commands with a wider AppArmor profile for bubblewrap (`flags=(unconfined)` with `userns`). This lets **any program of any user** start through bubblewrap with all rights in a namespace of its own. Only the computer’s owner can make that choice. We recommend choosing another tool.
+
+Some [tests](https://github.com/Zulbi-Labs/Orchard/issues/81) also put the Host itself inside an extra sandbox or change network interfaces to simulate a network. The Host needs neither permission in ordinary use.
 
 ## 2. Get Orchard and build it
 
 Clone it to where it can stay, because the program reads its packs from there:
 
 ```sh
-git clone <address of this repository> ~/orchard
+git clone https://github.com/Zulbi-Labs/Orchard.git ~/orchard
 cd ~/orchard
 ```
 
@@ -99,6 +106,8 @@ Then open the link that Orchard printed in Chrome on the laptop. It works once, 
 ## 5. Your first task
 
 Go on with [your own project](../README.md#use-it-on-a-project-of-yours). The project is a folder on the machine, not on the laptop. Codex, Antigravity and Claude Code have to be installed and signed in there, by the same user and before Orchard starts. Orchard keeps its data in `~/.local/share/orchard`.
+
+In **Agents and plans**, ask Claude Code again after a repair. Orchard checks locally whether Linux allows a step that Claude Code needs for commands. It uses system programs and asks no model. A different version or a rule for one particular program can give a different result. If Linux refuses or Orchard cannot tell, choose another tool. On a task you can also choose **Try anyway** once, with the sandbox still on. That can cost money even if no command runs.
 
 **Checks that need a server** have to start it themselves. On Linux a check has a network of its own, and nothing opens the one of the machine to it, also not "May use this computer's own network" in the project's settings.
 
@@ -175,7 +184,7 @@ Until then, start no older program with this data, also not one that still reads
 - accounts that start work by themselves, and their budget
 - what follows when the limit of an account is reached
 - people whose comments go to an agent
-- kinds, with what you set differently there, and any plugin accounts in the older copy
+- artifact types, with what you set differently there, and any plugin accounts in the older copy
 - connected tools: connect each of them again
 - flags that open step by step. Whoever has one keeps it, and nobody watches its numbers or turns it off until you say yes to it again. Look at each open flag now. An Orchard from after 2026-12-29 also asks you about each one that somebody can have
 

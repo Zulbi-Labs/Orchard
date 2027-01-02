@@ -583,7 +583,7 @@ fn a_new_demo_removes_only_the_folders_of_demos_that_are_gone() {
     assert!(!kept.exists());
 }
 
-/// A pull request and a flag, with the real programs of both kinds. Only GitHub is a stand-in.
+/// A pull request and a flag, with the real programs of both artifact types. Only GitHub is a stand-in.
 #[test]
 fn the_demo_has_things_outside_that_really_change() {
     let orchard = Orchard::demo();
@@ -2029,6 +2029,9 @@ fn the_lead_accepts_a_result_where_the_owner_lets_it() {
         let lead = json!({ "accountId": STAND_IN, "startsItself": itself, "was": was });
         orchard.tap(&format!("/api/projects/{project}/lead"), &lead);
         assert_eq!(rules() == checked, itself);
+        let row = orchard.action_row(&task, "accept");
+        assert_eq!(row["task"] == "By itself", itself, "{row}");
+        assert_eq!(row["source"] == "Lead", itself, "{row}");
     }
     let in_inbox = |task: &str| {
         let inbox = orchard.get("/api/inbox");

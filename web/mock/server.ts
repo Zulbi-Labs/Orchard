@@ -79,6 +79,7 @@ export class Mock {
   /** False makes every connection drop, as if the Host had stopped. */
   up = true;
   /** Why a phase that was started has not begun: the disk has no room for it. */
+  readonly approvalEffects = new Map<string, T.AcceptanceEffect[]>();
   readonly noRoom = new Map<string, string>();
   /** What it knows of phases where somebody wrote to an agent. It stays with the phase, whatever becomes of its result. */
   readonly #wrote = new Map<string, T.Steered>();
@@ -849,7 +850,7 @@ export class Mock {
     const rests = { section: "waiting", kind: "waiting", detail: "It is accepted and not merged, and nobody works on it." } as const;
     if (phaseDetails.some(({ delivery }) => delivery?.state === "failed") || wish?.state === "asks") return undefined;
     if (sent) {
-      const newest = sent.resultId === this.#delivered(task);
+      const newest = sent.holdsAccepted;
       if (sent.state !== "opened" && !(sent.state === "half" && sent.letBe)) return undefined;
       if (sent.stands === "open") return newest ? undefined : opens("What you accepted last is not in its pull request yet.");
       if (newest && sent.stands === "merged" && !this.#saidNotMerged(task)) {
@@ -859,7 +860,7 @@ export class Mock {
     const isOpen = ({ id, kindId, fields, links }: Pick<T.Artifact, "id" | "kindId" | "fields" | "links">) => kindId === "orchard/pull-request" && id !== sent?.artifactId
       && fields.some(({ name, value }) => name === "state" && value === "open") && links.some(({ taskId, confirmed }) => taskId === task.id && confirmed);
     if ([...this.artifacts.all.values()].some(isOpen)) return undefined;
-    if (sent && (sent.state === "half" || sent.resultId === this.#delivered(task))) return rests;
+    if (sent && (sent.state === "half" || sent.holdsAccepted)) return rests;
     return saidNo || !this.project(task.projectId).upstream ? rests : opens(`It is accepted${withoutOf(phaseDetails)}. Its pull request waits for you to open it.`);
   }
 
@@ -1203,16 +1204,30 @@ export class Mock {
     const workflow = new Map<string, typeof steps[number]>();
     for (const s of steps) if (!workflow.has(s.name) || available.includes(s)) workflow.set(s.name, s);
     const groups = [...Map.groupBy(open, (s) => task.changes?.find((one) => one.phaseIds.includes(s.id) || ("after" in s && s.changeId === one.id))?.id).values()];
-    const copies = (names?.changes ?? []).filter((c) => c.anew).flatMap(({ title, acceptedSteps }) => {
+    const returning = (names?.changes ?? []).flatMap(({ id, merged }) =>
+      merged && id && task.changes?.some((one) => one.id === id && one.out) ? [id] : []);
+    const copies = (names?.changes ?? []).filter((c) => c.anew).flatMap(({ title, id, acceptedSteps }) => {
       const candidates = [...workflow.values()].filter((s) => !acceptedSteps?.includes(s.name));
       for (const s of candidates) if (!available.includes(s)) available.push(s);
       const copy = candidates.filter((s) => !off.has(s.id));
-      if (!copy.length) return [];
+      if (!copy.length) {
+        if (id) returning.push(id);
+        return [];
+      }
       groups.push(copy);
       return [{ title, steps: copy.map((s) => s.id) }];
     });
     const counts = [0, 1, 2, 3].map((tries) => groups.map((g) => reviewRuns(task.optional, g.map((s) => s.name), tries)));
-    return { available: available.map((s) => s.id), open: open.map((s) => s.id), copies, changes: groups.length,
+    const ids = task.changes && names ? names.changes.flatMap((c) => c.id && (!c.merged || returning.includes(c.id)) ? [c.id] : []) : task.changes?.map((c) => c.id) ?? [undefined];
+    const effects = this.approvalEffects.get(task.id) ?? ids.map((id) => ofChange(task, id)).flatMap((one) => {
+      const after = one.afterApproval ?? one.afterEnding;
+      if (!after) return [];
+      if (one.change?.out) return returning.includes(one.change.id) ? after.accept : [];
+      const on = everyStep(one).filter((step) => !off.has(step.id));
+      if (on.some(({ id }) => open.some((s) => s.id === id))) return [];
+      return on.some((step) => "result" in step && step.result?.id === after.endsWith) ? after.accept : [];
+    });
+    return { effects, available: available.map((s) => s.id), open: open.map((s) => s.id), copies, returning, changes: groups.length,
       reviewers: counts[0]!.reduce((sum, one) => sum + one.reviewers, 0),
       runs: counts.map((all) => all.reduce((sum, one) => sum + one.total, 0)),
       reviewRuns: counts.map((all) => all.reduce((sum, one) => sum + one.runs, 0)) };
@@ -1704,6 +1719,7 @@ export class Mock {
       task = this.task(id);
       act = () => (part === "wish" ? (more === "put-away" ? this.#putAway(task, body) : more === "let-rule-count" ? this.#letRuleCount(task, body) : this.#decline(task, body)) : part === "pull-request" ? (more === "finish" ? this.#finish(task, body) : more === "leave" ? this.#leave(task, body) : this.#send(this.#one(task, { result: (body as T.SendPullRequest).sends.resultId }), body)) : part === "leave-out" ? this.#leaveOut(this.#one(task, { result: (body as T.LeaveOut).rest.resultId }), body) : part === "bring-back" ? this.#bringBack(this.#one(task, { change: task.changes?.find((one) => one.leftOut?.id === (body as T.BringBack).leftOut)?.id ?? null }), body) : part === "rollouts" ? this.#letMove(task, body) : part === "log-readers" ? this.#letLogsGo(task, body) : part === "initiative" ? this.#move(task, body) : part === "waits" ? this.#setPlan(task, body) : part === "points" ? this.#say(task, body) : part === "drop" ? this.#drop(task, body) : part === "take-up" ? this.#takeUp(task, body) : part === "let-rules-act" ? this.#letAct(body) : part === "design" ? this.#newRevision(task, body)
         : part === "checks" ? this.#renewChecks(task, body) : part === "start-by-itself" ? this.#startLater(task, body) : part === "ask-first" ? this.#askFirst(task, body) : part === "end-drafts" ? this.#endDrafts(task, body)
+        : part === "leave-repair" ? this.#leaveRepair(task, body)
         : part === "go-on" || part === "hold" ? this.#inPause(task, part === "go-on", body) : this.#approve(task, body));
     } else if (kind === "rollouts") {
       task = this.world.tasks.find(({ rollouts }) => rollouts.some((one) => one.id === id)) ?? this.task(id);
@@ -2005,9 +2021,29 @@ export class Mock {
     if (yes) task.drafts = { number: ++this.#draftNumber, says: yes.says, by: this.world.owner, at: iso() };
   }
 
-  #endDrafts(task: T.Task, { number }: T.EndDrafts): void {
+  #leaveRepair(task: T.Task, { resultId, generation, save }: T.LeaveRepair): void {
+    const repair = task.reviewRepairs?.find(({ earlier }) => earlier?.resultId === resultId);
+    const phase = task.phaseDetails.find((p) => p.run?.generation === generation && ["stopped", "continue"].includes(p.status));
+    if (!repair?.earlier || repair.earlier.generation !== generation || repair.earlier.save !== save || !phase?.run || (phase.save?.number ?? 0) !== save) {
+      throw outdated("The repair changed.");
+    }
+    const commit = repair.head;
+    phase.save = { number: save + 1, commit, note: "The owner chose the earlier result for review.", at: iso() };
+    phase.result = { id: randomUUID(), commit, publication: phase.run.publication, revision: phase.run.revision, summary: "Earlier result", gaps: [], at: iso() };
+    phase.checks = this.#required(phase, task, commit).map(({ name }) => ({ name, state: "pass", commit, attempt: 1 }));
+    phase.status = "result";
+    delete phase.afterLimit;
+    repair.state = "Repair set aside";
+    delete repair.earlier;
+    delete repair.why;
+  }
+
+  #endDrafts(task: T.Task, { number, reviewsOnly }: T.EndDrafts): void {
     if (task.drafts?.number !== number) throw outdated("What you allowed has changed since.");
-    delete task.drafts;
+    if (reviewsOnly) {
+      if (!task.drafts.reviews) throw outdated("What you allowed has changed since.");
+      delete task.drafts.reviews;
+    } else delete task.drafts;
   }
 
   /** What the last phase that changes files handed in goes there, as a new draft or onto the one that is there. */
@@ -2020,7 +2056,7 @@ export class Mock {
     const id = randomUUID();
     task.pullRequest = {
       ...(before ?? { left: [], changed: false, notLinked: false }), shown: { id, tries: 1 }, state: "sending", resultId: phase.result.id, work: phase.result.commit, host, repository, base, branch: before?.branch ?? `orchard/${task.id}`,
-      commit: commitOf(id), title: before ? phase.result.summary.split(". ")[0]!.replace(/\.$/, "") : task.title, sentAt: iso(), letBe: false, onto: before !== undefined, draft: true, beforeYes: true, allowedBy: task.drafts.says,
+      commit: commitOf(id), title: before ? phase.result.summary.split(". ")[0]!.replace(/\.$/, "") : task.title, sentAt: iso(), letBe: false, onto: before !== undefined, draft: true, beforeYes: true, holdsAccepted: false, allowedBy: task.drafts.says,
     };
     if (!before) this.#becomes.add(task.id);
     task.afterAcceptance = { hasWork: true, accept: [], onlyAccept: [], sendDraft: [], send: [], nothing: "The draft is on its way." };
@@ -2125,7 +2161,7 @@ export class Mock {
     const { artifactId } = task.pullRequest ?? {};
     if (sends.becomes && !sends.onto) this.#becomes.add(task.id);
     else if (!sends.onto) this.#becomes.delete(task.id);
-    task.pullRequest = { shown: { id: requestId, tries: 1 }, state: "sending", resultId: sends.resultId, host, repository, base, branch, commit: commitOf(requestId), title, sentAt: iso(), letBe: false, left: now.leaves, changed: false, onto: false, draft, beforeYes: false, work: now.changes.to, notLinked: false };
+    task.pullRequest = { shown: { id: requestId, tries: 1 }, state: "sending", resultId: sends.resultId, host, repository, base, branch, commit: commitOf(requestId), title, sentAt: iso(), letBe: false, left: now.leaves, changed: false, onto: false, draft, beforeYes: false, holdsAccepted: true, work: now.changes.to, notLinked: false };
     if (sends.onto) Object.assign(task.pullRequest, { onto: true, ...(artifactId !== undefined && { artifactId }), number: sends.onto, address: `https://${host}/${repository}/pull/${sends.onto}` });
     delete task.wish;
     this.#noes.delete(task.id);
@@ -2155,7 +2191,7 @@ export class Mock {
 
   /** Tasks whose pull request becomes an artifact, as the owner read it. */
   readonly #becomes = new Set<string>();
-  /** Whose choices count for a pull request of this task. For one that is there, only if the owner's yes named that kind. */
+  /** Whose choices count for a pull request of this task. For one that is there, only if the owner's yes named that artifact type. */
   #counts(task: T.Task, upstream: T.Upstream, isThere: boolean): T.Becomes | undefined {
     const becomes = this.artifacts.becomes(isThere ? { ...upstream, opens: "gh" } : upstream, task.id);
     if (!isThere || !becomes) return becomes;
@@ -2165,10 +2201,10 @@ export class Mock {
     return counts ? { ...becomes, ...(rests && { byItself: [] }) } : undefined;
   }
 
-  /** Whether the kind can read what was opened. */
+  /** Whether the artifact type can read what was opened. */
   kindFinds = true;
 
-  /** The kind finds what was opened. */
+  /** The artifact type finds what was opened. */
   linked(task: T.Task, confirmed = true): void {
     const one = found(task.pullRequest);
     one.notLinked = false;
@@ -2784,16 +2820,16 @@ export class Mock {
       if (!all(task.phaseDetails.filter((p) => p.status === "result").map((p) => p.result!.id), body.outdates)) throw outdated("Another result waits for you than the page showed.");
     }
     if (body.leftOut !== task.leftOut?.id) throw outdated("Which phases you went on without has changed.");
+    if (task.behind?.shown !== body.behind || task.behind && !task.behind.shown) throw outdated("The flag for this change has changed.");
     const names = task.namesChanges;
     const read = names && { named: names.changes.map(({ name, id, merged }) => ({ name, ...(id !== undefined && { id }), ...(merged && { merged }) })), out: names.out.map(({ id, pullRequest, unfinished }) => ({ id, ...(pullRequest !== undefined && { pullRequest }), ...(unfinished && { unfinished }) })), leftOut: [] };
     if (names?.wrong !== undefined || JSON.stringify(read) !== JSON.stringify(body.changes)) throw outdated("What the design makes of the changes is not what the page showed.");
     this.#sameDrafts(task.projectId, body.drafts, task);
-    if (body.effects) {
-      const endings = (task.changes?.filter((one) => !body.changes?.out.some(({ id }) => id === one.id)).map((one) => ofChange(task, one.id)) ?? [task]).flatMap((one) => {
-        const last = everyStep(one).findLast((step) => isOn(body.optional ?? [], step));
-        return last && "result" in last && last.result?.id === one.afterEnding?.endsWith ? one.afterEnding?.accept.map(({ fact }) => fact) ?? [] : [];
-      });
-      if (JSON.stringify(body.effects) !== JSON.stringify(endings)) throw outdated("This changed. Look again.");
+    if (body.effects || names?.changes.some((one) => (one.anew || one.merged) && one.id)) {
+      const off = everyStep(task).filter((s) => !isOn(body.optional ?? [], s)).map((s) => s.id);
+      const plan = this.#approvalPlan(task, new URLSearchParams({ off: off.join(",") }));
+      const endings = plan.effects?.map(({ fact }) => fact) ?? [];
+      if (JSON.stringify(body.effects ?? []) !== JSON.stringify(endings)) throw outdated("This changed. Look again.");
     }
     if (!this.parts.fits(task.optional, body.optional)) throw outdated("What this task can leave out has changed.");
     this.#backAgain(task);
@@ -2801,7 +2837,9 @@ export class Mock {
     if (body.startsItself) this.#startsItself(task, body.startsItself);
     else this.#endStarts(task, "its brief changed");
     design.publication = { number: body.publication + 1, revision: body.revision, by: this.world.owner, at: iso() };
+    delete task.behind;
     this.#allowDrafts(task, body.drafts);
+    if (task.drafts && body.reviews) task.drafts.reviews = body.reviews;
     delete design.edit;
     for (const r of open) Object.assign(r, { state: "closed", closedBecause: `You approved r${body.revision}. If it still matters, the next worker asks again.` });
     for (const phase of task.phaseDetails) {
@@ -3441,6 +3479,8 @@ export class Mock {
       if (b.findings && !this.reviews.sent(phase, b.findings)) throw outdated("There is a newer review than the one on your screen.");
       this.#backAgain(task);
       this.#openFor(task, b.opens);
+      const sent = this.#one(task, { result: b.resultId }).pullRequest;
+      if (sent) sent.holdsAccepted = false;
       for (const p of undone) delete p.result;
       // They begin anew. The reopened one goes on.
       for (const p of later) this.#wrote.delete(p.id);
@@ -3486,7 +3526,10 @@ export class Mock {
         this.#staged(task);
         if (task.wish?.state === "waits") task.wish.state = "asks";
         const [sent, last] = [task.pullRequest, task.phaseDetails.findLast((p) => !p.readOnly)?.result];
-        if (sent?.beforeYes && last?.commit === sent.work) Object.assign(sent, { beforeYes: false, resultId: this.#delivered(task) });
+        if (sent?.beforeYes) {
+          sent.beforeYes = false;
+          if (last?.commit === sent.work) Object.assign(sent, { holdsAccepted: true, resultId: this.#delivered(task) });
+        }
         if (!then) this.#later(20, () => this.merged(task.id));
       }
       this.#unblock(task);

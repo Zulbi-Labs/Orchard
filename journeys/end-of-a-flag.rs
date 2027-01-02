@@ -149,7 +149,7 @@ struct Shop {
     now: i64,
     /// How often the source says that a flag is read. `None` if it does not say it now.
     reads: Option<f64>,
-    /// Whether the kind has a field for that.
+    /// Whether the artifact type has a field for that.
     counts: bool,
     deletes: Option<&'static str>,
     names: Vec<String>,
@@ -488,7 +488,11 @@ impl Shop {
             operation: &outside::request(),
             words: &|_, given, _| Ok((given.clone(), words())),
         };
-        Ok(Some(store.move_on("home", looked, self.now).await?))
+        Ok(Some(
+            store
+                .move_on("home", looked, orchard_store::FlagPass::Schedule, self.now)
+                .await?,
+        ))
     }
 
     /// All of its steps are over, because everyone had the flag before.
@@ -531,7 +535,7 @@ impl Shop {
         Ok(())
     }
 
-    /// Calls this with what the Host knows of the kinds, as it is now.
+    /// Calls this with what the Host knows of the artifact types, as it is now.
     async fn with_looked<T>(
         &self,
         fresh: Option<&BTreeMap<String, i64>>,
@@ -1152,13 +1156,13 @@ async fn a_tap_deletes_only_what_the_card_showed() -> Result<()> {
         "a place says no",
         "a place cannot tell",
         "a new place",
-        "a new place whose kind is gone",
+        "a new place whose artifact type is gone",
         "the code names it again",
         "somebody reads it",
         "nobody knows who reads it",
         "nobody can read the flag",
-        "its kind does something else",
-        "its kind cannot do it",
+        "its artifact type does something else",
+        "its artifact type cannot do it",
         "it is not linked any more",
     ];
     for change in changes {
@@ -1181,7 +1185,7 @@ async fn a_tap_deletes_only_what_the_card_showed() -> Result<()> {
                 let before = shop.view("menu").await?.shown;
                 assert_ne!(before, shown, "nobody has looked there yet");
             }
-            "a new place whose kind is gone" => {
+            "a new place whose artifact type is gone" => {
                 let id = in_task(&shop.desk, "staging", &shop.task).await?;
                 shop.places.insert("staging", (id, BTreeMap::new()));
                 shop.runs("staging", &commit, Contains::Yes).await?;
@@ -1191,8 +1195,8 @@ async fn a_tap_deletes_only_what_the_card_showed() -> Result<()> {
             "somebody reads it" => shop.reads = Some(3.0),
             "nobody knows who reads it" => shop.reads = None,
             "nobody can read the flag" => flag.answers = false,
-            "its kind does something else" => shop.deletes = Some("another program"),
-            "its kind cannot do it" => shop.deletes = None,
+            "its artifact type does something else" => shop.deletes = Some("another program"),
+            "its artifact type cannot do it" => shop.deletes = None,
             "it is not linked any more" => {
                 sqlx::query("UPDATE artifact_links SET ended=1 WHERE artifact=?")
                     .bind(&flag.id)
@@ -1276,7 +1280,7 @@ async fn only_a_tap_of_the_owner_deletes() -> Result<()> {
         let flag = &shop.flags["menu"];
         (flag.id.clone(), flag.rollout.clone())
     };
-    // The two ways by which a rule acts, with an action of the kind and with a name that it made up.
+    // The two ways by which a rule acts, with an action of the artifact type and with a name that it made up.
     for action in ["turn_off", "end"] {
         let wanted = ByRule {
             look: shop.look_at_flag("menu").await?,
@@ -2250,8 +2254,8 @@ async fn what_changes_after_the_tap_still_holds_the_program_back() -> Result<()>
         "its place is not linked any more",
         "the flag is not linked any more",
         "a place more",
-        "its kind has other settings",
-        "the owner took back the yes to its kind",
+        "its artifact type has other settings",
+        "the owner took back the yes to its artifact type",
         "the code names it again",
         "another task has it",
     ];
@@ -2294,8 +2298,8 @@ async fn what_changes_after_the_tap_still_holds_the_program_back() -> Result<()>
                 let id = in_task(&shop.desk, "staging", &shop.task).await?;
                 shop.places.insert("staging", (id, BTreeMap::new()));
             }
-            "its kind has other settings" => shop.deletes = Some("another place"),
-            "the owner took back the yes to its kind" => shop.deletes = None,
+            "its artifact type has other settings" => shop.deletes = Some("another place"),
+            "the owner took back the yes to its artifact type" => shop.deletes = None,
             "the code names it again" => shop.names = vec!["src/again.rs".into()],
             "another task has it" => {
                 shop.another_task().await?;

@@ -1,6 +1,7 @@
 pub mod accept;
 pub mod artifact;
 pub mod beforehand;
+pub mod behind;
 mod block;
 #[cfg(test)]
 mod cases;
@@ -31,7 +32,9 @@ pub mod question;
 mod random;
 pub mod request;
 pub mod request_checks;
+pub mod resume;
 pub mod review;
+pub mod review_requests;
 pub mod rollout;
 pub mod room;
 mod run_for;
@@ -122,6 +125,8 @@ pub enum Trigger {
     Replacement,
     /// By someone the owner chose.
     ChosenComment,
+    /// Reading a review starts a new worker, even if its author was chosen.
+    ReviewRequest,
     LeadQuestion,
     /// Before a step of a flag, as the owner approved it. It comes days later and more than once, so it
     /// is no [`Self::ApprovedStart`].
@@ -213,7 +218,9 @@ impl RoutePolicy {
         }
 
         // Its tool keeps every conversation, and cannot work without its own tools. See decision 020.
-        if trigger == Trigger::LogsBeforeStep && self.route.keeps_what_it_reads() {
+        if matches!(trigger, Trigger::LogsBeforeStep | Trigger::ReviewRequest)
+            && self.route.keeps_what_it_reads()
+        {
             return Disposition::Block;
         }
 
@@ -238,7 +245,7 @@ impl RoutePolicy {
                 ExecutionRoute::Managed {
                     allow_automatic: false,
                 },
-                Trigger::Awaited,
+                Trigger::Awaited | Trigger::ReviewRequest,
             ) => Disposition::Inbox,
             // Ask me means ask, even where other automatic work is allowed.
             (
@@ -247,6 +254,7 @@ impl RoutePolicy {
                 | Trigger::ChosenComment
                 | Trigger::LeadQuestion
                 | Trigger::LogsBeforeStep
+                | Trigger::ReviewRequest
                 | Trigger::Awaited
                 | Trigger::AfterLimit,
             ) if !(self.balanced && may_start_itself) => Disposition::Inbox,
@@ -262,6 +270,7 @@ impl RoutePolicy {
                 | Trigger::ChosenComment
                 | Trigger::LeadQuestion
                 | Trigger::LogsBeforeStep
+                | Trigger::ReviewRequest
                 | Trigger::Awaited
                 | Trigger::AfterLimit,
             )
@@ -297,6 +306,47 @@ mod tests {
         Subscription::ChatGpt,
         Subscription::Google,
     ];
+
+    #[test]
+    fn a_review_needs_a_new_automatic_start_on_a_route_that_can_read_in_isolation() {
+        use Disposition::*;
+        use ExecutionRoute::*;
+        use Subscription::*;
+        for (route, expected) in [
+            (PersonalSubscription(Claude), Inbox),
+            (PersonalSubscription(Google), Block),
+            (PersonalSubscription(ChatGpt), EligibleForDispatch),
+            (
+                Managed {
+                    allow_automatic: false,
+                },
+                Inbox,
+            ),
+            (
+                Managed {
+                    allow_automatic: true,
+                },
+                EligibleForDispatch,
+            ),
+        ] {
+            let policy = allowed(route);
+            let review = |policy: RoutePolicy| policy.evaluate(Trigger::ReviewRequest, Pace::Runs);
+            assert_eq!(review(policy), expected);
+            assert_ne!(
+                review(RoutePolicy {
+                    balanced: false,
+                    ..policy
+                }),
+                EligibleForDispatch
+            );
+            for budget in [Budget::Spent, Budget::NotSet] {
+                assert_ne!(
+                    review(RoutePolicy { budget, ..policy }),
+                    EligibleForDispatch
+                );
+            }
+        }
+    }
 
     #[test]
     fn only_a_claude_plan_can_never_start_work_by_itself() {
@@ -377,6 +427,7 @@ mod tests {
             Trigger::ChosenComment,
             Trigger::LeadQuestion,
             Trigger::LogsBeforeStep,
+            Trigger::ReviewRequest,
             Trigger::Awaited,
             Trigger::AfterLimit,
             Trigger::ApprovedStart,

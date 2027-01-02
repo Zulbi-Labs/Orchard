@@ -18,7 +18,16 @@ use crate::{
     tasks::project_of,
     values::{json, new_id},
     wishes::{self, Gives, Stops, ToCreate},
+    words::SENT_FOR,
 };
+
+/// What each change has accepted and what its task sent, read together for Home.
+pub struct Sendings {
+    /// What a rule can still open, as in [`Store::to_create`].
+    pub due: Vec<ToCreate>,
+    pub accepted: BTreeMap<String, String>,
+    pub by_task: BTreeMap<String, Vec<SendingView>>,
+}
 
 /// Everything that is sent, as the owner saw it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,14 +66,14 @@ pub struct NewSending {
     pub draft: bool,
     /// Who opens pull requests of this project, as the owner had chosen it in the settings then.
     pub chose: Option<String>,
-    /// The kind that opens it. Without one, `gh` does.
+    /// The artifact type that opens it. Without one, `gh` does.
     pub opens: Option<String>,
-    /// Stands for how that kind opened a new one there when the owner agreed. It does nothing else.
+    /// Stands for how that artifact type opened a new one there when the owner agreed. It does nothing else.
     pub shown: Option<String>,
-    /// The kind that the owner saw it become an artifact of. Their yes confirms that link, if the
+    /// The artifact type that the owner saw it become an artifact of. Their yes confirms that link, if the
     /// pull request is what they agreed to. A later commit has it from the one before.
     pub confirms: Option<String>,
-    /// What that kind can recognize a second try by.
+    /// What that artifact type can recognize a second try by.
     pub operation: String,
 }
 
@@ -74,11 +83,11 @@ pub enum LinkedSending {
     Linked,
     /// There is nothing to link any more, or the owner took it off the task.
     Over,
-    /// The ID belongs to an artifact with another address, so nobody knows which one the kind means.
+    /// The ID belongs to an artifact with another address, so nobody knows which one the artifact type means.
     Another,
 }
 
-/// An opened one that no kind follows yet.
+/// An opened one that no artifact type follows yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unlinked {
     pub id: String,
@@ -88,7 +97,7 @@ pub struct Unlinked {
     pub confirms: Option<String>,
 }
 
-/// What a kind says that an opened one is.
+/// What an artifact type says that an opened one is.
 #[derive(Clone, Copy, Debug)]
 pub struct FoundSending<'a> {
     pub kind: &'a str,
@@ -107,6 +116,7 @@ pub struct Before {
     /// How it was when Orchard asked last.
     pub stood: Stood,
     pub what: NewSending,
+    pub accepted: Option<String>,
     /// As in [`SendingView`].
     pub named: Option<String>,
     pub artifact: Option<String>,
@@ -201,7 +211,9 @@ pub struct SendingView {
     /// The change of the task whose work it is.
     pub line: String,
     pub what: NewSending,
-    /// The kind that the owner's yes names, as long as the pull request is what they agreed to.
+    /// The current accepted result of this change, if this sending holds it.
+    pub accepted: Option<String>,
+    /// The artifact type that the owner's yes names, as long as the pull request is what they agreed to.
     pub named: Option<String>,
     pub state: SendingState,
     pub there: There,
@@ -323,15 +335,22 @@ pub struct Arrived {
     pub merged_as: Option<String>,
 }
 
-/// The kind that the owner's yes still names.
+/// The artifact type that the owner's yes still names.
 fn named(row: &SqliteRow) -> Result<Option<String>> {
     let (state, verified): (String, bool) = (row.try_get("state")?, row.try_get("verified")?);
     let confirms: Option<String> = row.try_get("confirms")?;
     Ok(confirms.filter(|_| verified || state != "opened"))
 }
 
+fn with_accepted() -> String {
+    format!(
+        "SELECT s.*, (SELECT a.result FROM task_results a WHERE {SENT_FOR}) AS accepted FROM sendings s"
+    )
+}
+
 fn opened_before(row: &SqliteRow) -> Result<Before> {
     Ok(Before {
+        accepted: row.try_get("accepted")?,
         named: named(row)?,
         artifact: row.try_get("artifact")?,
         id: row.try_get("id")?,
@@ -351,19 +370,19 @@ pub(crate) async fn sending(
     space: &str,
     line: &str,
 ) -> Result<Option<SendingView>> {
-    let row = sqlx::query(
-        "SELECT * FROM sendings WHERE space=? AND line=? AND state<>'set_aside' AND later IS NULL",
-    )
+    let select = with_accepted();
+    let row = sqlx::query(&format!(
+        "{select} WHERE space=? AND line=? AND state<>'set_aside' AND later IS NULL"
+    ))
     .bind(space)
     .bind(line)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else { return Ok(None) };
     let task: String = row.try_get("task")?;
-    let before = sqlx::query(
-        "SELECT * FROM sendings WHERE space=? AND line=? AND later IS NOT NULL
-        ORDER BY rowid DESC LIMIT 1",
-    )
+    let before = sqlx::query(&format!(
+        "{select} WHERE space=? AND line=? AND later IS NOT NULL ORDER BY rowid DESC LIMIT 1"
+    ))
     .bind(space)
     .bind(line)
     .fetch_optional(&mut *tx)
@@ -428,6 +447,7 @@ pub(crate) async fn sending(
         }
     };
     Ok(Some(SendingView {
+        accepted: row.try_get("accepted")?,
         allowed,
         of_design,
         id: row.try_get("id")?,
@@ -623,8 +643,10 @@ fn begun(
     (task, line): (&str, &str),
     what: NewSending,
     named: Option<String>,
+    of_design: bool,
 ) -> SendingView {
     SendingView {
+        accepted: (!of_design).then(|| what.result.clone()),
         id: id.into(),
         task: task.into(),
         line: line.into(),
@@ -642,7 +664,7 @@ fn begun(
         before: None,
         artifact: None,
         allowed: None,
-        of_design: false,
+        of_design,
     }
 }
 
@@ -679,7 +701,7 @@ async fn follow(
         .await?;
     }
     // It is linked, or was taken off the task, as the pull request that this goes onto. One that
-    // no kind has found yet keeps the yes that opened it.
+    // no artifact type has found yet keeps the yes that opened it.
     let (artifact, confirms): (Option<String>, Option<String>) = match new.onto {
         None => (None, new.confirms.clone()),
         Some(number) => {
@@ -700,6 +722,7 @@ async fn follow(
     let before = earlier.and_then(|old| match old.state {
         SendingState::Opened { number, stood, .. } => Some(Before {
             id: old.id,
+            accepted: old.accepted,
             stood,
             number,
             what: old.what,
@@ -790,6 +813,12 @@ async fn what_stops(
     let (Some(one), Some(project)) = (one.filter(|one| one.id == id), project) else {
         return Ok(Some(Stops::Changed));
     };
+    if rule.is_some()
+        && let Some(id) = &one.artifact
+        && let Some(why) = crate::artifacts::place_rest_in(tx, space, id).await?
+    {
+        return Ok(Some(Stops::Place(why)));
+    }
     if !of_design && !still_accepted(tx, space, &task, &one.what).await? {
         return Ok(Some(Stops::Changed));
     }
@@ -853,6 +882,13 @@ async fn still_goes(
 const OWNER_SENT: &str = "UPDATE result_decisions SET pending_send=NULL
     WHERE space=?1 AND pending_send IS NOT NULL
     AND result IN (SELECT result FROM task_results WHERE space=?1 AND line=?2)";
+
+pub(crate) enum Retry {
+    Ready(Box<SendingView>),
+    Checking(Box<SendingView>),
+    Ended,
+    Owner,
+}
 
 impl Store {
     /// Writes down what the owner sends, before anything is sent. `instead` is the one on screen,
@@ -948,7 +984,7 @@ impl Store {
             left,
             before,
             artifact,
-            ..begun(id, (task, &line), new, named)
+            ..begun(id, (task, &line), new, named, false)
         }))
     }
 
@@ -1031,11 +1067,10 @@ impl Store {
         let named = new.confirms.clone();
         Ok(Some(SendingView {
             allowed,
-            of_design,
             left,
             before,
             artifact,
-            ..begun(&id, (task, line), new, named)
+            ..begun(&id, (task, line), new, named, of_design)
         }))
     }
 
@@ -1048,33 +1083,78 @@ impl Store {
         shown: (&str, i64),
     ) -> Result<Option<SendingView>> {
         let mut tx = self.write().await?;
-        let goes_on = |old: &SendingView| {
-            let half = matches!(old.state, SendingState::Half { .. });
-            half && (&*old.id, old.tries) == shown
-                && old.allowed.as_ref().is_some_and(|one| one.goes_on)
-        };
-        let old = this_or_newer(&mut tx, space, (task, shown.0)).await?;
-        let (Some(old), Some(project)) =
-            (old.filter(goes_on), project_of(&mut tx, space, task).await?)
-        else {
+        let Some(old) = Self::resume_in(&mut tx, space, task, shown).await? else {
             return Ok(None);
+        };
+        try_again(&mut tx, space, &old.id).await?;
+        tx.commit().await?;
+        Ok(Some(tried_again(old)))
+    }
+
+    pub(crate) async fn resume_in(
+        tx: &mut SqliteConnection,
+        space: &str,
+        task: &str,
+        shown: (&str, i64),
+    ) -> Result<Option<SendingView>> {
+        Ok(match Self::retry(tx, space, task, shown).await? {
+            Retry::Ready(old) => Some(*old),
+            Retry::Checking(_) | Retry::Ended | Retry::Owner => None,
+        })
+    }
+
+    pub(crate) async fn retry(
+        tx: &mut SqliteConnection,
+        space: &str,
+        task: &str,
+        shown: (&str, i64),
+    ) -> Result<Retry> {
+        let Some(old) = this_or_newer(tx, space, (task, shown.0)).await? else {
+            return Ok(Retry::Ended);
+        };
+        if (&*old.id, old.tries) != shown {
+            return Ok(Retry::Ended);
+        }
+        if let Some(id) = &old.artifact
+            && crate::artifacts::place_rest_in(tx, space, id)
+                .await?
+                .is_some()
+        {
+            return Ok(Retry::Owner);
+        }
+        match old.state {
+            SendingState::Opened { .. } => return Ok(Retry::Ended),
+            // A pause can still give this try back. Only a half-finished
+            // sending has a final count of the tries it spent.
+            SendingState::Sending => {
+                return Ok(if old.allowed.is_some() {
+                    Retry::Checking(Box::new(old))
+                } else {
+                    Retry::Owner
+                });
+            }
+            SendingState::Half { .. } => {}
+        }
+        if !old.allowed.as_ref().is_some_and(|one| one.goes_on) {
+            return Ok(Retry::Owner);
+        }
+        let Some(project) = project_of(tx, space, task).await? else {
+            return Ok(Retry::Ended);
         };
         let touches = Touches::Accepted(&old.what.result);
-        if touches.refused(&mut tx, space).await?.is_some()
-            || !still_so(&mut tx, space, (&project, task), (&old.what, old.of_design)).await?
+        if touches.refused(tx, space).await?.is_some()
+            || !still_so(tx, space, (&project, task), (&old.what, old.of_design)).await?
         {
-            return Ok(None);
+            return Ok(Retry::Owner);
         }
         if let Some(onto) = old.what.onto {
             let place = (&*old.what.host, &*old.what.repository, onto);
             let there = (old.artifact.as_deref(), &*old.what.parent);
-            if is_ending(&mut tx, space, place, there).await? {
-                return Ok(None);
+            if is_ending(tx, space, place, there).await? {
+                return Ok(Retry::Checking(Box::new(old)));
             }
         }
-        try_again(&mut tx, space, &old.id).await?;
-        tx.commit().await?;
-        Ok(Some(tried_again(old)))
+        Ok(Retry::Ready(Box::new(old)))
     }
 
     /// The last question before the commit leaves, after looks at the place that can have taken minutes.
@@ -1445,6 +1525,13 @@ impl Store {
     /// change that the design left out nothing is to do.
     pub async fn half_sendings(&self, space: &str) -> Result<Vec<(String, SendingView)>> {
         let mut tx = self.0.begin().await?;
+        Self::half_in(&mut tx, space).await
+    }
+
+    pub(crate) async fn half_in(
+        tx: &mut SqliteConnection,
+        space: &str,
+    ) -> Result<Vec<(String, SendingView)>> {
         let lines: Vec<(String, String)> = sqlx::query_as(
             "SELECT s.task, s.line FROM sendings s JOIN lines l ON l.space=s.space AND l.id=s.line
             WHERE s.space=? AND s.state='half' AND s.let_be=0 AND l.out_by IS NULL",
@@ -1454,29 +1541,41 @@ impl Store {
         .await?;
         let mut all = Vec::new();
         for (task, line) in lines {
-            let one = sending(&mut tx, space, &line).await?;
+            let one = sending(tx, space, &line).await?;
             all.extend(one.map(|one| (task, one)));
         }
         Ok(all)
     }
 
-    /// What was sent last for each change of these tasks, in the order in which they are built. A task for
-    /// which nothing was is not in it.
-    pub async fn sendings_of(
-        &self,
-        space: &str,
-        tasks: &[&str],
-    ) -> Result<BTreeMap<String, Vec<SendingView>>> {
+    /// Every accepted result by change, including work with no sending yet. The sendings of each
+    /// task are in the order in which its changes are built, including drafts before acceptance.
+    pub async fn sendings_of(&self, space: &str, tasks: &[&str]) -> Result<Sendings> {
         let mut tx = self.0.begin().await?;
-        let mut all: BTreeMap<String, Vec<_>> = BTreeMap::new();
-        for task in tasks {
-            for line in lines::of_task(&mut tx, space, task).await? {
-                if let Some(one) = sending(&mut tx, space, &line).await? {
-                    all.entry((*task).to_owned()).or_default().push(one);
-                }
+        let lines: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT l.task, l.id, (SELECT a.result FROM task_results a
+                WHERE a.space=l.space AND a.task=l.task AND a.line=l.id)
+            FROM lines l WHERE l.space=? AND l.task IN (SELECT value FROM json_each(?))
+            AND l.out_by IS NULL ORDER BY l.task, l.number",
+        )
+        .bind(space)
+        .bind(json(tasks))
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut accepted = BTreeMap::new();
+        let mut by_task: BTreeMap<String, Vec<_>> = BTreeMap::new();
+        for (task, line, result) in lines {
+            if let Some(one) = sending(&mut tx, space, &line).await? {
+                by_task.entry(task).or_default().push(one);
+            }
+            if let Some(result) = result {
+                accepted.insert(line, result);
             }
         }
-        Ok(all)
+        Ok(Sendings {
+            due: wishes::due(&mut tx, space, None, None).await?,
+            accepted,
+            by_task,
+        })
     }
 
     /// All that was opened for one change or went onto one that was open, the newest first.
@@ -1501,14 +1600,15 @@ impl Store {
     /// The other pull requests of the change of `id`, each as it was sent last, besides those that were
     /// merged. Somebody can open every one of them again.
     pub async fn others_opened(&self, space: &str, id: &str) -> Result<Vec<Before>> {
-        let all = sqlx::query(
-            "SELECT o.* FROM sendings o JOIN sendings n ON n.space=o.space AND n.line=o.line
-            WHERE o.space=? AND n.id=? AND o.id<>n.id AND o.state='opened' AND o.stood<>'merged'
-                AND NOT EXISTS (SELECT 1 FROM sendings m WHERE m.space=o.space AND m.task=o.task
-                    AND (m.host,m.repository,m.number)=(o.host,o.repository,o.number)
-                    AND m.rowid>o.rowid)
-            ORDER BY o.rowid DESC",
-        )
+        let all = sqlx::query(&format!(
+            "{} JOIN sendings n ON n.space=s.space AND n.line=s.line
+            WHERE s.space=? AND n.id=? AND s.id<>n.id AND s.state='opened' AND s.stood<>'merged'
+                AND NOT EXISTS (SELECT 1 FROM sendings m WHERE m.space=s.space AND m.task=s.task
+                    AND (m.host,m.repository,m.number)=(s.host,s.repository,s.number)
+                    AND m.rowid>s.rowid)
+            ORDER BY s.rowid DESC",
+            with_accepted()
+        ))
         .bind(space)
         .bind(id)
         .fetch_all(&self.0)
@@ -1529,7 +1629,7 @@ impl Store {
         .await
     }
 
-    /// Those of tasks that somebody still works with. One from before kinds could open any counts as
+    /// Those of tasks that somebody still works with. One from before artifact types could open any counts as
     /// long as it is open.
     pub async fn unlinked_sendings(&self, space: &str) -> Result<Vec<Unlinked>> {
         let all = sqlx::query(&format!(
@@ -1556,8 +1656,8 @@ impl Store {
         all.iter().map(one).collect()
     }
 
-    /// Links what a kind found for the opened one `id` to its task, once. If the owner's yes did not name
-    /// this kind, or Orchard saw something else there than they agreed to, or knew it at another place,
+    /// Links what an artifact type found for the opened one `id` to its task, once. If the owner's yes did not name
+    /// this artifact type, or Orchard saw something else there than they agreed to, or knew it at another place,
     /// they have to confirm the link, so that no rule acts.
     pub async fn link_sending(
         &self,
@@ -1740,6 +1840,7 @@ mod tests {
                 task: String::new(),
                 line: String::new(),
                 id: "sending".into(),
+                accepted: None,
                 what: new.clone(),
                 named: None,
                 state: SendingState::Half {

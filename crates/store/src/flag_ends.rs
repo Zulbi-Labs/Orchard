@@ -29,22 +29,22 @@ use crate::{
 /// How often its source says that a flag is still read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadsIn<'a> {
-    /// Its kind never says it.
+    /// Its artifact type never says it.
     Nowhere,
     /// This field does.
     Field(&'a str),
 }
 
-/// What the Host knows of the kinds, and what it read for this. The rest is in the store.
+/// What the Host knows of the artifact types, and what it read for this. The rest is in the store.
 #[derive(Clone, Copy)]
 pub struct EndLooked<'a> {
-    /// How its kind says who has the flag. `None` if that kind cannot be used now.
+    /// How its artifact type says who has the flag. `None` if that artifact type cannot be used now.
     pub way: Option<Way<'a>>,
-    /// `None` if its kind has no way to delete one, or cannot be used now. Otherwise this stands for all
+    /// `None` if its artifact type has no way to delete one, or cannot be used now. Otherwise this stands for all
     /// that it says about that, with its files.
     pub deletes: Option<&'a str>,
     pub reads: ReadsIn<'a>,
-    /// The artifacts whose kinds can say whether they contain a change, also those of another task that has
+    /// The artifacts whose artifact types can say whether they contain a change, also those of another task that has
     /// this flag.
     pub places: &'a [String],
     /// The files of the newest base branch that still have the name of the flag. `None` if nobody looked
@@ -618,7 +618,7 @@ pub(crate) async fn of_tasks(
     Ok(all)
 }
 
-/// The source is the artifact (kind and external ID), shared by every task that uses it.
+/// The source is the artifact (artifact type and external ID), shared by every task that uses it.
 /// Compare look numbers, never the clock. A reply already on its way when the code
 /// went live, the task came back or an attempt ended proves nothing about what followed.
 macro_rules! evidence {
@@ -769,7 +769,10 @@ impl Out {
             .await?
             .pop()
             .ok_or(Error::RowNotFound)?;
-        let merged = match (merged_on(tx, space, task, board, &line).await?, work.result) {
+        let merged = match (
+            merged_on(tx, space, task, board, &line).await?.confirmed(),
+            work.result,
+        ) {
             // Steps that came back brought another result, and somebody said that this one is merged too.
             (Some(Merged::As(_, sent)), Some(now)) if now != sent && work.is_merged(now) => {
                 Some(Merged::Elsewhere(now.to_owned()))
@@ -1460,8 +1463,8 @@ async fn keep(tx: &mut SqliteConnection, row: &SqliteRow, state: &State, now: i6
 }
 
 impl Store {
-    /// The Host supplies the kinds once for both the watcher and handout. A missing
-    /// kind cannot prove that the old code stopped running there.
+    /// The Host supplies the artifact types once for both the watcher and handout. A missing
+    /// artifact type cannot prove that the old code stopped running there.
     pub async fn deployment_kinds(&self, space: &str, kinds: &[String]) -> Result<()> {
         if kinds.is_empty() {
             return Ok(());
@@ -1926,5 +1929,5 @@ async fn delete(
     }))
 }
 
-/// What the kinds call it, see `END` in `orchard-packs`. No action of such a kind can have this name.
+/// What the artifact types call it, see `END` in `orchard-packs`. No action of such an artifact type can have this name.
 const DELETES: &str = "end";

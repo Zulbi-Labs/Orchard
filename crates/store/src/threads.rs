@@ -22,8 +22,8 @@ use crate::{
     workers::{Handed, LOOKED, Order, Worker},
 };
 
-/// How many characters of all threads together a Lead gets at once.
-pub const FOR_LEAD: usize = 60_000;
+mod limit;
+pub use limit::FOR_LEAD;
 
 /// A folder of the owner's that a thread reads.
 #[derive(Clone, Debug, PartialEq, Eq)]

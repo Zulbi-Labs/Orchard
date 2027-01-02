@@ -30,7 +30,7 @@ const core = names => new RegExp(`^crates/core/src/(${names})(\\.rs|/)`), store 
 /** What decides that a change may merge, or says that it passed: all scripts but those that only help somebody, and the test that holds the table together. */
 const SCRIPTS = /^\.?mise(?:\.[\w-]+)*\.(?:toml|lock)$|^\.?mise\/|^\.config\/mise|^\.(?:miserc(?:\.local)?\.toml|tool-versions|npmrc)$|^\.github\/|^scripts\/(strict\.test\.mjs$|(?!(callers|first-wrong|near|tidy)\.mjs$|(light|measure\.py|try-linux-sandbox\.sh)$|.*\.test\.mjs$))/;
 const COMMANDS = /^web\/src\/(ui\/use|api\/host)\.ts$/, ANSWERS = /^web\/src\/screens\/answer\.ts$/;
-const KIND_CASES = /^kinds\/[^/]+\/(cases\/|stand-in\.)/;
+const KIND_CASES = /^(?:artifact-types|kinds)\/[^/]+\/(cases\/|stand-in\.)/;
 const PACK = /^packs\/[^/]+\/(pack|workflows\/[^/]+\/workflow)\.json$/;
 /** A crate chooses which tests run. The Host reads commands and checks their request IDs here. Helpers can change every test that shares them. */
 const ALL_THREE = [
@@ -48,8 +48,8 @@ const DECIDES = [
     host(`orchard/(${["accepts|acting|agents_outside|artifacts|brief|bundles|came_back|downloads|drafts|evidence|fits|flag_ends|follow|found|holds|incoming|interrupts|kinds|kinds_copied|kinds_different|left_by_plugins|limits|lines|lists|log_readers|may_create|merges|mod|moments|named_entries|needs_person|newer|optional",
       "owner|plans|projects|readers|reading|review_text|reviews|rollouts|sending|show|steering|storage|threads|tool_logs|trials|upstream|who_may"].join("|")})`),
     /^crates\/runner\/src\/git\//, /^crates\/packs\/src\//, /^extensions\/.+\.(mjs|json)$/,
-    // What Orchard reads, sends and merges elsewhere. The panel of a kind stands in a closed frame and only suggests.
-    /^kinds\/[^/]+\/(?!(check|stand-in)\.\w+$|example\.json$|panel\.html$|cases\/)/,
+    // What Orchard reads, sends and merges elsewhere. The panel of an artifact type stands in a closed frame and only suggests.
+    /^(?:artifact-types|kinds)\/[^/]+\/(?!(check|stand-in)\.\w+$|example\.json$|panel\.html$|cases\/)/,
     /^contracts\/(artifact\/permission|(proposal|reader|request-help|submit-feedback|worker-tools)\/\w+)\.schema\.json$/,
     // All buttons that say yes come from the first and all rows that do from the second. The others hold a tap back while what it is about moves, and know what the owner has read.
     /^web\/src\/ui\/(parts\.tsx|deciding\.tsx|moved\.ts|shown\.ts)$/, /^web\/src\/components\/(command|dropdown-menu)\.tsx$/,
@@ -194,8 +194,8 @@ const TEST = /^#\[(\w+::)?test\b|^(for \(.*\) )?(test|it)\(|^def test_/, LEFT_OU
 function lostIn(file, before, now, isGone) {
   if (!hasTests(file, before)) return [];
   const [old, its] = [before, now].map(text => guardsIn(file, text)), has = (some, word, name) => some.tests.some(one => one.name === name && one.words.includes(word));
-  // A kind can lose a whole case without losing a line that begins like a test.
-  const kindChanged = /^kinds\//.test(file) && before !== now;
+  // An artifact type can lose a whole case without losing a line that begins like a test.
+  const kindChanged = /^(?:artifact-types|kinds)\//.test(file) && before !== now;
   // One that said nothing yet counts as all, and whoever says now what it guards takes nothing away but with "nothing".
   const words = kindChanged || isGone || now === "" || !old.all && its.all?.words.length === 0 ? whatGuards(file, before)?.words ?? [] : [...old.all?.words ?? [], ...old.tests.flatMap(one => one.words)]
     .filter(word => its.all && !its.all.words.includes(word) && (old.all?.words.includes(word) || old.tests.some(one => one.words.includes(word) && !has(its, word, one.name))));

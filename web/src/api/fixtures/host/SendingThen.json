@@ -1,0 +1,23 @@
+[
+  {
+    "branch": "menu",
+    "repository": "cafe/shop",
+    "shown": {
+      "id": "s-1",
+      "tries": 1
+    },
+    "taskId": "t-1",
+    "title": "New menu"
+  },
+  {
+    "branch": "menu",
+    "onto": 3,
+    "repository": "cafe/shop",
+    "shown": {
+      "id": "s-1",
+      "tries": 1
+    },
+    "taskId": "t-1",
+    "title": "New menu"
+  }
+]

@@ -23,6 +23,7 @@ use crate::{
 /// How they stand for the commit of a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OfStep {
+    pub place_rest: Option<&'static str>,
     pub stands: Stands,
     pub confirming: bool,
     /// What those that failed said, by name. `None` while Orchard still asks for it.
@@ -34,6 +35,7 @@ pub(crate) struct OfStep {
 impl OfStep {
     fn only(stands: Stands) -> Self {
         Self {
+            place_rest: None,
             stands,
             confirming: false,
             why: None,
@@ -90,7 +92,7 @@ fn kept(said: &Said) -> (&'static str, &str) {
     }
 }
 
-/// `None` if the kind says nothing about checks at all.
+/// `None` if the artifact type says nothing about checks at all.
 fn named(said: &str, names: String) -> Option<Said> {
     Some(match said {
         "nothing" => return None,
@@ -322,6 +324,21 @@ async fn now(
         false => 0,
     };
     let sent = sending(tx, space, &line).await?;
+    // A suspended update is still owed. Treating it as absent would hand the
+    // result to the owner for good, and a previous pass could accept it.
+    if one.ended.is_none()
+        && let Some(sending) = &sent
+        && let Some(id) = &sending.artifact
+        && let Some(why) = crate::artifacts::place_rest_in(tx, space, id).await?
+    {
+        return Ok(OfStep {
+            place_rest: Some(why),
+            there: (sending.what.files == files
+                && matches!(sending.state, SendingState::Opened { .. }))
+            .then(|| sending.what.commit.clone()),
+            ..OfStep::only(Stands::Waits)
+        });
+    }
     let is_there = sent.is_some();
     // It is at its place soon, or Orchard looks whether it is there already.
     let on_its_way = |sent: &SendingView| match &sent.state {
@@ -364,7 +381,7 @@ async fn now(
         ..OfStep::only(stands)
     };
     let Some(artifact) = &sent.artifact else {
-        // The link follows at once if some kind can read it.
+        // The link follows at once if some artifact type can read it.
         return Ok(only(match waited >= QUIET {
             true => Stands::Asks(Why::CannotTell),
             false => Stands::Waits,
@@ -424,6 +441,7 @@ async fn now(
     };
     let stands = stands(&said, quiet, waited);
     Ok(OfStep {
+        place_rest: None,
         confirming: stands == Stands::Waits && said == Said::Passed,
         stands,
         why,
@@ -574,6 +592,9 @@ impl Store {
                 continue;
             };
             let mut of = of_step(&mut tx, space, &one, &phase).await?;
+            if of.place_rest.is_some() {
+                continue;
+            }
             if accepted {
                 let Some((last, name)) = previous(&mut tx, space, &one, &line).await? else {
                     continue;
@@ -623,6 +644,25 @@ impl Store {
         }
         tx.commit().await?;
         Ok(over)
+    }
+
+    /// Active approvals that can use this pull request's checks again once its place is confirmed.
+    pub async fn checks_after_move(
+        &self,
+        space: &str,
+        artifact: &str,
+    ) -> Result<Vec<(String, i64, bool, bool)>> {
+        sqlx::query_as(
+            "SELECT DISTINCT s.task,b.number,b.checks_accept,b.tries>0
+            FROM sendings s JOIN beforehand b ON b.space=s.space AND b.task=s.task
+            WHERE s.space=? AND s.artifact=? AND s.later IS NULL AND s.state<>'set_aside'
+            AND b.request_checks AND b.ended IS NULL
+            AND b.number=(SELECT max(o.number) FROM beforehand o WHERE o.space=b.space
+                AND o.task=b.task AND o.answers IS NULL)
+            AND EXISTS (SELECT 1 FROM beforehand_phases h JOIN phases p ON p.space=h.space AND p.id=h.phase
+                WHERE h.number=b.number AND p.line=s.line AND h.request_stop IS NULL)",
+        )
+        .bind(space).bind(artifact).fetch_all(&self.0).await
     }
 
     /// Whether the next look at this one asks what the checks that failed said. That happens once for each

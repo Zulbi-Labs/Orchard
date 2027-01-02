@@ -4,7 +4,7 @@ pub mod confirmed;
 
 use crate::artifact::{Condition, Value, Values};
 
-/// How a kind says what stands at its source about a merge of one of its artifacts.
+/// How an artifact type says what stands at its source about a merge of one of its artifacts.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MergeOf {
     /// It is `true` while somebody holds it there, such as with a label.
@@ -37,8 +37,11 @@ pub enum Work {
 /// What Orchard itself knows about exactly this version.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InOrchard {
-    /// The owner holds it, or something else that knows the same change says that somebody does.
+    /// The owner holds it in Orchard.
     pub held: bool,
+    pub held_on_other_card: bool,
+    /// This or another linked copy last reported a hold at the source.
+    pub held_at_source: bool,
     /// Something else that knows the same change cannot tell whether somebody holds it.
     pub hold_unknown: bool,
     /// A reviewer found something, or the owner sent it back.
@@ -96,11 +99,11 @@ impl Place {
 /// Whether somebody holds it at its source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeldThere {
-    /// The kind knows no hold.
+    /// The artifact type knows no hold.
     NoSuch,
     No,
     Yes,
-    /// The kind can tell, and did not. **That is no "no".**
+    /// The artifact type can tell, and did not. **That is no "no".**
     Unknown,
 }
 
@@ -147,7 +150,7 @@ impl MergeOf {
     }
 }
 
-/// The same for a kind that may not have said anything about merges.
+/// The same for an artifact type that may not have said anything about merges.
 pub fn held_there(kind: Option<&MergeOf>, now: &Values) -> HeldThere {
     kind.map_or(HeldThere::NoSuch, |kind| kind.held(now))
 }
@@ -163,55 +166,62 @@ impl Merging {
 
     /// `now` is empty if nobody could read it. What nobody knows is never a yes.
     pub fn of(kind: Option<&MergeOf>, now: &Values, here: InOrchard) -> Self {
+        Self::reasons(kind, now, here)
+            .first()
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// A failed look can conceal another stop, including an owner's refusal.
+    pub fn reasons(kind: Option<&MergeOf>, now: &Values, here: InOrchard) -> Vec<Self> {
         let all = |of: fn(&MergeOf) -> &Vec<Condition>| {
             let conditions = kind.map(of).filter(|all| !all.is_empty());
             conditions.is_some_and(|all| all.iter().all(|one| one.holds(now) == Some(true)))
         };
-        match held_there(kind, now) {
-            _ if here.held => return Self::Held,
-            HeldThere::Yes => return Self::Held,
-            HeldThere::Unknown => return Self::HoldUnknown,
-            _ if here.hold_unknown => return Self::HoldUnknown,
-            HeldThere::No | HeldThere::NoSuch => {}
-        }
-        if here.place.stops_tap() {
-            return Self::OnOpen;
-        }
-        if here.place == Place::Out {
-            return Self::Out;
-        }
-        if here.taken_back {
-            return Self::TakenBack;
-        }
-        if here.sending {
-            return Self::Sending;
-        }
-        if here.work == Work::Replaced {
-            return Self::Replaced;
-        }
-        if here.work == Work::Unaccepted {
-            return Self::Unaccepted;
-        }
-        if here.opposed || kind.is_some() && !all(|kind| &kind.unopposed) {
-            return Self::Opposed;
-        }
-        if matches!(here.place, Place::OnAnother | Place::Unread) {
-            return Self::OnAnother;
-        }
+        let mut reasons = Vec::new();
+        let held = held_there(kind, now);
         let only_here = kind.is_none() || all(|kind| &kind.no_checks);
-        if !(all(|kind| &kind.checked) || only_here && here.checked) {
-            return Self::Unchecked;
+        let stops = [
+            (
+                here.held
+                    || here.held_on_other_card
+                    || here.held_at_source
+                    || held == HeldThere::Yes,
+                Self::Held,
+            ),
+            (
+                held == HeldThere::Unknown || here.hold_unknown,
+                Self::HoldUnknown,
+            ),
+            (here.place.stops_tap(), Self::OnOpen),
+            (here.place == Place::Out, Self::Out),
+            (here.taken_back, Self::TakenBack),
+            (here.sending, Self::Sending),
+            (here.work == Work::Replaced, Self::Replaced),
+            (here.work == Work::Unaccepted, Self::Unaccepted),
+            (
+                here.opposed || kind.is_some() && !all(|kind| &kind.unopposed),
+                Self::Opposed,
+            ),
+            (
+                matches!(here.place, Place::OnAnother | Place::Unread),
+                Self::OnAnother,
+            ),
+            (
+                !(all(|kind| &kind.checked) || only_here && here.checked),
+                Self::Unchecked,
+            ),
+            (here.work == Work::Unknown || here.awaited, Self::Unreviewed),
+        ];
+        reasons.extend(stops.into_iter().filter_map(|(is, why)| is.then_some(why)));
+        if !here.reviewed && !all(|kind| &kind.reviewed) {
+            if kind.is_some_and(|kind| !kind.reviewed.is_empty()) {
+                reasons.push(Self::NeedsApproval);
+            } else if !reasons.contains(&Self::Unreviewed) {
+                reasons.push(Self::Unreviewed);
+            }
         }
-        if here.work == Work::Unknown || here.awaited {
-            return Self::Unreviewed;
-        }
-        if here.reviewed || all(|kind| &kind.reviewed) {
-            Self::Free
-        } else if kind.is_some_and(|kind| !kind.reviewed.is_empty()) {
-            Self::NeedsApproval
-        } else {
-            Self::Unreviewed
-        }
+        reasons
     }
 }
 
@@ -263,6 +273,8 @@ mod tests {
 
     const NOTHING: InOrchard = InOrchard {
         held: false,
+        held_on_other_card: false,
+        held_at_source: false,
         hold_unknown: false,
         opposed: false,
         taken_back: false,
@@ -275,6 +287,8 @@ mod tests {
     };
     const ALL: InOrchard = InOrchard {
         held: false,
+        held_on_other_card: false,
+        held_at_source: false,
         hold_unknown: false,
         opposed: false,
         taken_back: false,
@@ -449,7 +463,7 @@ mod tests {
         for kind in [Some(&kind()), None] {
             assert_eq!(Merging::of(kind, &good(), other), Merging::HoldUnknown);
         }
-        // A kind that cannot say whether anybody is against it.
+        // An artifact type that cannot say whether anybody is against it.
         let silent = MergeOf {
             unopposed: vec![],
             ..kind()

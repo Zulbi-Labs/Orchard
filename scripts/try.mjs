@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { evidence } from "./github/repetitions.mjs";
 import { take } from "./failed-pages.mjs";
 import { askerOf, patientOf } from "./github/asks.mjs";
 import { macBusy, placeFor, request } from "./github/whole.mjs";
@@ -113,6 +114,16 @@ async function play() {
   delete env.WHAT; delete env.COMMIT;
   const packages = what.kind === "rust" ? JSON.parse(execFileSync("cargo", ["metadata", "--format-version=1", "--locked", "--no-deps"], { encoding: "utf8", env, maxBuffer: 1 << 28 })).packages : [];
   const stages = commandsOf(what, packages), took = {};
+  let report;
+  if (what.times === 20 && what.kind !== "script" && stages.play.length === 1 && process.env.RUNNER_TEMP) {
+    report = join(process.env.RUNNER_TEMP, "twenty.json");
+    const command = stages.play[0];
+    if (what.kind === "rust") command.splice(command.indexOf("--"), 0, "--part", "1/1", "--write", report);
+    else {
+      command[command.indexOf("--reporter=list")] = "--reporter=list,json";
+      env.PLAYWRIGHT_JSON_OUTPUT_FILE = report;
+    }
+  }
   // Only a page with a stand-in. Each Playwright command clears its own output before it starts.
   let results;
   if (what.kind === "page" && process.env.GITHUB_OUTPUT && process.env.RUNNER_TEMP) {
@@ -167,6 +178,10 @@ async function play() {
   if (process.env.GITHUB_STEP_SUMMARY) {
     try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## ${sayEnd(ended, process.env.COMMIT).title}\n`); }
     catch { console.log("Could not write the try summary."); }
+  }
+  if (report) {
+    try { ended.proof = evidence(process.env.COMMIT, what, ended, JSON.parse(readFileSync(report, "utf8"))); }
+    catch { console.log("No complete record of repeats."); }
   }
   // Before the word, because the words of a test in it can be an order too.
   console.log(`\n${TRIED}${JSON.stringify({ ...ended, took })}\n::${word}::`);

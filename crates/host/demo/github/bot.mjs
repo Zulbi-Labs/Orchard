@@ -81,11 +81,12 @@ const chosenAt = () => statSync(chosen, { throwIfNoEntry: false })?.mtimeMs;
 /** Nothing merges by itself unless somebody approved it. Where two were asked, a comment takes Jo off GitHub's own list, so only the history still names both. */
 function reviewed(url, { head, isReviewed }, like) {
   const since = chosenAt() ?? Date.now();
-  const review = (id, [login, databaseId], state, body, at) => ({
+  const person = (login, databaseId) => ({ __typename: "User", id: `demo-${databaseId}`, login, databaseId });
+  const review = (id, author, state, body, at) => ({
     fullDatabaseId: String(id), state, body, url: `${url}#pullrequestreview-${id}`, createdAt: new Date(at).toISOString(), submittedAt: new Date(at).toISOString(),
-    authorCanPushToRepository: true, commit: { oid: head }, author: { __typename: "User", login, databaseId },
+    authorCanPushToRepository: true, commit: { oid: head }, author,
   });
-  const [mira, jo] = [["mira", 4101], ["jo", 4102]];
+  const [mira, jo] = [person("mira", 4101), person("jo", 4102)];
   const first = review(7441, mira, "APPROVED", "", since - 20 * 60_000);
   if (!isReviewed) return { reviews: list([first]), opinions: list([first]) };
   const all = [
@@ -95,7 +96,7 @@ function reviewed(url, { head, isReviewed }, like) {
   ];
   return {
     reviewDecision: "APPROVED", reviews: list(all), opinions: list(all.filter(({ state }) => state === "APPROVED")),
-    asked: list([mira, jo].map(([login]) => ({ __typename: "ReviewRequestedEvent", createdAt: like.createdAt, requestedReviewer: { __typename: "User", login } }))),
+    asked: list([mira, jo].map((requestedReviewer) => ({ __typename: "ReviewRequestedEvent", createdAt: like.createdAt, requestedReviewer }))),
   };
 }
 

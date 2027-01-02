@@ -1,5 +1,5 @@
-//! What happened to a task, for the kinds of what is linked to it. The schema writes each moment in
-//! the same step as what happened, so none is lost. A kind can answer with drafts for the owner.
+//! What happened to a task, for the artifact types of what is linked to it. The schema writes each moment in
+//! the same step as what happened, so none is lost. An artifact type can answer with drafts for the owner.
 
 use orchard_core::{artifact::Values, needs_person::Action};
 use sqlx::{
@@ -20,7 +20,7 @@ use crate::{
 const TRIES: i64 = 5;
 const FIRST_WAIT: i64 = 60_000;
 
-/// A moment that a kind did not hear of yet, and that is still true.
+/// A moment that an artifact type did not hear of yet, and that is still true.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MomentView {
     pub number: i64,
@@ -38,7 +38,7 @@ pub struct MomentView {
     pub commit: Option<String>,
 }
 
-/// What a kind proposes, in the words that the owner will read.
+/// What an artifact type proposes, in the words that the owner will read.
 #[derive(Clone, Debug)]
 pub struct KindProposes {
     pub action: String,
@@ -70,7 +70,7 @@ impl Store {
         rows.iter().map(view).collect()
     }
 
-    /// The kind does not want to hear of these.
+    /// The artifact type does not want to hear of these.
     pub async fn forget_moments(&self, space: &str, numbers: &[i64]) -> Result<()> {
         let gone = sqlx::query(
             "DELETE FROM artifact_moments WHERE space=? AND told=0
@@ -124,9 +124,9 @@ impl Store {
         Ok(())
     }
 
-    /// Keep what a kind proposed, each as a draft for the owner. The same one for the same version is
+    /// Keep what an artifact type proposed, each as a draft for the owner. The same one for the same version is
     /// not made twice, also if the owner said no to it. If the reason or the version is another one by
-    /// now, nothing is kept, and the kind is asked again if the moment still counts.
+    /// now, nothing is kept, and the artifact type is asked again if the moment still counts.
     pub async fn keep_proposals(
         &self,
         space: &str,

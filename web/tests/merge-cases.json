@@ -1,4 +1,17 @@
 {
+  "returning": {
+    "open":         { "kind": "open",     "says": "Can open a pull request", "later": true },
+    "draft":        { "kind": "finish",   "says": "Finishes this change." },
+    "rule":         { "kind": "merge",    "says": "Orchard will merge it automatically.", "then": "merge" },
+    "afterDraft":   { "kind": "finish",   "says": "Finishes this change." },
+    "lower":        { "kind": "merge",    "says": "Once “A new base” is merged, Orchard will merge this change.", "then": "merge" },
+    "previousYes":  { "kind": "merge",    "says": "GitHub can merge it automatically." },
+    "flag":         { "kind": "exposure", "says": "may reach people" },
+    "finish":       { "kind": "finish",   "says": "Finishes this change." },
+    "waitingTask":  { "kind": "finish",   "says": "Finishes this change." },
+    "merged":       { "kind": "finish",   "says": "Finishes this change.", "merged": true },
+    "mergedFlag":   { "kind": "exposure", "says": "Off for everyone.", "merged": true }
+  },
   "rules": [
     { "rule": "none", "needsYou": true, "merging": null },
     { "rule": "waiting", "needsYou": false, "merging": "It merges by itself once a reviewer approves." },

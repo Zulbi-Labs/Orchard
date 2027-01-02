@@ -1,8 +1,8 @@
-//! The kinds that the owner brought in by naming a folder. Orchard runs a copy of its own, so whatever
+//! The artifact types that the owner brought in by naming a folder. Orchard runs a copy of its own, so whatever
 //! somebody writes in that folder later changes nothing here. A copy gives no right: only the owner's
 //! yes to its files does.
 //!
-//! Each copy lies in `<data>/kinds-copied/<maker>.<kind>/<digest>`. Beside them, `copies.json` says
+//! Each copy lies in `<data>/kinds-copied/<maker>.<name>/<digest>`. Beside them, `copies.json` says
 //! which ones count and which came last. A yes in the store names one of them, so an update takes
 //! effect with the yes alone, and a crash leaves either the old files or the new ones in force.
 
@@ -27,7 +27,7 @@ use crate::{data, secret, types::*};
 const LIST: &str = "copies.json";
 /// A crash can leave this one while the list is written.
 const HALF_LIST: &str = "copies.new";
-/// Where the files of somebody else lie until all of them are there. No kind has such a name.
+/// Where the files of somebody else lie until all of them are there. No artifact type has such a name.
 const UNFINISHED: &str = ".new-";
 /// How many random bytes follow that.
 const NUMBER: usize = 8;
@@ -38,16 +38,29 @@ struct Copy {
     digest: String,
     /// As the owner wrote it.
     from: String,
+    /// A rename can reuse the running copy. Remember the spelling at import without
+    /// changing its files or looking in the owner's folder again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    old_manifest: Option<bool>,
 }
 
-/// The copies of one kind, the newest last.
+impl Copy {
+    fn describe(&self, known: &mut Known) {
+        known.copied_from = Some(self.from.clone());
+        if let Some(old) = self.old_manifest {
+            known.rename_manifest = old;
+        }
+    }
+}
+
+/// The copies of one artifact type, the newest last.
 pub(super) struct Copies {
     folder: PathBuf,
     all: Vec<Copy>,
 }
 
 impl Copies {
-    /// Those of every kind. A list in an unfinished copy is not Orchard's.
+    /// Those of every artifact type. A list in an unfinished copy is not Orchard's.
     pub fn read(place: &Path) -> Vec<Self> {
         let entries = fs::read_dir(place).into_iter().flatten().flatten();
         let entries = entries.filter(|entry| !is_unfinished(entry));
@@ -81,7 +94,7 @@ impl Copies {
         self.folder.join(&copy.digest)
     }
 
-    /// Says of a kind where it came from, and what newer copy waits.
+    /// Says of an artifact type where it came from, and what newer copy waits.
     pub fn join(&self, known: &mut Known) {
         let is_here = |copy: &&Copy| {
             let path = self.path(copy).canonicalize();
@@ -90,19 +103,22 @@ impl Copies {
         let Some(copy) = self.all.iter().find(is_here) else {
             return;
         };
-        known.copied_from = Some(copy.from.clone());
+        copy.describe(known);
         let Some(last) = self.all.last().filter(|last| *last != copy) else {
             return;
         };
         let newer = packs::Kind::load(&self.path(last));
         let newer = newer.and_then(|kind| Known::of(kind, false, known.yes.clone()));
         known.newer = newer.ok().map(|mut newer| {
-            newer.copied_from = Some(last.from.clone());
+            last.describe(&mut newer);
+            if last.from == copy.from {
+                newer.rename_manifest = false;
+            }
             Box::new(newer)
         });
     }
 
-    /// Whether this kind is one of these.
+    /// Whether this artifact type is one of these.
     fn holds(&self, known: &Known) -> bool {
         known.kind.folder().parent() == self.folder.canonicalize().ok().as_deref()
     }
@@ -189,9 +205,9 @@ fn copy_in(place: &Path, new: &Path, from: &str, all: &AllKinds) -> Reply<(Strin
     let known = all.named(&name);
     if let Some(known) = known.filter(|known| !copies.holds(known)) {
         return Err(refuse(match known.own {
-            true => format!("The kind {name} came with Orchard."),
+            true => format!("The artifact type {name} came with Orchard."),
             false => format!(
-                "You put the kind {name} into {} yourself. Change it there, or take that folder away \
+                "You put the artifact type {name} into {} yourself. Change it there, or take that folder away \
                  first.",
                 known.kind.folder().display()
             ),
@@ -203,17 +219,22 @@ fn copy_in(place: &Path, new: &Path, from: &str, all: &AllKinds) -> Reply<(Strin
     copies
         .all
         .retain(|copy| Some(&copy.digest) == runs.as_ref());
+    if let Some(active) = copies.all.first_mut().filter(|one| one.from == from) {
+        active.old_manifest = Some(copied.rename_manifest);
+    }
+    let imported = Copy {
+        digest: copied.digest.clone(),
+        from: from.into(),
+        old_manifest: Some(copied.rename_manifest),
+    };
     if let Some(same) = copies
         .all
         .first_mut()
         .filter(|one| one.digest == copied.digest)
     {
-        same.from = from.into();
+        *same = imported;
     } else {
-        copies.all.push(Copy {
-            digest: copied.digest.clone(),
-            from: from.into(),
-        });
+        copies.all.push(imported);
         data::private_folder(&copies.folder)?;
         let to = copies.folder.join(&copied.digest);
         // An earlier one can still lie there, and its program can still run.
@@ -241,7 +262,7 @@ impl Orchard {
             Ok(Err(error)) => error.to_string(),
             Err(refusal) => refusal.message,
         };
-        eprintln!("An unfinished copy of a kind is still there: {why}");
+        eprintln!("An unfinished copy of an artifact type is still there: {why}");
     }
 
     /// Copies the folder that the owner named. Nothing of it runs, and what they agreed to before stays
@@ -320,12 +341,15 @@ impl Orchard {
             }
             .await;
             if let Err(refusal) = swept {
-                eprintln!("An old copy of a kind is still there: {}", refusal.message);
+                eprintln!(
+                    "An old copy of an artifact type is still there: {}",
+                    refusal.message
+                );
             }
         });
     }
 
-    /// What of the owner's work stands still without this kind.
+    /// What of the owner's work stands still without this artifact type.
     pub(super) async fn uses_of(&self, known: &Known) -> Reply<Vec<KindUse>> {
         let name = &known.kind.name;
         let linked = self.store.artifacts(SPACE).await?.into_iter();

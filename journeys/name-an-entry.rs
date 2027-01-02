@@ -17,7 +17,7 @@ use switch::*;
 /// The example with an input that names a remark, and two remarks in the file.
 fn remarked() -> Outside {
     let outside = Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         let input = "\"startsWith\": \"percent\" }";
         let about = r#""startsWith": "percent" }, { "name": "about", "title": "Because of", "type": "text", "optional": true, "entries": ["remark"] }"#;
         text.replacen(input, about, 1)

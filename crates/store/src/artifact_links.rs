@@ -69,7 +69,7 @@ pub struct LinkView {
     pub task: String,
     /// In the words of who linked it.
     pub role: String,
-    /// The events that come otherwise than the kind suggests.
+    /// The events that come otherwise than the artifact type suggests.
     pub wants: Vec<(String, How)>,
     /// Only this phase gets its news.
     pub phase: Option<String>,
@@ -91,7 +91,7 @@ pub struct MadeBy {
     pub action: String,
 }
 
-/// Something that a kind found, and what it is for the task.
+/// Something that an artifact type found, and what it is for the task.
 #[derive(Clone, Copy, Debug)]
 pub struct NewLink<'a> {
     pub kind: &'a str,
@@ -228,11 +228,19 @@ pub struct ToContinue {
 // A wake, a failed request or a rollback still matters. Unanswered and exhausted
 // requests already have their own decision.
 const OWNER_NEWS: &str =
-    "SELECT p.link, p.task, p.artifact, s.seq, s.at, s.event IN (?2,?3) AS after_task
+    "SELECT p.link, p.task, p.artifact, s.seq, s.at, s.event IN (?2,?3) OR EXISTS (SELECT 1 FROM review_referrals o
+        JOIN review_rights y ON y.space=o.space AND y.number=o.allowed_by
+        WHERE o.space=n.space AND o.seq=n.seq AND y.task=p.task) AS after_task
     FROM link_news n JOIN link_phases p USING(space,link)
     JOIN artifact_news s ON s.space=n.space AND s.seq=n.seq
     JOIN artifacts a ON a.space=n.space AND a.id=p.artifact
     WHERE n.space=?1 AND s.action IS NULL
+    AND NOT EXISTS (SELECT 1 FROM review_questions q
+        JOIN review_batches b ON b.space=q.space AND b.id=q.batch AND b.link=n.link
+        LEFT JOIN review_repairs f ON f.space=q.space AND f.seq=q.seq
+        JOIN artifact_actions x ON x.space=q.space AND x.id=coalesce(q.action,f.action) AND x.state='did' AND x.entry IS NOT NULL
+        WHERE q.space=n.space AND q.seq=n.seq AND NOT EXISTS (
+            SELECT 1 FROM review_referrals o WHERE o.space=q.space AND o.seq=q.seq))
     AND (p.phase IS NOT NULL AND n.state='held' OR NOT EXISTS (
         SELECT 1 FROM json_each(?4) q
         WHERE json_extract(q.value,'$[0]')=a.kind AND json_extract(q.value,'$[1]')=s.event))
@@ -629,7 +637,7 @@ impl Store {
     }
 
     /// End each wait whose news came, whose time is over or for which nobody can look any more.
-    /// `usable` are the kinds whose programs may run now. Says for which phases it ended one.
+    /// `usable` are the artifact types whose programs may run now. Says for which phases it ended one.
     pub async fn end_waits(
         &self,
         space: &str,
@@ -645,6 +653,36 @@ impl Store {
     /// The waits that the newest worker of each phase began, of one task or of all.
     pub async fn news_waits(&self, space: &str, task: Option<&str>) -> Result<Vec<NewsWaitView>> {
         waits(&mut *self.0.begin().await?, space, task, false).await
+    }
+
+    /// Read the end of a wait and permission to continue in one snapshot. Only candidates
+    /// for dispatch have a disposition, and the Host may still find a reason to refuse.
+    pub async fn waits_on_page(
+        &self,
+        space: &str,
+        task: &str,
+    ) -> Result<Vec<(NewsWaitView, Option<Disposition>)>> {
+        let mut tx = self.0.begin().await?;
+        let waits = waits(&mut tx, space, Some(task), false).await?;
+        let mut decisions = BTreeMap::new();
+        if waits
+            .iter()
+            .any(|wait| wait.ended.is_some() && wait.why.is_none())
+        {
+            for one in awaited(&mut tx, space, None).await? {
+                if one.task == task {
+                    let answer = on_news(&mut tx, space, &one).await?;
+                    decisions.insert(one.phase, answer);
+                }
+            }
+        }
+        Ok(waits
+            .into_iter()
+            .map(|wait| {
+                let answer = decisions.remove(&wait.phase);
+                (wait, answer)
+            })
+            .collect())
     }
 
     /// Counts and oldest times for the same events as the task page.
@@ -686,8 +724,8 @@ impl Store {
         rows.iter().map(read).collect()
     }
 
-    /// The phases that may go on now without a tap. The Host continues each with
-    /// [`Store::continue_awaited`], which looks at everything again.
+    /// Candidates for the Host to check. Account policy and the need for a person still
+    /// apply, and [`Store::continue_awaited`] checks again at handoff.
     pub async fn to_continue(&self, space: &str) -> Result<Vec<ToContinue>> {
         awaited(&mut *self.0.begin().await?, space, None).await
     }
@@ -702,9 +740,7 @@ impl Store {
         let mut tx = self.0.begin().await?;
         let mut all = vec![];
         for one in awaited(&mut tx, space, Some(project)).await? {
-            let policy = stored_policy(&mut tx, space, &one.account).await?;
-            let may = policy.map(|policy| policy.evaluate(Trigger::Awaited, Pace::Runs));
-            if may == Some(Disposition::EligibleForDispatch) && one.needs.is_none() {
+            if on_news(&mut tx, space, &one).await? == Disposition::EligibleForDispatch {
                 all.push(one);
             }
         }
@@ -794,7 +830,7 @@ pub type Clock<'a> = &'a (dyn Fn() -> i64 + Sync);
 /// Which waits may end.
 #[derive(Clone, Copy)]
 pub(crate) enum Over<'a> {
-    /// Each one that is over. These are the kinds whose programs may run now.
+    /// Each one that is over. These are the artifact types whose programs may run now.
     Any(&'a BTreeSet<String>),
     /// Only those of agents on this account whose news came.
     CameOn(&'a str),
@@ -908,7 +944,19 @@ pub(crate) async fn others_ask(
     Ok(())
 }
 
-/// The phases whose news came and that nothing else holds back. With `paused` those of this project
+async fn on_news(tx: &mut SqliteConnection, space: &str, one: &ToContinue) -> Result<Disposition> {
+    let pace = if one.needs.is_some() {
+        Pace::NeedsPerson
+    } else {
+        Pace::Runs
+    };
+    let policy = stored_policy(tx, space, &one.account).await?;
+    Ok(policy.map_or(Disposition::Block, |policy| {
+        policy.evaluate(Trigger::Awaited, pace)
+    }))
+}
+
+/// Candidates whose news came, before checking permission. With `paused` those of this project
 /// that its pause holds, else those that no pause does.
 async fn awaited(
     tx: &mut SqliteConnection,
@@ -1100,6 +1148,8 @@ async fn has_news(tx: &mut SqliteConnection, space: &str, phase: &str, away: boo
                     WHERE k.space=?1 AND k.id=l.link
                     AND coalesce(b.position<=a.position AND coalesce(b.line=a.line,1),1)))
             AND (n.state='waiting' OR ?3 AND n.state='given' OR n.state='held'
+                AND NOT EXISTS (SELECT 1 FROM review_referrals o JOIN review_rights a ON a.number=o.allowed_by
+                    WHERE o.space=n.space AND o.seq=n.seq AND a.task=l.task)
                 AND n.seq IN (SELECT seq FROM chosen_news WHERE space=?1))),
         (SELECT count(*) FROM workers w WHERE w.space=?1 AND w.phase=?2 AND w.generation>
             (SELECT coalesce(max(o.generation),0) FROM workers o
@@ -1123,7 +1173,7 @@ pub(crate) struct Link {
 }
 
 impl Link {
-    /// What this task does with an event for which its kind, or Orchard, suggests that.
+    /// What this task does with an event for which its artifact type, or Orchard, suggests that.
     pub fn how(&self, event: &str, suggests: How) -> How {
         // A wait changes delivery. Only that wait can turn the delivery into a wake.
         match self.wants.get(event).copied().unwrap_or(suggests) {
@@ -1218,7 +1268,9 @@ pub(crate) async fn take_news(
         JOIN artifact_links l ON l.space=n.space AND l.id=n.link
         WHERE n.space=?1 AND p.phase=?2 AND (n.state='waiting' OR ?3 AND n.state='held'
             AND (n.times>0 OR l.batches<?4)
-            AND n.seq IN (SELECT seq FROM chosen_news WHERE space=?1))
+            AND NOT EXISTS (SELECT 1 FROM review_referrals o JOIN review_rights a ON a.number=o.allowed_by
+                    WHERE o.space=n.space AND o.seq=n.seq AND a.task=l.task)
+                AND n.seq IN (SELECT seq FROM chosen_news WHERE space=?1))
         ORDER BY n.seq LIMIT ?5",
     )
     .bind(space)
@@ -1767,7 +1819,7 @@ async fn why_over(
         } else if row.try_get("gone")? {
             "is gone"
         } else if !usable.contains(row.try_get::<&str, _>("kind")?) {
-            "is of a kind that may not run now"
+            "is of an artifact type that may not run now"
         } else if since.is_some_and(|since| since + UNREADABLE <= now) {
             "could not be read for an hour"
         } else {

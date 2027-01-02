@@ -37,6 +37,7 @@ try {
     }
     install();
   }
+  await import("./contract.ts");
   const reporters = ["dot", NUMBERS].flatMap(name => ["--test-reporter", name, "--test-reporter-destination", "stdout"]);
   const parts = await Promise.all([
     run("Types", "scripts/typecheck.mjs"),

@@ -90,6 +90,7 @@ fn offered(kept: super::brief::Kept) -> OfferedWorkflow {
     let workflow = kept.workflow;
     let parts = optional::offered(&workflow);
     let phases = workflow.steps.into_iter().map(|step| OfferedPhase {
+        ask_me: step.ask_me,
         name: step.name,
         purpose: step.purpose,
     });
@@ -146,6 +147,7 @@ fn role(holds: Holds) -> Role {
         Holds::Lead => Role::Lead,
         Holds::Thread => Role::Thread,
         Holds::Logs => Role::Logs,
+        Holds::ReviewRequest => Role::ReviewRequest,
     }
 }
 
@@ -749,6 +751,9 @@ impl WorkerDesk for Orchard {
         let Some((worker, role)) = found.map(|(worker, holds)| (worker, role(holds))) else {
             return Ok(None);
         };
+        if role == Role::ReviewRequest {
+            return self.assessment_receipt(&worker).await;
+        }
         if role == Role::Logs {
             return self.said_before(&worker).await;
         }
@@ -773,6 +778,10 @@ impl WorkerDesk for Orchard {
         self.live.called(&worker);
         self.store.reach(&worker).await?;
         Ok(())
+    }
+
+    async fn before_result(&self, worker: &Worker) -> Reply<()> {
+        self.check_commands(&holder(worker)).await
     }
 
     async fn fresh_token(&self, worker: &Worker) -> Reply<Token> {
@@ -1431,6 +1440,7 @@ impl WorkerDesk for Orchard {
             }
             LeadAnswer::Done if accepts => {
                 fault::point("lead accepted");
+                self.forget_soon.notify_one();
                 self.give_result(id).await;
                 None
             }
@@ -1501,6 +1511,14 @@ impl WorkerDesk for Orchard {
         };
         self.changed();
         Ok(Replied { message })
+    }
+
+    async fn assess_review(
+        &self,
+        worker: &Worker,
+        assessment: AssessReview,
+    ) -> Reply<ReviewAssessed> {
+        self.assess_requests(&holder(worker), assessment).await
     }
 
     async fn answer_logs(&self, worker: &Worker, answer: AnswerLogs) -> Reply<LogsAnswered> {

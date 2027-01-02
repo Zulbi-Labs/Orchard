@@ -12,7 +12,7 @@
     "problems": [
       {
         "at": "Line 4, defaults, actions, set_percent",
-        "why": "The kind has no action `set_percent`"
+        "why": "The artifact type has no action `set_percent`"
       }
     ]
   }

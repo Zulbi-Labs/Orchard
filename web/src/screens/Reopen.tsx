@@ -10,7 +10,7 @@ import { count, isRunning, list, short } from "../ui/words.ts";
 import { opening, OPENS, useOpens } from "./Drop.tsx";
 import { designChanged, LEFT_OUT, leftOut, yesFor } from "./facts.ts";
 import { useGoesOut } from "./Note.tsx";
-import { StaysSent } from "./PullRequest.tsx";
+import { heldResult, StaysSent } from "./PullRequest.tsx";
 import type { Ticks } from "./DesignReview.tsx";
 
 /** Of the words for it, wherever the owner began them. */
@@ -32,7 +32,7 @@ export function useReopening(task: Task, phase: Phase, resultId: string) {
     closes: task.requests.filter((r) => r.state === "open" && later.some((p) => p.id === r.phaseId)).map((r) => ({ id: r.id, version: r.version, ask: r.ask })),
     saves: later.flatMap((p) => (p.save ? [{ phaseId: p.id, name: p.name, number: p.save.number }] : [])),
     later: later.map((p) => ({ name: p.name, running: isRunning(p) })), opens, leftOut: leftOut(task),
-    pull: sent && { state: sent.state, stands: sent.stands, changed: sent.changed, number: sent.number, merged: task.plan.merged.includes(sent.resultId) },
+    pull: sent && { state: sent.state, stands: sent.stands, changed: sent.changed, number: sent.number, merged: task.plan.merged.includes(heldResult(task, sent)) },
   } : undefined;
 }
 type Reopening = NonNullable<ReturnType<typeof useReopening>>;

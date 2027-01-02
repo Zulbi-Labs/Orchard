@@ -74,6 +74,7 @@ struct Text {
 struct Switches {
     #[serde(default)]
     off: String,
+    choices: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -263,7 +264,10 @@ pub(crate) fn routes<D: OwnerDesk>() -> Vec<Route<D>> {
         read(
             "/api/tasks/{id}/approval-plan",
             async |State(app): Host<D>, Path(id): Given, Query(switches): Query<Switches>| {
-                app.desk.approval_plan(&id, &switches.off).await.map(Json)
+                app.desk
+                    .approval_plan(&id, &switches.off, switches.choices.as_deref())
+                    .await
+                    .map(Json)
             },
         ),
         show!("/api/tasks/{id}/waits", could_wait, id),
@@ -518,6 +522,7 @@ pub(crate) fn routes<D: OwnerDesk>() -> Vec<Route<D>> {
         tap!("/api/tasks/{id}/start-by-itself", start_by_itself),
         tap!("/api/tasks/{id}/ask-first", ask_first),
         tap!("/api/tasks/{id}/end-drafts", end_drafts),
+        tap!("/api/tasks/{id}/leave-repair", leave_repair),
         tap!("/api/tasks/{id}/checks", renew_checks),
         tap!("/api/phases/{id}/start", start),
         tap!("/api/phases/{id}/continue", resume),

@@ -1000,6 +1000,17 @@ impl Orchard {
         text(&task["id"]).into()
     }
 
+    pub fn action_row(&self, task: &str, action: &str) -> Value {
+        let page = self.task(task);
+        let rows = &page["limits"]["rows"];
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["action"] == action)
+            .unwrap_or_else(|| panic!("{action}: {rows}"))
+            .clone()
+    }
+
     pub fn task(&self, task: &str) -> Value {
         self.get(&format!("/api/tasks/{task}"))
     }
@@ -1356,7 +1367,13 @@ pub fn read_changes(task: &Value) -> Value {
     let named =
         named.map(|one| json!({ "name": one["name"], "id": one["id"], "merged": one["merged"] }));
     let out = names["out"].as_array().unwrap().iter();
-    let out = out.map(|one| json!({ "id": one["id"], "pullRequest": one["pullRequest"] }));
+    let out = out.map(|one| {
+        let mut seen = json!({ "id": one["id"], "pullRequest": one["pullRequest"] });
+        if let Some(unfinished) = one.get("unfinished") {
+            seen["unfinished"] = unfinished.clone();
+        }
+        seen
+    });
     json!({ "named": named.collect::<Vec<_>>(), "out": out.collect::<Vec<_>>(), "leftOut": [] })
 }
 
@@ -1418,6 +1435,23 @@ pub fn approval(task: &Value) -> Value {
         body["accepted"] = accepted.into();
     }
     body
+}
+
+pub fn approval_preview(host: &Orchard, task: &str, body: &Value) -> Value {
+    let rollouts: Vec<_> = body["rollouts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|one| &one["reader"])
+        .collect();
+    let choices = json!({"revision":body["revision"], "access":body.get("access").cloned().unwrap_or(json!([])),
+        "optional":body.get("optional").cloned().unwrap_or(json!([])), "rollouts":rollouts});
+    let query: String = choices
+        .to_string()
+        .bytes()
+        .map(|b| format!("%{b:02x}"))
+        .collect();
+    host.get(&format!("/api/tasks/{task}/approval-plan?choices={query}"))
 }
 
 /// The same by an owner who wants no review of the design, while none is complete.

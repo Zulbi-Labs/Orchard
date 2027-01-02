@@ -45,6 +45,8 @@ pub struct List {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Line {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ask_me: Vec<String>,
     /// Its name inside the list.
     pub key: String,
     pub title: String,
@@ -275,6 +277,7 @@ pub enum NotAccepted {
 /// What the owner's tap says, as it was on screen.
 #[derive(Clone, Copy, Debug)]
 pub struct Accept<'a> {
+    pub limits: &'a [String],
     pub number: i64,
     /// The keys of the lines that become no task. No other line may wait for one of them.
     pub leaves: &'a BTreeSet<&'a str>,
@@ -335,6 +338,7 @@ pub struct OpenList {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProposalView {
+    pub limits: BTreeMap<String, crate::TaskLimits>,
     pub lead_may_accept: BTreeMap<String, Vec<String>>,
     pub number: i64,
     pub project: String,
@@ -562,6 +566,7 @@ impl Store {
     ) -> Result<std::result::Result<Tapped<BTreeMap<String, String>>, NotAccepted>> {
         let space = tap.space;
         let Accept {
+            limits,
             number,
             leaves,
             starts,
@@ -583,6 +588,9 @@ impl Store {
         let kinds: BTreeMap<_, _> = kinds.collect();
         let what = json(&("accept list", number, starts, kinds, base, flags));
         let mut what = json(&(what, asks, from));
+        if !limits.is_empty() {
+            what.push_str(&json(limits));
+        }
         if !agents.is_empty() {
             let named: Vec<_> = agents
                 .iter()
@@ -649,6 +657,15 @@ impl Store {
         }
         let pause = pause.unwrap_or(0);
         if !starts.is_empty() && !is_same(&mut tx, space, &shown.project, pause).await? {
+            return Ok(Ok(Refusal::Outdated.into()));
+        }
+        if shown
+            .list
+            .tasks
+            .iter()
+            .filter_map(|l| shown.limits.get(&l.key)?.shown.as_ref())
+            .ne(limits.iter())
+        {
             return Ok(Ok(Refusal::Outdated.into()));
         }
         let list = &match shown.list.without(leaves) {
@@ -760,6 +777,15 @@ impl Store {
             return Ok(Ok(Refusal::Schedule(why).into()));
         }
 
+        if list.tasks.iter().any(|line| {
+            line.accept && !line.is_brief && orchard_core::behind::named(&line.design) != Ok(vec![])
+        }) {
+            return Ok(Ok(Refusal::Schedule(
+                "Approve the change behind a flag on its task.".into(),
+            )
+            .into()));
+        }
+
         // The same for several changes: the owner reads there what becomes of each.
         let several = list
             .tasks
@@ -780,6 +806,17 @@ impl Store {
         let mut phases = BTreeMap::new();
         for line in &list.tasks {
             let (id, its) = create(&mut tx, space, &shown, line).await?;
+            if !line.ask_me.is_empty() {
+                sqlx::query(
+                    "INSERT INTO task_limits(space,task,workflow,asks) VALUES(?,?,'[]',?)
+                    ON CONFLICT(space,task) DO UPDATE SET asks=excluded.asks",
+                )
+                .bind(space)
+                .bind(&id)
+                .bind(json(&line.ask_me))
+                .execute(&mut *tx)
+                .await?;
+            }
             tasks.insert(line.key.clone(), id);
             phases.insert(&line.key, its);
         }
@@ -1145,8 +1182,40 @@ async fn read(tx: &mut SqliteConnection, space: &str, number: i64) -> Result<Opt
             lead_may_accept.insert(id.clone(), names);
         }
     }
+    let mut limits = BTreeMap::new();
+    for line in &list.tasks {
+        let Some(flow) = workflows.get(&line.workflow) else {
+            continue;
+        };
+        let shared: Option<i64> = sqlx::query_scalar(
+            "SELECT max(revision) FROM workflow_versions WHERE space=? AND workflow=? AND scope=''",
+        )
+        .bind(space)
+        .bind(&line.workflow)
+        .fetch_one(&mut *tx)
+        .await?;
+        let identity = json(&(number, line, &flow.snapshot, shared));
+        let rules = crate::TaskLimits {
+            workflow: crate::task_limits::workflow_limits(tx, space, &flow.snapshot).await?,
+            asks: line.ask_me.clone(),
+            ..Default::default()
+        };
+        limits.insert(
+            line.key.clone(),
+            crate::task_limits::comparison(
+                tx,
+                space,
+                &project,
+                line.initiative.as_deref(),
+                &identity,
+                rules,
+            )
+            .await?,
+        );
+    }
     let space = space.to_owned();
     Ok(Some(ProposalView {
+        limits,
         lead_may_accept,
         number,
         project,
@@ -1344,6 +1413,19 @@ async fn fits(
         let Some(workflow) = workflow.filter(|workflow| !workflow.phases.is_empty()) else {
             return Ok(line.unfit(Unfit::NoSuchWorkflow));
         };
+        for (i, rule) in line.ask_me.iter().enumerate() {
+            let Some((action, step)) = rule.split_once(':') else {
+                return Ok(line.unfit(Unfit::NoSuchPhase(rule.clone())));
+            };
+            if !workflow.phases.iter().any(|p| p.name == step)
+                || line.ask_me[..i].contains(rule)
+                || !orchard_core::needs_person::Action::TASK
+                    .iter()
+                    .any(|a| a.name() == action)
+            {
+                return Ok(line.unfit(Unfit::NoSuchPhase(rule.clone())));
+            }
+        }
         let designs = workflow.phases.iter().any(|phase| phase.designs);
         if designs != line.is_brief {
             return Ok(line.unfit(match designs {

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "kind": "orchard/jira-ticket",
+  "artifactType": "orchard/jira-ticket",
   "defaults": {
     "settings": { "blocked_by": "is blocked by, needs first" },
     "fields": { "state": { "valueTitles": { "done": "shipped" } } },

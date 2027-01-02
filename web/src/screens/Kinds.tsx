@@ -58,6 +58,7 @@ export function KindsSection() {
       <Wait of={useRead(paths.read.kinds)} what="artifact types">
         {({ refused, missing, attached, folder }) => (
           <>
+            {attached.map(({ id, rename }) => rename && <p className="note" key={id}><Inert text={id} /> · <Inert text={rename} /></p>)}
             {refused.map((one) => (
               <section key={one.folder} aria-label="A folder that is left out" className="grid gap-1 rounded-lg bg-destructive-soft px-3.5 py-3 text-sm">
                 <p className="font-semibold text-destructive">Left out: <Mono text={one.folder} /></p>
@@ -99,7 +100,7 @@ function KindRow({ kind }: { kind: Kind }) {
         : description;
   return (
     <li>
-      <a href={href(["kinds", id])} className="flex min-h-touch items-center gap-3 px-4 py-3 text-foreground no-underline hover:bg-hover">
+      <a href={href(["artifact-types", id])} className="flex min-h-touch items-center gap-3 px-4 py-3 text-foreground no-underline hover:bg-hover">
         <KindIcon icon={icon} />
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="flex flex-wrap items-center gap-2">
@@ -160,6 +161,8 @@ function KindDetail({ kind }: { kind: Kind }) {
         </div>
       </header>
 
+      {kind.rename && <p className="note"><Inert text={kind.rename} /></p>}
+      {newer?.rename && <p className="note"><Inert text={newer.rename} /></p>}
       {/* Safety gate: a new or changed type waits for the owner's yes before its program runs. */}
       {agreedAt === undefined && (
         <article className={cardVariants({ tone: again ? "needs" : "calm" })} aria-labelledby={`kind-${id}`}>
@@ -713,7 +716,7 @@ export function KindsWait({ ids }: { ids: string[] }) {
   const kinds = useRead(ids.length ? paths.read.kinds : undefined).value;
   if (!ids.length) return null;
   const names = ids.map((id) => kinds?.attached.find((one) => one.id === id)?.title ?? id);
-  const to = ids.length === 1 ? href(["kinds", ids[0]!]) : href(["kinds"]);
+  const to = ids.length === 1 ? href(["artifact-types", ids[0]!]) : href(["artifact-types"]);
   return (
     <section aria-label="Artifact types that wait for you" className={cardVariants({ tone: "needs" })}>
       <p><b>The files of <Inert text={list(names.map((one) => `“${one}”`))} /> changed.</b> Until you agree again, Orchard does not read or change anything with {ids.length === 1 ? "it" : "them"}. <a href={to}>Look at what changed</a></p>

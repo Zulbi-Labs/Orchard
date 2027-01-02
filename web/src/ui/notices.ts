@@ -96,7 +96,7 @@ export function needsOf({ items, leads, proposals, drafts, asks, threads, kinds 
       thing: JSON.stringify(["kind", id]),
       title: "Artifact type",
       body: "Its files changed, so its program waits for your yes",
-      to: href(["kinds", id]),
+      to: href(["artifact-types", id]),
     })),
     ...initiatives.filter(({ id }) => asks.includes(id)).map(({ id, name, projectId }) => ({
       thing: JSON.stringify(["initiative", id]),

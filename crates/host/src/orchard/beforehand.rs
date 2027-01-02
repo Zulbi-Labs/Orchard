@@ -75,12 +75,13 @@ impl WaitReason {
 }
 
 impl Orchard {
-    pub(super) async fn current_stuck(&self) -> Reply<BTreeMap<String, (String, String)>> {
+    pub(super) async fn current_stuck(&self) -> Reply<BTreeMap<String, show::StartWait>> {
         let waits = lock(&self.stuck).clone();
         let mut current = BTreeMap::new();
         for (phase, (task, wait)) in waits {
+            let project_limit = matches!(wait, WaitReason::Project { .. });
             if let Some(why) = wait.current(self, &task).await? {
-                current.insert(phase, (task, why));
+                current.insert(phase, show::StartWait { why, project_limit });
             }
         }
         if !lock(&self.interrupted).is_empty() {
@@ -91,7 +92,13 @@ impl Orchard {
                     && let Some(why) = self.store.task_wait(SPACE, &task, false).await?
                 {
                     let why = format!("{why}. It goes on when a place is free.");
-                    current.insert(one.worker.phase, (task, why));
+                    current.insert(
+                        one.worker.phase,
+                        show::StartWait {
+                            why,
+                            project_limit: true,
+                        },
+                    );
                 }
             }
         }
@@ -141,6 +148,7 @@ impl Orchard {
     pub(super) async fn start_what_is_approved(self) {
         let mut closing = self.closing.subscribe();
         let (mut since, mut coming) = (now(), vec![]);
+        let mut reviews = super::review_requests::Attempts::default();
         loop {
             let until = now();
             match self.store.moments_after_limits(SPACE, since / 1000).await {
@@ -157,6 +165,9 @@ impl Orchard {
                 }
             }
             self.start_approved().await;
+            if let Err(why) = Box::pin(self.handle_reviews(&mut reviews, AGAIN)).await {
+                eprintln!("Orchard could not read reviews: {}", why.message);
+            }
             let settles = |since: &Instant| since.elapsed() < SETTLES;
             let again = match lock(&self.unconfirmed).values().any(settles) {
                 true => SETTLES,
@@ -305,7 +316,9 @@ impl Orchard {
         if self.is_closing() {
             return Ok(());
         }
-        let ready = self.ready_to_start(&one.phase, &one.account, head).await?;
+        let ready = self
+            .ready_to_start(&one.phase, &one.account, head, None)
+            .await?;
         // A merge can have come since it was looked at.
         self.has_its_merges(&ready.view, ready.position, &ready.base, None)
             .await?;
@@ -422,13 +435,14 @@ impl Orchard {
         if one.again {
             fault::point("tried again");
         }
-        self.launch_with(handed.worker, account, who, Some(room));
+        self.launch_with(handed.worker, account, who, Some(room), None);
         Ok(())
     }
 
     /// The news came that the agent of a phase waited for. Its account goes on, if work may start by
     /// itself there.
     async fn continue_one(&self, one: &ToContinue) -> Reply<()> {
+        fault::point("before checking the news account");
         if let Some(needs) = &one.needs {
             return Err(Refusal::new(Problem::Blocked, needs.says()));
         }
@@ -478,7 +492,7 @@ impl Orchard {
             Err(why) => return Err(refused(why)),
         };
         fault::point("went on");
-        self.launch_with(handed.worker, account.id, who, Some(room));
+        self.launch_with(handed.worker, account.id, who, Some(room), None);
         Ok(())
     }
 

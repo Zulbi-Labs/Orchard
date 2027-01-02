@@ -1,4 +1,4 @@
-//! Runs a program of somebody else once: one text in, lines out. An extension and a kind both go this
+//! Runs a program of somebody else once: one text in, lines out. An extension and an artifact type both go this
 //! way.
 
 use std::{

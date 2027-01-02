@@ -1,11 +1,11 @@
-// Guards leaves, rights: local address recognition matches only installed kinds without spoofing, and linking text states only what the Host allows
+// Guards leaves, rights: local address recognition matches only installed artifact types without spoofing, and linking text states only what the Host allows
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ActsThen, ArtifactSummary, Kind, Project } from "../../src/api/types.ts";
 import { asFound, classifyAddress, knownForProject, linkMeaning, matchKinds, mayKnow, shortKindName } from "../../src/ui/linkArtifact.ts";
 
 const makeKind = (id: string, title: string, icon: string | undefined, finds: Kind["finds"], agreed = true): Kind => ({
-  id, title, version: "1.0.0", description: "", folder: "/kinds", own: true, command: "node ./main.mjs", reaches: [], shown: "s1",
+  id, title, version: "1.0.0", description: "", folder: "/artifact-types", own: true, command: "node ./main.mjs", reaches: [], shown: "s1",
   finds, fields: [], entries: [], events: [], actions: [], moments: [], creates: false, hasPanel: false, contains: false, changed: [],
   people: [], everyone: false, uses: [], settings: [], ...(agreed && { agreedAt: "2026-12-20T00:00:00Z" }), ...(icon !== undefined && { icon }),
 });
@@ -36,7 +36,7 @@ const CUSTOM = makeKind("acme/ticket", "Ticket", "ticket", [
 
 const ALL = [PULL, DEPLOY, JIRA, FLAG, NUMBER, SLACK, CUSTOM];
 
-test("short names match chips for built-in and custom kinds", () => {
+test("short names match chips for built-in and custom artifact types", () => {
   assert.equal(shortKindName(PULL), "Pull request");
   assert.equal(shortKindName(FLAG), "Flag");
   assert.equal(shortKindName(JIRA), "Ticket");
@@ -46,7 +46,7 @@ test("short names match chips for built-in and custom kinds", () => {
   assert.equal(shortKindName(CUSTOM), "Ticket");
 });
 
-test("addresses match only the kinds that this Orchard actually has", () => {
+test("addresses match only the artifact types that this Orchard actually has", () => {
   const ids = (address: string, kinds = ALL) => matchKinds(address, kinds).map((k) => k.id);
 
   assert.deepEqual(ids("https://github.com/cafe/shop/pull/42"), ["orchard/pull-request"]);
@@ -63,13 +63,13 @@ test("addresses match only the kinds that this Orchard actually has", () => {
   assert.deepEqual(ids("https://acme.slack.com/archives/C123ABC456/p1482960137003543"), ["orchard/slack-thread"]);
   assert.deepEqual(ids("https://tracker.example.com/T-7"), ["acme/ticket"]);
 
-  // A kind that is absent from this Orchard is never guessed.
+  // An artifact type that is absent from this Orchard is never guessed.
   assert.deepEqual(ids("https://github.com/cafe/shop/deployments/production", [PULL, FLAG]), []);
   assert.deepEqual(ids("https://acme.atlassian.net/browse/SHOP-12", [PULL, FLAG]), []);
   assert.deepEqual(ids("https://tracker.example.com/T-7", [PULL, FLAG]), []);
 });
 
-test("unrecognized, malformed, and spoofed addresses match no kind", () => {
+test("unrecognized, malformed, and spoofed addresses match no artifact type", () => {
   for (const bad of [
     "",
     "   ",
@@ -104,7 +104,7 @@ test("unrecognized, malformed, and spoofed addresses match no kind", () => {
   }
 });
 
-test("custom kinds with generic starts treat another host or extension as uncertain instead of saying nothing fits", () => {
+test("custom artifact types with generic starts treat another host or extension as uncertain instead of saying nothing fits", () => {
   const genericUrl = makeKind("team/doc", "Team doc", "page", [
     { says: "A doc on docs.cafe.example", example: "https://docs.cafe.example/spec/1", starts: ["https://"] },
   ]);
@@ -118,7 +118,7 @@ test("custom kinds with generic starts treat another host or extension as uncert
   // Credentials are still rejected, and non-URLs still fit nothing.
   assert.deepEqual(classifyAddress("https://user:pass@other.example/spec/9", [genericUrl]), { state: "none", kinds: [] });
   assert.deepEqual(classifyAddress("not a url", [genericUrl]), { state: "none", kinds: [] });
-  // Definite built-in match wins ahead of a generic-start custom kind.
+  // Definite built-in match wins ahead of a generic-start custom artifact type.
   assert.deepEqual(classifyAddress("https://github.com/cafe/shop/pull/12", [PULL, genericUrl]), { state: "matched", kinds: [PULL] });
 
   assert.deepEqual(classifyAddress("/home/kim/other.switch.json", [genericFile]), { state: "matched", kinds: [genericFile] });
@@ -133,7 +133,7 @@ test("custom kinds with generic starts treat another host or extension as uncert
   assert.equal(mayKnow(genericFile, "relative/other.switch.json"), false);
 });
 
-test("enabled kinds sort ahead of unagreed kinds when both match", () => {
+test("enabled artifact types sort ahead of unagreed artifact types when both match", () => {
   const enabledCustom = makeKind("team/tracker", "Team ticket", "ticket", [
     { says: "Ticket link", example: "https://tracker.example.com/T-1", starts: ["https://tracker.example.com/"] },
   ]);
@@ -202,7 +202,7 @@ test("link meaning faithfully reflects the Host's WouldAct answer and never miss
   const defaultReadOnly = linkMeaning({ kind: readOnlyKind, would: { byItself: [], lead: [], worker: [] } });
   assert.equal(defaultReadOnly.summary, "Orchard may read it and show updates here. Nothing more is allowed: this type changes nothing outside.");
 
-  // A kind with an override may have place-only actions, so never claim it changes nothing outside.
+  // An artifact type with an override may have place-only actions, so never claim it changes nothing outside.
   const withOverride = linkMeaning({ kind: overriddenEmptyKind, would: { byItself: [], lead: [], worker: [] } });
   assert.match(withOverride.summary, /any change outside waits for your tap/);
 

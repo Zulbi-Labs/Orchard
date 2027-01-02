@@ -1,4 +1,4 @@
-//! Reads what is different for the owner at one kind. The format is in `contracts/artifact`. It has no
+//! Reads what is different for the owner at one artifact type. The format is in `contracts/artifact`. It has no
 //! code, and what it means is in [`orchard_core::effective`].
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,6 +35,7 @@ pub struct NoFit {
 #[serde(deny_unknown_fields)]
 struct OverrideFile {
     format: u32,
+    #[serde(rename = "artifactType", alias = "kind")]
     kind: String,
     #[serde(default)]
     defaults: Option<OverlayFile>,
@@ -88,7 +89,7 @@ struct LaterFile {
     real: Option<Vec<String>>,
 }
 
-/// Only here a condition can be about a part, because no kind knows their names.
+/// Only here a condition can be about a part, because no artifact type knows their names.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct IfFile {
@@ -138,7 +139,7 @@ struct LimitFile {
     at_most: Option<f64>,
 }
 
-/// A text of the owner for this kind, if nothing in it is wrong now.
+/// A text of the owner for this artifact type, if nothing in it is wrong now.
 pub fn read_override(kind: &Kind, text: &str) -> Result<Override, Vec<NoFit>> {
     let over = parse_override(&kind.name, text)?;
     let all = rests(kind, &over);
@@ -151,11 +152,11 @@ pub fn read_override(kind: &Kind, text: &str) -> Result<Override, Vec<NoFit>> {
     }
 }
 
-/// What does not fit its kind any more, such as after an update. It rests, and the others count.
+/// What does not fit its artifact type any more, such as after an update. It rests, and the others count.
 pub fn rests(kind: &Kind, over: &Override) -> Vec<Misfit> {
     let mut all = misfits(kind.says(), over);
     if kind.place.is_none() && !over.places.is_empty() {
-        let why = "This kind names no places, so nothing can be different for one.";
+        let why = "This artifact type names no places, so nothing can be different for one.";
         all.push(Misfit {
             at: vec!["places".into()],
             why: why.into(),
@@ -164,8 +165,8 @@ pub fn rests(kind: &Kind, over: &Override) -> Vec<Misfit> {
     all
 }
 
-/// The same without a look at whether it fits. It was read before, and its kind can have changed. So
-/// nothing here may depend on what is in the kind, or an update could make all of it unreadable.
+/// The same without a look at whether it fits. It was read before, and its artifact type can have changed. So
+/// nothing here may depend on what is in the artifact type, or an update could make all of it unreadable.
 pub fn parse_override(kind: &str, text: &str) -> Result<Override, Vec<NoFit>> {
     let whole = |why: String| {
         let at = why.rfind(" at line ").map(|at| &why[at + 4..]);
@@ -188,9 +189,9 @@ pub fn parse_override(kind: &str, text: &str) -> Result<Override, Vec<NoFit>> {
     };
     check(&["format"], check_format(file.format));
     check(
-        &["kind"],
+        &["artifactType"],
         ensure(file.kind == kind, || {
-            format!("It is for another kind than `{kind}`")
+            format!("It is for another artifact type than `{kind}`")
         }),
     );
     check(

@@ -109,8 +109,8 @@ name = "act-on-an-artifact"
 path = "../../journeys/act-on-an-artifact.rs"
 
 [[test]]
-name = "bring-in-a-kind"
-path = "../../journeys/bring-in-a-kind.rs"
+name = "bring-in-an-artifact-type"
+path = "../../journeys/bring-in-an-artifact-type.rs"
 
 [[test]]
 name = "name-an-entry"
@@ -129,8 +129,8 @@ name = "let-a-bot-merge"
 path = "../../journeys/let-a-bot-merge.rs"
 
 [[test]]
-name = "make-a-kind-yours"
-path = "../../journeys/make-a-kind-yours.rs"
+name = "make-an-artifact-type-yours"
+path = "../../journeys/make-an-artifact-type-yours.rs"
 
 [[test]]
 name = "steer-an-agent"
@@ -141,8 +141,8 @@ name = "interrupt-and-go-on"
 path = "../../journeys/interrupt-and-go-on.rs"
 
 [[test]]
-name = "kinds-that-come-along"
-path = "../../journeys/kinds-that-come-along.rs"
+name = "artifact-types-that-come-along"
+path = "../../journeys/artifact-types-that-come-along.rs"
 
 [[test]]
 name = "left-by-a-plugin"

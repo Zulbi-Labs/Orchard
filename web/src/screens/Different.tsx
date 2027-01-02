@@ -6,7 +6,7 @@ import { Button, buttonVariants } from "../components/button.tsx";
 import { DialogFooter } from "../components/dialog.tsx";
 import { Textarea } from "../components/textarea.tsx";
 import { Inert } from "../text/Text.tsx";
-import { fromWord, valueSaid } from "../ui/kinds.ts";
+import { fromWord, usesOldSelector, valueSaid } from "../ui/kinds.ts";
 import { Act, Facts, Field, When } from "../ui/parts.tsx";
 import { href } from "../ui/route.ts";
 import { useNothingShown, useShown } from "../ui/shown.ts";
@@ -14,19 +14,19 @@ import { useChange, useDraft, useHost } from "../ui/use.ts";
 import { list } from "../ui/words.ts";
 import { useEarly } from "./ActOn.tsx";
 
-// What is different for the owner at a kind: one text that Orchard keeps, and the yes to exactly that text.
+// What is different for the owner at an artifact type: one text that Orchard keeps, and the yes to exactly that text.
 
 const Sentences = ({ of }: { of: string[] }) => <ul className="grid list-disc gap-1 pl-5">{of.map((one) => <li key={one} className="wrap-anywhere"><Inert text={one} /></li>)}</ul>;
 const problem = ({ at, why }: OverrideProblem) => `${at}: ${why}.`;
 
-/** What it changes now, and what of it does nothing. It stands beside each yes to the files of its kind. */
+/** What it changes now, and what of it does nothing. It stands beside each yes to the files of its artifact type. */
 export function DifferentNow({ of: { changes, rests, unusedPlaces } }: { of: KindOverride }) {
   return (
     <section aria-label="What is different for you now" className="grid gap-2">
       {changes.length > 0 && <><p className="font-semibold">This is different for you:</p><Sentences of={changes} /></>}
       {rests.length > 0 && (
         <div className="note bad grid gap-1">
-          <p><b>This does not fit the kind any more, so it does nothing.</b> Nothing else takes its place until you change it.</p>
+          <p><b>This does not fit the artifact type any more, so it does nothing.</b> Nothing else takes its place until you change it.</p>
           <Sentences of={rests.map(problem)} />
         </div>
       )}
@@ -37,7 +37,7 @@ export function DifferentNow({ of: { changes, rests, unusedPlaces } }: { of: Kin
 
 /**
  * First what a text would change, then the yes to it. Without a text, all of it goes. Whatever was seen of another text or
- * another kind counts for nothing.
+ * another artifact type counts for nothing.
  */
 export function LookThenYes({ kind, text, off, sent, say, done, inDialog, children }: {
   kind: Kind; text: string | undefined; off?: string | undefined; sent: string; say: string; done?: () => void; inDialog?: boolean; children: ReactNode;
@@ -109,7 +109,7 @@ function Would({ id, of: { problems, changes, atOnce }, none }: { id: string; of
 
 function Yes({ kind, text, look, sent, say, done, children }: { kind: Kind; text: string | undefined; look: OverrideLook; sent: string; say: string; done: (() => void) | undefined; children: ReactNode }) {
   const change = useChange();
-  const shown = useShown({ text, look, files: kind.shown, after: kind.override?.number ?? 0 }, { text: "the text", look: "what it would change", files: "the files of its kind", after: "what is different for you" });
+  const shown = useShown({ text, look, files: kind.shown, after: kind.override?.number ?? 0 }, { text: "the text", look: "what it would change", files: "the files of its artifact type", after: "what is different for you" });
   const then = { say, shows: paths.read.kinds, sent, ...(done && { done }), focus: "title" };
   const early = useEarly(true);
   return (
@@ -134,8 +134,9 @@ export function Different({ kind }: { kind: Kind }) {
   const text = draft ?? override?.text ?? "";
   return (
     <>
-      {override ? <><DifferentNow of={override} /><p className="text-sm text-muted-foreground">Since <When at={override.at} /></p></> : <p>Nothing is. You use this kind as it came. You can give its actions other names, hide or fill in some, add your own, and say who may trigger them{place && <>, everywhere or for one place, such as <Inert text={place.example} /></>}.</p>}
+      {override ? <><DifferentNow of={override} /><p className="text-sm text-muted-foreground">Since <When at={override.at} /></p></> : <p>Nothing is. You use this artifact type as it came. You can give its actions other names, hide or fill in some, add your own, and say who may trigger them{place && <>, everywhere or for one place, such as <Inert text={place.example} /></>}.</p>}
       {settings.length > 0 && <Facts rows={settings.map(({ name, title, value, from }) => [title, <span key={name}><Inert text={valueSaid(undefined, value)} /> <span className="text-sm text-muted-foreground">{fromWord(from)}</span></span>])} />}
+      {usesOldSelector(text) && <p className="note">Use artifactType in place of kind at the top of the file.</p>}
       <Field label="The whole text" hint="Orchard keeps a copy. Later edits to the file have no effect. See contracts/artifact/README.md for the format.">
         {(ids) => <Textarea {...ids} className="max-h-96 font-mono text-sm" rows={6} value={text} spellCheck={false} autoCapitalize="off" onChange={(e) => set(e.target.value === (override?.text ?? "") ? undefined : e.target.value)} />}
       </Field>

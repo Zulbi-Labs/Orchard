@@ -643,7 +643,8 @@ fn the_script_for_a_real_computer_knows_an_interface_that_leads_nowhere() {
         "import fcntl, socket, struct\n{}\
          def change(what, *value):\n    \
              with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:\n        \
-                 fcntl.ioctl(one, what, struct.pack('16s' + value[0], b'lo', *value[1:]).ljust(40, b'\\0'))\n\
+                 try: fcntl.ioctl(one, what, struct.pack('16s' + value[0], b'lo', *value[1:]).ljust(40, b'\\0'))\n        \
+                 except PermissionError: raise SystemExit(77)\n\
          print(leads_out('lo'))\n\
          change(0x8914, 'H', 0)\n\
          print(leads_out('lo'))\n\
@@ -663,6 +664,12 @@ fn the_script_for_a_real_computer_knows_an_interface_that_leads_nowhere() {
         .unwrap();
     let said = String::from_utf8_lossy(&output.stdout);
     let error = String::from_utf8_lossy(&output.stderr);
+    if output.status.code() == Some(77) && error.is_empty() {
+        assert!(matches!(said.as_ref(), "True\n" | "True\nTrue\n"), "{said}");
+        println!("Not tried: changing the test network interface needs net_admin.");
+        return;
+    }
+    assert!(output.status.success(), "{error}");
     // Up, then down with its address, then without. What cannot be asked counts as a way out.
     assert_eq!(said, "True\nTrue\nFalse True\n", "{error}");
 }

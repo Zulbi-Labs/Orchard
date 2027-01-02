@@ -7,6 +7,14 @@ use std::collections::BTreeMap;
 use orchard_host::types::*;
 use serde_json::{Value, json};
 
+#[path = "samples/approval.rs"]
+mod approval;
+#[path = "samples/review_permissions.rs"]
+mod review_permissions;
+
+pub use approval::{acceptance_effect, approval_plan};
+pub use review_permissions::review_conversation;
+
 pub fn s(text: &str) -> String {
     text.into()
 }
@@ -70,6 +78,7 @@ pub fn ended(ending: Ending) -> Run {
         kept: Some(s("/Users/drew/Orchard/kept/p-1")),
         closing: Some(true),
         interrupted: Some(Interrupted {
+            project_limit: None,
             goes_on: false,
             why: Some(s("You stopped it.")),
         }),
@@ -805,6 +814,7 @@ pub fn needs_person(action: KeptAction) -> NeedsPerson {
 
 pub fn would_go_on() -> WouldGoOn {
     WouldGoOn {
+        asks_again: None,
         id: s("p-2"),
         about: s("yes 4"),
         task_id: s("t-1"),
@@ -824,6 +834,7 @@ pub fn news() -> NewsLine {
 
 pub fn task(design: Design, phase_details: Vec<Phase>, requests: Vec<HelpRequest>) -> Task {
     Task {
+        limits: None,
         workflow_version: None,
         checks_choice: None,
         checks_under: None,
@@ -843,7 +854,9 @@ pub fn task(design: Design, phase_details: Vec<Phase>, requests: Vec<HelpRequest
         change: ChangeFacts::default(),
         changes: None,
         names_changes: None,
+        behind: None,
         merge_history: None,
+        review_repairs: None,
         rules_rest: None,
         drafts: None,
         drafted_by: None,
@@ -1157,6 +1170,13 @@ pub fn pausing() -> Pausing {
             start(Some("Codex has reached its limit for now.")),
         ],
         goes_on: vec![goes_on(None), goes_on(Some("Codex did not answer."))],
+        sendings: None,
+        actions: None,
+        stopped_repairs: Some(vec![StoppedRepair {
+            task_id: s("t-1"),
+            title: s("Quiet hours"),
+            why: s("Pausing the project ended the repair permission."),
+        }]),
     }
 }
 
@@ -1706,6 +1726,7 @@ pub fn account(kind: AccountKind, budget: Budget, starts: Starts, available: boo
         available,
         asking: None,
         reach: s("Its worktree"),
+        command_warning: None,
         extra_access: (kind == AccountKind::Antigravity)
             .then(|| s("Commands can use the shared temporary folder.")),
         pays: s("Your plan"),
@@ -1748,21 +1769,6 @@ pub fn left_run() -> LeftRun {
         account: s("Codex in T3 Code"),
         plugin: Some(s("/Users/drew/orchard/runners/t3-code")),
         notes: Some(s("/Users/drew/.orchard/private/plugin-notes/p1-2")),
-    }
-}
-
-pub fn approval_plan() -> ApprovalPlan {
-    ApprovalPlan {
-        available: vec!["p".into()],
-        open: vec!["p".into()],
-        copies: vec![ApprovalCopy {
-            title: "Page".into(),
-            steps: vec!["p".into()],
-        }],
-        runs: vec![2, 4, 6, 8],
-        reviewers: 0,
-        review_runs: vec![0; 4],
-        changes: 2,
     }
 }
 
@@ -2041,6 +2047,7 @@ pub fn pack() -> Pack {
             design_template: s("# Outcome"),
             brief_template: Some(s("# What you want")),
             phases: vec![WorkflowPhase {
+                actions: None,
                 name: s("Build"),
                 purpose: s("Make it work"),
                 proof: s("The cases"),
@@ -2077,7 +2084,7 @@ fn new_wait() -> Value {
     json!({"on": "t2", "step": "phase", "phase": "Build", "until": "merged", "why": "w"})
 }
 
-const OVERRIDE: &str = "{\"format\": 1, \"kind\": \"example/switch-file\"}";
+const OVERRIDE: &str = "{\"format\": 1, \"artifactType\": \"example/switch-file\"}";
 
 pub fn bodies() -> BTreeMap<&'static str, Value> {
     BTreeMap::from([
@@ -2177,8 +2184,15 @@ pub fn bodies() -> BTreeMap<&'static str, Value> {
             "SetMayCreate",
             json!({"requestId": "1", "number": 0, "who": "worker", "draft": true, "words": false, "says": "s", "shown": "mark"}),
         ),
-        ("EndDrafts", json!({"requestId": "1", "number": 1})),
+        (
+            "EndDrafts",
+            json!({"requestId": "1", "number": 1, "reviewsOnly":true}),
+        ),
         ("DeclineWish", json!({"requestId": "1", "wish": "w"})),
+        (
+            "LeaveRepair",
+            json!({"requestId":"1", "resultId":"r1","generation":2,"save":1}),
+        ),
         ("PutWishAway", json!({"requestId": "1", "wish": "w"})),
         (
             "LetRuleCount",
@@ -2347,23 +2361,12 @@ pub fn bodies() -> BTreeMap<&'static str, Value> {
         ),
         (
             "AcceptBrief",
-            json!({"requestId": "1", "revision": 1, "text": "# d", "newest": 2, "accepted": 0, "plan": 1, "closes": [{"id": "q", "version": 2}],
+            json!({"limits":"shown","requestId": "1", "revision": 1, "text": "# d", "newest": 2, "accepted": 0, "plan": 1, "closes": [{"id": "q", "version": 2}],
             "stops": [{"phaseId": "p", "generation": 3}], "undoes": ["p"],
             "startsItself": {"accountId": "a", "phases": [{"phaseId": "p", "generation": 3}], "pause": 2, "pace": 1, "signedIn": "m1", "before": {"number": 1, "holds": false},
             "asks": asks(), "startsFrom": "main", "tries": 0, "checksAccept": false, "requestChecks": false}}),
         ),
-        (
-            "Approval",
-            json!({"requestId": "1", "effects":[acceptance_effect().fact], "access": [{"linkId": "l", "shown": "was", "comment": false, "change": true}], "revision": 1, "newest": 2, "publication": 0, "accepted": 1, "plan": 1, "closes": [{"id": "q", "version": 2}],
-            "stops": [{"phaseId": "p", "generation": 3}], "outdates": ["r"], "review": "r2", "withoutReview": true, "leftOut": "l",
-            "changes": {"named": [{"name": "settings", "id": "t-1"}, {"name": "phone", "id": null, "merged": true}],
-                "out": [{"id": "t-3", "pullRequest": 8}], "leftOut": ["l"]},
-            "startsItself": {"accountId": "a", "phases": [{"phaseId": "p", "generation": 3}], "pause": 2, "pace": 1, "signedIn": "m1", "before": {"number": 1, "holds": false},
-            "asks": asks(), "startsFrom": "main", "tries": 3, "checksAccept": true, "requestChecks": true, "checksShown": [{"name": "Build", "command": ["make"]}]},
-            "drafts": {"says": "s", "shown": "mark"},
-            "optional": [{"part": "phase", "name": "Rollout", "on": true}],
-            "rollouts": [{"says": "Orchard moves “menu” by itself.", "shown": "k1 k2"}]}),
-        ),
+        ("Approval", approval::body()),
         (
             "ChosenOptional",
             json!({"part": "step", "name": "Log check", "on": false}),
@@ -2394,6 +2397,7 @@ pub fn bodies() -> BTreeMap<&'static str, Value> {
             json!({"requestId": "1", "does": "keep", "shown": "keep-4", "why": "Support needs it"}),
         ),
         ("YesToDrafts", json!({"says": "s", "shown": "mark"})),
+        ("HandleReviews", review_permissions::handle_reviews()),
         ("SeenInitiative", json!({"id": "i", "version": 2})),
         ("SeenSetting", json!({"number": 2, "ended": true})),
         ("SeenTask", json!({"taskId": "t", "state": "[3]"})),
@@ -2570,13 +2574,13 @@ pub fn bodies() -> BTreeMap<&'static str, Value> {
         ("ThenShown", json!({"id": "p", "about": "yes 4"})),
         (
             "Start",
-            json!({"warning": "Token limit reached", "requestId": "1", "accountId": "a", "signedIn": "m1", "publication": 1, "plan": 1, "generation": 0,
+            json!({"warning": "Token limit reached", "requestId": "1", "accountId": "a", "signedIn": "m1", "commandWarning": "this version", "publication": 1, "plan": 1, "generation": 0,
             "baseCommit": "c0", "earlier": ["r0"], "waiting": ["m1"], "pause": 1, "pace": 2,
             "asks": {"model": "big", "effort": "high"}, "keep": true, "design": 3}),
         ),
         (
             "Continue",
-            json!({"warning": "Token limit reached", "requestId": "1", "accountId": "a", "signedIn": "m1", "publication": 1, "plan": 1,
+            json!({"warning": "Token limit reached", "requestId": "1", "accountId": "a", "signedIn": "m1", "commandWarning": "this version", "publication": 1, "plan": 1,
             "generation": 1, "baseCommit": "c0", "earlier": ["r0"], "waiting": ["m1"], "save": 1, "setAside": "refs/x", "newerBase": "c9", "design": 3,
             "pause": 1, "pace": 2, "asks": {"model": "big", "effort": "high"}}),
         ),
@@ -2678,7 +2682,7 @@ pub fn bodies() -> BTreeMap<&'static str, Value> {
         ),
         (
             "AcceptProposal",
-            json!({"requestId": "1", "proposal": 4, "leaves": ["button"], "base": "main", "flags": [{"taskId": "t-1", "flag": "new-export"}],
+            json!({"requestId": "1", "limits":["shown"], "proposal": 4, "leaves": ["button"], "base": "main", "flags": [{"taskId": "t-1", "flag": "new-export"}],
             "startsFrom": "main", "starts": [{"key": "format", "accountId": "a", "kind": "codex", "signedIn": "m1", "asks": asks()}],
             "usual": {"agent": {"accountId": "a", "asks": asks()}}, "pause": 1, "tries": 3, "checksAccept": [{"key": "format", "step": "Build"}], "requestChecks": true,
             "optional": [{"key": "format", "chosen": [{"part": "phase", "name": "Rollout", "on": true}]}],
@@ -2713,8 +2717,24 @@ pub fn proposal_wait(on: Option<Id>, on_new: Option<String>) -> ProposalWait {
     }
 }
 
+pub fn action_comparison() -> ActionComparison {
+    ActionComparison {
+        shown: Some(s("shown")),
+        changed: None,
+        rows: vec![ActionRow {
+            step: s("Build"),
+            action: s("answer"),
+            title: s("Reply"),
+            workflow: s("No limit"),
+            task: s("Ask me"),
+            source: Some(s("This task")),
+        }],
+    }
+}
+
 pub fn proposal_line(full: bool) -> ProposalLine {
     ProposalLine {
+        limits: full.then(action_comparison),
         key: s("button"),
         title: s("Export button"),
         outcome: s("Somebody can export a month."),
@@ -3092,6 +3112,7 @@ pub fn sent(state: SendingState) -> SentPullRequest {
         onto: false,
         draft: open,
         before_yes: open,
+        holds_accepted: !open,
         work: s("c1"),
         not_linked: false,
         allowed_by: open.then(|| s("Orchard opens a pull request by itself.")),
@@ -3116,6 +3137,7 @@ pub fn an_account() -> Account {
 
 pub fn change_facts() -> ChangeFacts {
     ChangeFacts {
+        after_approval: None,
         accepted_result: Some(s("r")),
         after_ending: Some(Box::new(AfterAcceptance {
             ends_with: Some(s("r")),
@@ -3251,7 +3273,9 @@ pub fn full_task() -> Task {
         changes: Some(vec![task_change(ChangeState::Yours)]),
         names_changes: Some(named_changes()),
         rules_rest: Some(rules_rest()),
+        review_repairs: Some(vec![review_permissions::repair()]),
         drafts: Some(AllowsDrafts {
+            reviews: Some(review_permissions::permission()),
             number: 1,
             says: s("As soon as the work of this task is handed in, Orchard opens it."),
             by: s("Drew"),
@@ -3394,6 +3418,8 @@ pub fn rollout(state: RolloutState) -> Rollout {
         paused: false,
         shown: s("[4,2,0.0,true]"),
         can: RolloutDoes::ALL.to_vec(),
+        place_warning: Some(s("Orchard could not read “Production”.")),
+        place_read_at: Some(s(AT)),
         since: Some(s(AT)),
         next_at: Some(s(AT)),
         asks: Some(rollout_asks()),
@@ -3482,12 +3508,13 @@ pub fn kind() -> Kind {
         version: s("1.0.0"),
         title: s("Switch in a file"),
         description: s("One switch of a program that stands in a JSON file on this computer."),
-        folder: s("/Users/drew/kinds/switch-file"),
+        folder: s("/Users/you/artifact-types/switch-file"),
         own: false,
         command: s("node ./main.mjs"),
         reaches: vec![s(
             "Reads and writes the files that you name, and nothing else.",
         )],
+        rename: None,
         shown: s("f1"),
         finds: vec![KindFinds {
             says: s("The full path of its file"),
@@ -3559,7 +3586,7 @@ pub fn kind() -> Kind {
 pub fn override_problem() -> OverrideProblem {
     OverrideProblem {
         at: s("Line 4, defaults, actions, set_percent"),
-        why: s("The kind has no action `set_percent`"),
+        why: s("The artifact type has no action `set_percent`"),
     }
 }
 
@@ -3622,7 +3649,7 @@ pub fn kind_action() -> KindAction {
         unprotected: Some(s(
             "“Turn it up” then happens with whatever is there when it runs.",
         )),
-        rests: Some(s("The kind has no action `set_percent`.")),
+        rests: Some(s("The artifact type has no action `set_percent`.")),
         only_you: Some(true),
         risk: Some(s("If another program writes the file, one change is lost.")),
         later: Some(KindLater {
@@ -3640,7 +3667,7 @@ pub fn kinds() -> Kinds {
             newer: Some(Box::new(kind())),
             ..kind()
         }],
-        folder: s("/Users/drew/orchard/kinds"),
+        folder: s("/Users/you/orchard/artifact-types"),
     }
 }
 
@@ -4007,7 +4034,7 @@ pub fn action_rule() -> ActionRule {
             tries: 3,
             minutes: 5,
         }),
-        rests: Some(s("The files of its kind have changed.")),
+        rests: Some(s("The files of its artifact type have changed.")),
         kept: Some(kept_for_person(KeptAt::Space)),
     }
 }
@@ -4070,17 +4097,6 @@ pub fn rules() -> Rules {
     }
 }
 
-pub fn review_conversation() -> ReviewConversation {
-    ReviewConversation {
-        place: Some(s("clock.js:3")),
-        id: s("thread-1"),
-        resolved: false,
-        outdated: false,
-        partial: false,
-        comments: vec![artifact_entry()],
-    }
-}
-
 pub fn task_artifact() -> TaskArtifact {
     TaskArtifact {
         conversations: Some(vec![review_conversation()]),
@@ -4119,24 +4135,5 @@ pub fn suggested_model() -> SuggestedModel {
         step: s("Review"),
         model: s("small"),
         account_id: None,
-    }
-}
-
-pub fn acceptance_effect() -> AcceptanceEffect {
-    AcceptanceEffect {
-        rules: Some(vec![s("Merge after the release.")]),
-        fact: AcceptanceFact {
-            then: vec![AcceptanceAction {
-                action: s("merge"),
-                shown: s("m1"),
-                conditions: vec![],
-            }],
-            kind: AcceptanceKind::Open,
-            target: s("github.com/tide/timer/main@abcdef"),
-            later: true,
-        },
-        says: s(
-            "Orchard can open a pull request when the project goes on and merge it after the release.",
-        ),
     }
 }

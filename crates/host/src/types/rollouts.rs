@@ -50,7 +50,7 @@ sent! {
         missing: Vec<String>,
         clean_up: String,
         ;
-        /// Stands for what the kind of the flag does for it. It is there once nothing is missing, and
+        /// Stands for what the artifact type of the flag does for it. It is there once nothing is missing, and
         /// `ReadPlan` sends it back.
         shown: String,
         /// Stands for the last right for this flag in the task: how it ended, the pause, the newest step,
@@ -128,6 +128,10 @@ sent! {
         was: String,
         /// Since when `now` is so.
         since: String,
+        /// A deployment could not be confirmed, also after the last step.
+        place_warning: String,
+        /// When the place last answered, if it ever did.
+        place_read_at: String,
         /// When Orchard does what `now` ends with.
         next_at: String,
         asks: RolloutAsks,
@@ -212,7 +216,7 @@ sent! {
         says: String,
     }
 
-    /// What deleting does, in the words of its kind.
+    /// What deleting does, in the words of its artifact type.
     struct DeleteFlag {
         title: String,
         changes: String,

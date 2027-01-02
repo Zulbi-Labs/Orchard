@@ -87,9 +87,9 @@ function WhoOpens({ project, can, shown, change, set }: { project: Project; can:
       <fieldset className="w-full">
         <legend className="mb-1 font-semibold">Who opens a pull request that you send</legend>
         <Choices>
-          {can.map(({ id, title }) => one(id, <Inert text={title} />, <>The kind <code><Inert text={id} /></code> opens it.</>))}
-          {now !== GH && !can.some(({ id }) => id === now) && one(now, <Inert text={now} />, "This kind cannot run now. Until it can, gh opens them.")}
-          {one(GH, <>GitHub’s program <code>gh</code></>, "Choose this if a kind finds no sign-in, as can happen with a company’s GitHub.")}
+          {can.map(({ id, title }) => one(id, <Inert text={title} />, <>The artifact type <code><Inert text={id} /></code> opens it.</>))}
+          {now !== GH && !can.some(({ id }) => id === now) && one(now, <Inert text={now} />, "This artifact type cannot run now. Until it can, gh opens them.")}
+          {one(GH, <>GitHub’s program <code>gh</code></>, "Choose this if an artifact type finds no sign-in, as can happen with a company’s GitHub.")}
         </Choices>
       </fieldset>
       {next !== now && <Act change={change} shown={shown} look="go" late="Still reading it…" onAct={(was) => set({ upstream: { ...was, opens: next }, was }, "That counts from the next pull request on", key)}>Save who opens them</Act>}

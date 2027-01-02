@@ -507,6 +507,12 @@ impl Store {
             return Ok(Refusal::NoteNeeded.into());
         }
         let accepted = decide.verdict != Verdict::SendBack;
+        if accepted
+            && effects.is_none()
+            && crate::behind::needs_owner(&mut tx, space, &found.phase).await?
+        {
+            return Ok(Refusal::EffectsChanged.into());
+        }
         if accepted && effects.is_some() {
             let due =
                 crate::wishes::due(&mut tx, space, Some(found.task()), Some(decide.result)).await?;
@@ -1071,7 +1077,21 @@ impl Proposal {
         later: &[Later],
         note: (&str, &str),
     ) -> Result<()> {
-        let space = tap.space;
+        self.withdraw(tx, tap.space, later).await?;
+        tell_note(tx, tap, &self.phase, self.facts.publication, note).await?;
+        if self.publication < self.facts.publication {
+            tell_design(tx, tap.space, self.task(), &self.phase).await?;
+        }
+        Ok(())
+    }
+
+    /// Both owner and approved repair retire exactly the same work. Only a person sends an owner note.
+    pub(crate) async fn withdraw(
+        &self,
+        tx: &mut SqliteConnection,
+        space: &str,
+        later: &[Later],
+    ) -> Result<()> {
         // One that is off counts for nothing now. What it had is as old, should it be on again.
         let off: Vec<String> = sqlx::query_scalar(
             "SELECT l.id FROM phases p JOIN steps_off o ON o.space=p.space AND o.task=p.task
@@ -1086,11 +1106,6 @@ impl Proposal {
         supersede(tx, space, &self.phase).await?;
         for phase in phases {
             starts_anew(tx, space, phase).await?;
-        }
-        let facts = &self.facts;
-        tell_note(tx, tap, &self.phase, facts.publication, note).await?;
-        if self.publication < facts.publication {
-            tell_design(tx, space, self.task(), &self.phase).await?;
         }
         settle(tx, space, &[self.task()], New::default()).await
     }

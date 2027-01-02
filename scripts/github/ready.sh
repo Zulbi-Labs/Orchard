@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes one of GitHub's own computers ready for a part of a check: the tools of mise.toml, and with `room` also what the closed
-# room needs, and with `room service` a systemd of its own for whoever runs the tests. With `web` only Node and pnpm, for a job that
-# builds no Rust. Only for a computer that is thrown away after the job. It changes the whole system.
+# room needs, and with `room service` a systemd of its own for whoever runs the tests. With `web` only Node and pnpm, plus Rust when
+# a browser try builds the page. Only for a computer that is thrown away after the job. It changes the whole system.
 # Every job begins with this, so what does not need each other runs at once, and nothing is kept from one job for another.
 set -euo pipefail
 [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "Only a computer that GitHub throws away after the job may be changed like this."; exit 1; }
@@ -57,18 +57,19 @@ echo "$sum  $bin/mise" | shasum -a 256 -c - > /dev/null
 chmod +x "$bin/mise"
 echo "$bin" >> "$GITHUB_PATH"
 "$bin/mise" trust --quiet
-if [ "${1:-}" = web ]; then
-  GITHUB_TOKEN=$asks patiently "$bin/mise" install node pnpm
-  # The next steps should not load the others either.
-  echo "MISE_EXEC_AUTO_INSTALL=false" >> "$GITHUB_ENV"
-  exit
-fi
 # It takes three times as long as the others together.
 rust() {
   GITHUB_TOKEN=$asks patiently "$bin/mise" install rust
   # A test builds with packages that were downloaded before.
   [ "$1" != room ] || patiently "$bin/mise" exec -- cargo fetch --quiet --locked
 }
+if [ "${1:-}" = web ]; then
+  GITHUB_TOKEN=$asks patiently "$bin/mise" install node pnpm
+  if [ "${GITHUB_JOB:-}" = try ]; then rust web; fi
+  # The next steps should not load the others either.
+  echo "MISE_EXEC_AUTO_INSTALL=false" >> "$GITHUB_ENV"
+  exit
+fi
 beside rust "${1:-}"
 GITHUB_TOKEN=$asks patiently "$bin/mise" install node pnpm uv
 if [ "${1:-}" = room ]; then

@@ -4,7 +4,7 @@ import { Check } from "../components/icons.tsx";
 import { Inert } from "../text/Text.tsx";
 import { fieldSaid } from "../ui/kinds.ts";
 
-/** How far something outside is. Its kind names the steps and what each one shows, and the page knows nothing about them. */
+/** How far something outside is. Its artifact type names the steps and what each one shows, and the page knows nothing about them. */
 export function StepBar({ of: { steps, fields, title } }: { of: Pick<ArtifactSummary, "steps" | "fields" | "title"> }) {
   if (steps.length === 0) return null;
   const next = steps.findIndex(({ reached }) => !reached);

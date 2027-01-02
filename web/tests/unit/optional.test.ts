@@ -76,3 +76,14 @@ test("a review round uses one try for every reviewer of the approval together", 
   const several = [...reviewers, one("step", "Size", { reviewGroup: "Check" })];
   assert.deepEqual(reviewRuns(several, ["Tests", "Docs", "Size"], 1), { reviewers: 3, runs: 5, total: 5 });
 });
+
+test("a changed permission can be approved again with no optional steps", () => {
+  const task = {
+    stage: "open",
+    design: { publication: { number: 1, revision: 1 }, latest: { number: 1 }, revisions: [] },
+  } as unknown as Task;
+  assert.equal(canChooseAgain(task), false);
+  const changed = { ...task, limits: { rows: [], changed: "An account changed." } };
+  assert.equal(canChooseAgain(changed), true);
+  assert.equal(canChooseAgain({ ...changed, stage: "dropped" }), false);
+});

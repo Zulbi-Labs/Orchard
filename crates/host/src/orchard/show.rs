@@ -39,6 +39,11 @@ use crate::{
     types::*,
 };
 
+pub struct StartWait {
+    pub why: String,
+    pub project_limit: bool,
+}
+
 /// What a view needs beside the store's answer.
 pub struct Around {
     /// The name of each account, by ID.
@@ -69,8 +74,8 @@ pub struct Around {
     pub no_room: BTreeMap<String, String>,
     /// The same for the checks of the project.
     pub checks_wait: Option<String>,
-    /// Why a phase that should start by itself does not, by phase, with its task.
-    pub stuck: BTreeMap<String, (String, String)>,
+    /// Why a phase that should start by itself does not, by phase.
+    pub stuck: BTreeMap<String, StartWait>,
     /// The wait of the last run of a phase for something outside, by phase.
     pub news_waits: BTreeMap<String, store::NewsWaitView>,
     /// News of artifacts that the owner has to look at.
@@ -151,7 +156,7 @@ impl Around {
     }
 
     fn stuck(&self, phase: &str) -> Option<String> {
-        self.stuck.get(phase).map(|(_, why)| why.clone())
+        self.stuck.get(phase).map(|wait| wait.why.clone())
     }
 }
 
@@ -643,11 +648,13 @@ pub fn task(view: &store::TaskView, around: &Around) -> Task {
         }
     };
     Task {
+        limits: None,
         workflow_version: super::workflows::label(&view.snapshot),
         change,
         changes,
         // Only who asks the store what the newest design names can tell.
         names_changes: None,
+        behind: None,
         checks_choice: view.checks_choice,
         checks_under: view.checks_choice.map(|_| view.checks_under.clone()),
         lead_by_hand: view.lead_by_hand(),
@@ -766,6 +773,7 @@ pub fn task(view: &store::TaskView, around: &Around) -> Task {
         merge_history: None,
         rules_rest: None,
         drafts: None,
+        review_repairs: None,
         review: view.review.as_ref().map(super::reviews::shown),
         designing: design.designing.as_ref().map(|now| {
             let template = snapshot.as_ref().ok();
@@ -801,11 +809,12 @@ fn change_facts(line: &store::LineView, around: &Around) -> ChangeFacts {
             phase_ids: rest.phases.clone(),
             last: rest.last.clone(),
         }),
-        // Only who knows the kinds can tell whether it is out of date.
+        // Only who knows the artifact types can tell whether it is out of date.
         wish: None,
         merging: None,
         after_acceptance: None,
         after_ending: None,
+        after_approval: None,
         said_no: None,
     }
 }
@@ -1097,6 +1106,7 @@ pub fn sent(one: &store::SendingView, unasked: Option<&String>) -> SentPullReque
         shown: sending(one),
         state,
         result_id: what.result.clone(),
+        holds_accepted: one.accepted.is_some(),
         changed: matches!(
             &one.state,
             store::SendingState::Opened { as_sent: false, .. }
@@ -1117,7 +1127,7 @@ pub fn sent(one: &store::SendingView, unasked: Option<&String>) -> SentPullReque
         // Only who knows the whole task can tell.
         before_yes: false,
         work: what.files.clone(),
-        // Only who knows the kinds can tell.
+        // Only who knows the artifact types can tell.
         not_linked: false,
         artifact_id: one.artifact.clone(),
         becomes: None,
@@ -1278,8 +1288,10 @@ fn phase(
         run: runs.next().map(|mut run| {
             if let Some(interrupt) = &mut run.interrupted
                 && interrupt.goes_on
+                && let Some(wait) = around.stuck.get(&line.id)
             {
-                interrupt.why = around.stuck(&line.id);
+                interrupt.why = Some(wait.why.clone());
+                interrupt.project_limit = wait.project_limit.then_some(true);
             }
             run
         }),
@@ -1399,6 +1411,9 @@ fn next_try(phase: &store::PhaseSummary) -> Option<(TryStep, String)> {
     let (n, of) = (tries.used + 1, tries.allowed);
     match &tries.next {
         Next::Later => {
+            if let Some(why) = phase.request_place_rest {
+                return Some((TryStep::Later, why.into()));
+            }
             let (why, subject) = if phase.confirming_request_checks {
                 (CONFIRMING, "a check")
             } else {
@@ -1501,10 +1516,12 @@ pub fn run(run: &store::RunView) -> Run {
 fn interrupted(what: &store::InterruptView) -> Interrupted {
     match what {
         store::InterruptView::GoesOn => Interrupted {
+            project_limit: None,
             goes_on: true,
             why: None,
         },
         store::InterruptView::Over(over, says) => Interrupted {
+            project_limit: None,
             goes_on: false,
             why: Some(not_gone_on(*over, says)),
         },
@@ -1637,7 +1654,9 @@ const CONFIRMING: &str = "Orchard looks once more before it goes on.";
 
 fn request_checks(phase: &store::PhaseSummary) -> Option<RequestChecks> {
     Some(RequestChecks {
-        says: if phase.confirming_request_checks {
+        says: if let Some(why) = phase.request_place_rest {
+            why.into()
+        } else if phase.confirming_request_checks {
             format!("The checks of the pull request passed. {CONFIRMING}")
         } else {
             phase.request_checks.words()?
@@ -2466,6 +2485,7 @@ pub fn pausing(
     running: Vec<store::AtWork>,
     starts: Starting,
     goes_on: GoingOn,
+    sendings: Vec<store::SendingView>,
     tasks: &[store::TaskLine],
 ) -> Pausing {
     let (starts, goes_on) = then(starts, goes_on, tasks);
@@ -2474,6 +2494,21 @@ pub fn pausing(
         running: at_work(running, tasks, &[]),
         starts,
         goes_on,
+        actions: None,
+        stopped_repairs: None,
+        sendings: (!sendings.is_empty()).then(|| {
+            sendings
+                .into_iter()
+                .map(|one| SendingThen {
+                    shown: sending(&one),
+                    title: title_of(tasks, &one.task),
+                    task_id: one.task,
+                    repository: one.what.repository,
+                    branch: one.what.branch,
+                    onto: one.what.onto,
+                })
+                .collect()
+        }),
     }
 }
 
@@ -2597,6 +2632,7 @@ fn suggested(accept: &packs::Accept) -> Option<SuggestedAccept> {
 
 pub fn workflow_step(step: &packs::Step) -> WorkflowPhase {
     WorkflowPhase {
+        actions: Some(super::needs_person::workflow_actions(step)),
         name: step.name.clone(),
         purpose: step.purpose.clone(),
         proof: step.proof.clone(),
@@ -3052,16 +3088,6 @@ fn own_request(sent: Option<LastSent<'_>>, way: Way) -> AfterYes {
     }
 }
 
-/// The accepted result of an active change, from the same reading that decided what can go on.
-pub fn last_result<'a>(task: &'a store::TaskSummary, change: &str) -> Option<&'a str> {
-    task.plan
-        .changes
-        .iter()
-        .find(|one| one.id == change)?
-        .result
-        .as_deref()
-}
-
 /// Something that would ask the owner.
 enum Asks<'a> {
     Task(&'a store::TaskSummary, InboxKind),
@@ -3088,7 +3114,7 @@ pub struct More {
     pub drafts: Vec<store::DraftView>,
     pub left_runs: usize,
     pub threads: Vec<store::ThreadView>,
-    /// The kinds of artifacts that stand still until the owner agreed again.
+    /// The artifact types that stand still until the owner agreed again.
     pub kinds: Vec<Id>,
 }
 
@@ -3616,7 +3642,12 @@ fn about(task: &store::TaskSummary, all: &[store::TaskSummary], around: &Around)
             ..item(task)
         })
     }));
-    if matches!(task.plan.stage, Stage::OnItsWay | Stage::Done) {
+    if let Some((_, why)) = task.missed_replies.last_key_value() {
+        items.push(InboxItem {
+            detail: why.clone(),
+            ..item(task)
+        });
+    } else if matches!(task.plan.stage, Stage::OnItsWay | Stage::Done) {
         let without = without(task);
         items.push(InboxItem {
             detail: if without.is_empty() {
@@ -3748,6 +3779,16 @@ fn phase_item(
         phase_id: Some(phase.id.clone()),
         ..item_of(task, phase.line.as_ref())
     };
+    if let Some(reason) = phase.repair_stop
+        && phase.status != Status::Asks
+    {
+        return Some(InboxItem {
+            kind: InboxKind::Stopped,
+            detail: reason.into(),
+            at: run.and_then(|r| r.ended_at.clone()).unwrap_or(base.at),
+            ..base
+        });
+    }
     let ended = run.map(|run| run.detail.clone()).filter(|d| !d.is_empty());
     let not_gone_on = run.and_then(|run| match run.interrupt.as_ref()? {
         store::InterruptView::Over(over, says) => Some(format!(
@@ -3796,6 +3837,7 @@ fn phase_item(
                 (Next::Again(no), false) => {
                     format!("{}. The work goes back by itself.", capital(&no.words()))
                 }
+                (Next::Later, _) if let Some(why) = phase.request_place_rest => why.into(),
                 (Next::Later, _) if phase.confirming_request_checks => CONFIRMING.into(),
                 _ => "Its checks run.".into(),
             },
@@ -3825,6 +3867,7 @@ fn phase_item(
             },
             kind: InboxKind::Waiting,
             detail: match task.plan.held {
+                _ if let Some(why) = phase.request_place_rest => why.into(),
                 true => "Orchard looks at its checks once the project goes on.".into(),
                 false if phase.confirming_request_checks => CONFIRMING.into(),
                 false => "Orchard looks at its checks first.".into(),
@@ -3894,7 +3937,7 @@ fn phase_item(
                         .stuck
                         .get(&phase.id)
                         .filter(|_| around.limits.sign_ins.contains_key(&phase.id))
-                        .map_or(&one.says, |(_, why)| why)
+                        .map_or(&one.says, |wait| &wait.why)
                 })
         });
     let stuck = match can && (waiting.is_some() || is_about_to(task, &phase.id)) {

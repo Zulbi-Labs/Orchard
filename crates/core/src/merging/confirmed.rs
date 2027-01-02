@@ -63,7 +63,7 @@ pub struct Reviewed<'a> {
     pub design: &'a str,
     /// Covers the published attempt, proof and required workflow reviews.
     pub evidence: &'a str,
-    /// Covers the account, kind, effective rights, merge method and queue.
+    /// Covers the account, artifact type, effective rights, merge method and queue.
     pub terms: &'a str,
 }
 
@@ -119,8 +119,20 @@ pub struct Reading<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waiting {
+    Running(Step),
+    Evidence,
+    Reading,
+    Kind,
+    Scope,
+    Paused,
+    Repository,
+    Merge(Merging),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Next {
-    Wait,
+    Wait(Waiting),
     AskAgain(Changed),
     Start(Step),
     Reconcile(Step),
@@ -165,18 +177,20 @@ impl Reviewed<'_> {
     /// including incomplete proof or scope, can never advance it.
     pub fn next(self, progress: Progress, fresh: Option<Reading<'_>>) -> Next {
         match progress {
-            Progress::Running(_) => return Next::Wait,
+            Progress::Running(step) => return Next::Wait(Waiting::Running(step)),
             Progress::Unsure(step) => return Next::Reconcile(step),
             Progress::InQueue => return Next::Reconcile(Step::Merge),
             Progress::Ended => return Next::End,
             Progress::Pending | Progress::MadeReady => {}
         }
-        let Some(now) = fresh else { return Next::Wait };
+        let Some(now) = fresh else {
+            return Next::Wait(Waiting::Evidence);
+        };
         if let Some(why) = self.changed(now.reviewed) {
             return Next::AskAgain(why);
         }
         match now.scope {
-            crate::review::Scope::Unknown => return Next::Wait,
+            crate::review::Scope::Unknown => return Next::Wait(Waiting::Scope),
             crate::review::Scope::Outside => return Next::AskAgain(Changed::Evidence),
             crate::review::Scope::Inside => {}
         }
@@ -187,16 +201,18 @@ impl Reviewed<'_> {
             Repository::Draft if progress == Progress::MadeReady => {
                 Next::AskAgain(Changed::DraftAgain)
             }
-            _ if matches!(
-                now.merging,
-                Merging::Held | Merging::HoldUnknown | Merging::OnOpen | Merging::OnAnother
-            ) =>
+            Repository::Draft | Repository::Ready | Repository::Waiting
+                if matches!(
+                    now.merging,
+                    Merging::Held | Merging::HoldUnknown | Merging::OnOpen | Merging::OnAnother
+                ) =>
             {
-                Next::Wait
+                Next::Wait(Waiting::Merge(now.merging))
             }
             Repository::Draft => Next::Start(Step::MakeReady),
             Repository::Ready if now.merging == Merging::Free => Next::Start(Step::Merge),
-            Repository::Waiting | Repository::Ready => Next::Wait,
+            Repository::Waiting if now.merging == Merging::Free => Next::Wait(Waiting::Repository),
+            Repository::Waiting | Repository::Ready => Next::Wait(Waiting::Merge(now.merging)),
         }
     }
 }
@@ -260,7 +276,7 @@ mod tests {
                 scope: Scope::Unknown,
                 ..OPEN
             };
-            assert_eq!(YES.next(Pending, Some(now)), Wait);
+            assert_eq!(YES.next(Pending, Some(now)), Wait(Waiting::Scope));
             now.scope = Scope::Outside;
             assert_eq!(YES.next(Pending, Some(now)), AskAgain(Changed::Evidence));
         }
@@ -397,11 +413,11 @@ mod tests {
             ] {
                 assert_eq!(
                     YES.next(Pending, Some(Reading { merging, ..reading })),
-                    Wait
+                    Wait(Waiting::Merge(merging))
                 );
             }
         }
-        assert_eq!(YES.next(Pending, None), Wait);
+        assert_eq!(YES.next(Pending, None), Wait(Waiting::Evidence));
         assert_eq!(YES.next(Pending, Some(draft)), Start(MakeReady));
         assert_eq!(
             YES.next(MadeReady, Some(draft)),
@@ -419,8 +435,14 @@ mod tests {
             Merging::Unreviewed,
             Merging::NeedsApproval,
         ] {
-            assert_eq!(YES.next(Pending, Some(Reading { merging, ..OPEN })), Wait);
-            assert_eq!(YES.next(MadeReady, Some(Reading { merging, ..OPEN })), Wait);
+            assert_eq!(
+                YES.next(Pending, Some(Reading { merging, ..OPEN })),
+                Wait(Waiting::Merge(merging))
+            );
+            assert_eq!(
+                YES.next(MadeReady, Some(Reading { merging, ..OPEN })),
+                Wait(Waiting::Merge(merging))
+            );
         }
         assert_eq!(
             YES.next(
@@ -430,7 +452,7 @@ mod tests {
                     ..OPEN
                 })
             ),
-            Wait
+            Wait(Waiting::Repository)
         );
         assert_eq!(YES.next(MadeReady, Some(OPEN)), Start(Merge));
         assert_eq!(YES.next(Pending, Some(OPEN)), Start(Merge));
@@ -440,7 +462,7 @@ mod tests {
     fn no_second_send_after_a_lost_answer_or_a_queue_entry() {
         for step in [Merge, MakeReady] {
             for now in [None, Some(OPEN)] {
-                assert_eq!(YES.next(Running(step), now), Wait);
+                assert_eq!(YES.next(Running(step), now), Wait(Waiting::Running(step)));
                 assert_eq!(YES.next(Unsure(step), now), Reconcile(step));
                 assert_eq!(YES.next(InQueue, now), Reconcile(Merge));
                 assert_eq!(YES.next(Ended, now), End);

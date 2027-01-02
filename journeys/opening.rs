@@ -1,4 +1,4 @@
-//! A small kind of a stranger that opens pull requests at the folder that stands in for GitHub, and the
+//! A small artifact type of a stranger that opens pull requests at the folder that stands in for GitHub, and the
 //! taps of the owner about it.
 
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
@@ -93,9 +93,9 @@ impl Desk {
     pub fn new() -> Self {
         let place = Place::new();
         let (there, github) = made_up_github(&place);
-        let kind = place.data().join("kinds/pull");
+        let kind = place.data().join("artifact-types/pull");
         fs::create_dir_all(&kind).unwrap();
-        for folder in [place.data(), place.data().join("kinds")] {
+        for folder in [place.data(), place.data().join("artifact-types")] {
             fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
         }
         let says = json!({
@@ -145,7 +145,7 @@ impl Desk {
             "parts": {"title": "Check", "outcomes": {"timed_out": "ran out of time"}},
             "reaches": ["Only a folder."],
         });
-        fs::write(kind.join("kind.json"), says.to_string()).unwrap();
+        fs::write(kind.join("artifact-type.json"), says.to_string()).unwrap();
         let here = json!(format!(
             "file://{}/",
             github.canonicalize().unwrap().display()
@@ -171,7 +171,7 @@ impl Desk {
         fs::read_to_string(self.github.join(name)).unwrap_or_default()
     }
 
-    /// What the kind was asked with this question.
+    /// What the artifact type was asked with this question.
     pub fn asked(&self, question: &str) -> Vec<Value> {
         let all = self.read("kind-asked");
         let all = all.lines().map(|line| serde_json::from_str(line).unwrap());

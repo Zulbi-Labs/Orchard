@@ -199,7 +199,7 @@ export function AgentLine({ unused = false, maySpend, steps, waitsFor, does, acc
       {account && !unused && alone && !short && takes?.asks?.model !== undefined && <MayGo name={account.name} />}
       {account && !unused && <BeforeStart account={account} maySpend={maySpend} alone={alone} short={short} showBill={showBill} step={waitsFor} />}
       {/* Nobody knows yet whether it is ready, so asking can help. One that is signed out needs more than that. */}
-      {account && <AskAgain key={account.id} account={account} useful={Boolean(account.asking) && !account.needsRestart} />}
+      {account && <AskAgain key={account.id} account={account} useful={Boolean(account.asking || account.commandWarning) && !account.needsRestart} />}
     </>
   );
 }

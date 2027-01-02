@@ -84,20 +84,21 @@ function comparedBy(text, system, files, ...args) {
 }
 
 test("the flag-file checks for concurrent saves run once in each Linux plan", () => {
-  const file = "kinds/flag-file/main.py";
+  const file = "artifact-types/flag-file/main.py";
   for (const plan of [changed("linux", file), compared("linux", [file], "--quick", "HEAD"), list("linux", "--browser")]) {
     assert.equal(plan.status, 0, plan.stderr);
-    assert.equal(plan.said.split("kinds/flag-file/check.mjs").length - 1, 1, plan.said);
-    assert.doesNotMatch(plan.leftOut, /own tests of the kinds .*flag-file/);
+    assert.match(plan.steps["Kind: flag-file"], /artifact-types\/flag-file\/check\.mjs$/);
+    assert.equal(plan.said.split("artifact-types/flag-file/check.mjs").length - 1, 1, plan.said);
+    assert.doesNotMatch(plan.leftOut, /own tests of the artifact types .*flag-file/);
   }
-  assert.match(changed("linux", "README.md").leftOut, /own tests of the kinds .*flag-file/);
-  const fileOf = join(root, "kinds/flag-file/check.py");
+  assert.match(changed("linux", "README.md").leftOut, /own tests of the artifact types .*flag-file/);
+  const fileOf = join(root, "artifact-types/flag-file/check.py");
   try {
-    writeFileSync(fileOf, "import sys\nassert sys.dont_write_bytecode\nassert open('kind.json').read()\nsys.exit(42)\n");
-    const result = spawnSync(process.execPath, ["kinds/flag-file/check.mjs"], { cwd: root, encoding: "utf8", env: own });
+    writeFileSync(fileOf, "import sys\nassert sys.dont_write_bytecode\nassert open('artifact-type.json').read()\nsys.exit(42)\n");
+    const result = spawnSync(process.execPath, ["artifact-types/flag-file/check.mjs"], { cwd: root, encoding: "utf8", env: own });
     assert.equal(result.status, 42, result.stderr);
   } finally {
-    git("checkout", "--quiet", "--", "kinds/flag-file/check.py");
+    git("checkout", "--quiet", "--", "artifact-types/flag-file/check.py");
   }
 });
 
@@ -110,7 +111,7 @@ test("a Mac's part has the marked tests, the compiler and Safari's engine, and c
   assert.match(steps["Browser: test:panel --grep @mac"], /@mac /);
   assert.deepEqual([steps["Rust: the tests"], steps.Web, steps.Contracts], [undefined, undefined, undefined]);
   assert.match(leftOut, /About \d{3,} tests of Rust that have no mark[^]* one-tap \d+/);
-  for (const name of ["Contracts", "Web", "Skill pack", "The own tests of the kinds"]) assert(leftOut.includes(name), name);
+  for (const name of ["Contracts", "Web", "Skill pack", "The own tests of the artifact types"]) assert(leftOut.includes(name), name);
 });
 
 const OTHERWISE = "Script: what a Mac does otherwise", CHECK = "scripts/check.test.mjs", MERGE = "scripts/merge.test.mjs";
@@ -713,7 +714,7 @@ test("a quick check of a file that nobody knows has every guard, and of the scri
 });
 
 test("what takes seconds begins first, and in a quick check the repeats begin last, if all else passed", () => {
-  const isBrief = line => /check-repo|cargo fmt|kinds\/|pack-engineering|log\.test|accounts\.py/.test(line);
+  const isBrief = line => /check-repo|cargo fmt|artifact-types\/|pack-engineering|log\.test|accounts\.py/.test(line);
   const whole = run([]).began.filter(line => !line.startsWith("ended: "));
   assert(whole.findLastIndex(isBrief) < whole.findIndex(line => !isBrief(line)) && whole.filter(isBrief).length >= 7, whole.join("\n"));
   const first = head();

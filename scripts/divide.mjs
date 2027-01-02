@@ -55,3 +55,18 @@ export const SHORT = 2;
 export const secondsOfRust = name => WEIGHTS.tests[name] ?? SHORT;
 /** What a step that is not Rust takes. The repeats of new tests are weighed like the tests themselves, because nobody knows more of them. */
 export const secondsOfStep = name => WEIGHTS.steps[name.replace(/, \d+ times$/, "")] ?? 0;
+
+/** Deal the twenty copies of each case in turn. Even a renamed test with no timing gets at most one extra copy on any machine.
+ * Start with the longest so the extra copies of similarly expensive tests go to different machines. */
+export function rustRepeats(tests, { at, of }) {
+  const ordered = tests.toSorted((a, b) => secondsOfRust(b.is) - secondsOfRust(a.is) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const mine = [];
+  let next = 1;
+  for (const test of ordered) {
+    for (let copy = 0; copy < 20; copy++) {
+      if (next === at) mine.push({ ...test });
+      next = next % of + 1;
+    }
+  }
+  return mine;
+}

@@ -50,7 +50,7 @@ pub struct Fetched<'a> {
     pub from: i64,
     pub until: i64,
     /// Or why nobody can read them, such as a part that is missing.
-    pub agent: std::result::Result<MayStart<'a>, &'a str>,
+    pub agent: std::result::Result<(MayStart<'a>, &'a orchard_core::effective::Where), &'a str>,
 }
 
 #[derive(Clone, Copy)]
@@ -59,6 +59,16 @@ pub struct MayStart<'a> {
     pub reach: Reach,
     /// The commit that the run begins with, which has no files.
     pub base: &'a str,
+}
+
+pub(crate) fn log_rest(
+    fetched: &orchard_core::effective::Where,
+    current: &orchard_core::effective::Where,
+) -> Option<&'static str> {
+    crate::place_rest(current).or_else(|| {
+        (crate::place_rest(fetched).is_some() || fetched != current)
+            .then_some("The log needs a fresh reading at its confirmed place.")
+    })
 }
 
 /// How far the Host is with the logs of a step.
@@ -73,6 +83,7 @@ pub enum LogsHere<'a> {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LogsView {
+    pub place_rest: Option<&'static str>,
     pub sign_in_notice: Option<&'static str>,
     pub artifact: String,
     pub agent: Agent,
@@ -202,7 +213,15 @@ pub(crate) struct Reader {
     asks: Asks,
     pub waits_since: Option<i64>,
     pub kept: bool,
+    recognises_return: bool,
     sign_in_notice: Option<&'static str>,
+}
+
+pub(crate) enum Stop {
+    Limit,
+    Busy,
+    Owner(String),
+    Blocked(String),
 }
 
 impl Reader {
@@ -221,9 +240,11 @@ impl Reader {
             bool,
             bool,
             bool,
+            bool,
         );
         let row: Option<Row> = sqlx::query_as(concat!(
-            "SELECT l.phase,l.artifact,l.account,l.model,l.effort,l.waits_since,l.kept,l.sign_outs IS NULL, NOT ",
+            "SELECT l.phase,l.artifact,l.account,l.model,l.effort,l.waits_since,l.kept,
+            l.person IS NOT NULL OR l.known_as IS NOT NULL, l.sign_outs IS NULL, NOT ",
             crate::beforehand::confirmed_sign_in!("a", "l.person", "l.sign_outs", "l.known_as"),
             " FROM log_readers l JOIN accounts a ON a.space=l.space AND a.id=l.account
             WHERE l.space=? AND l.rollout=?"
@@ -233,7 +254,19 @@ impl Reader {
         .fetch_optional(tx)
         .await?;
         Ok(row.map(
-            |(phase, artifact, account, model, effort, waits_since, kept, earlier, changed)| Self {
+            |(
+                phase,
+                artifact,
+                account,
+                model,
+                effort,
+                waits_since,
+                kept,
+                recognises_return,
+                earlier,
+                changed,
+            )| Self {
+                recognises_return,
                 sign_in_notice: crate::beforehand::sign_in_notice(changed, earlier),
                 space: space.into(),
                 rollout: rollout.into(),
@@ -309,21 +342,46 @@ impl Reader {
         fetched: &Fetched<'a>,
     ) -> Result<std::result::Result<MayStart<'a>, String>> {
         let agent = match fetched.agent {
-            Ok(agent) => agent,
+            Ok((agent, _)) => agent,
             Err(why) => return Ok(Err(why.into())),
         };
+        Ok(self
+            .may_dispatch(tx, project, agent.policy)
+            .await?
+            .map(|()| agent)
+            .map_err(|stop| match stop {
+                Stop::Limit => "The account of the agent that reads them is at its limit.".into(),
+                Stop::Busy => {
+                    "Orchard has not confirmed yet that the agent before it ended.".into()
+                }
+                Stop::Owner(why) | Stop::Blocked(why) => why,
+            }))
+    }
+
+    pub(crate) async fn may_dispatch(
+        &self,
+        tx: &mut SqliteConnection,
+        project: &str,
+        policy: RoutePolicy,
+    ) -> Result<std::result::Result<(), Stop>> {
+        if let Some(why) = crate::artifacts::place_rest_in(tx, &self.space, &self.artifact).await? {
+            return Ok(Err(Stop::Owner(why.into())));
+        }
         let of = (&*self.artifact, &*self.account);
         if !goes_to(tx, &self.space, project, of).await? {
             let why = "You took back that these logs go to the agent that reads them.";
-            return Ok(Err(why.into()));
+            return Ok(Err(Stop::Blocked(why.into())));
         }
         if let Some(notice) = self.sign_in_notice {
-            return Ok(Err(format!(
-                "{notice} Check who is signed in and allow the reader again."
-            )));
+            let why = format!("{notice} Check who is signed in and allow the reader again.");
+            return Ok(Err(if self.recognises_return {
+                Stop::Blocked(why)
+            } else {
+                Stop::Owner(why)
+            }));
         }
         let trigger = Trigger::LogsBeforeStep;
-        let (account, policy) = (&self.account, agent.policy);
+        let account = &self.account;
         let may = dispatch(
             tx,
             &self.space,
@@ -335,20 +393,18 @@ impl Reader {
         .await?;
         if may != Some(Disposition::EligibleForDispatch) {
             let why = "The account of the agent that reads them may not start by itself now.";
-            return Ok(Err(why.into()));
+            return Ok(Err(Stop::Blocked(why.into())));
         }
         if limits(&mut *tx, &self.space, 0)
             .await?
             .holds(account, None, self.asks.model.as_deref())
         {
-            let why = "The account of the agent that reads them is at its limit.";
-            return Ok(Err(why.into()));
+            return Ok(Err(Stop::Limit));
         }
         let newest = Newest::read(tx, &self.space, &self.phase, account).await?;
-        let why = "Orchard has not confirmed yet that the agent before it ended.";
         Ok(match newest.settled && newest.is_proven {
-            true => Ok(agent),
-            false => Err(why.into()),
+            true => Ok(()),
+            false => Err(Stop::Busy),
         })
     }
 
@@ -418,6 +474,7 @@ impl Reader {
         .bind(&self.phase)
         .fetch_optional(&mut *tx)
         .await?;
+        let place_rest = crate::artifacts::place_rest_in(tx, &self.space, &self.artifact).await?;
         let readings: Vec<(f64, Option<String>, String, i64)> = sqlx::query_as(
             "SELECT share,says,words,at FROM log_readings WHERE space=? AND rollout=?
             ORDER BY number DESC LIMIT ?",
@@ -429,6 +486,7 @@ impl Reader {
         .await?;
         let readings = readings.into_iter();
         Ok(LogsView {
+            place_rest,
             sign_in_notice: self.sign_in_notice,
             used,
             reads: reads.map(|generation| Worker {
@@ -516,6 +574,32 @@ impl Store {
         .await?;
         let name = name.flatten();
         Ok(name.map(|name| said(Some(&name))))
+    }
+
+    /// A flag or its log can move while the reader is being prepared.
+    pub async fn log_reader_rest(
+        &self,
+        worker: &Worker,
+        fetched: &orchard_core::effective::Where,
+    ) -> Result<Option<&'static str>> {
+        let mut tx = self.0.begin().await?;
+        let pair: Option<(String, String)> = sqlx::query_as(
+            "SELECT r.artifact,l.artifact FROM log_readers l
+            JOIN rollouts r ON r.space=l.space AND r.id=l.rollout
+            WHERE l.space=? AND l.phase=? AND r.ended IS NULL",
+        )
+        .bind(&worker.space)
+        .bind(&worker.phase)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((flag, log)) = pair else {
+            return Ok(Some("The flag schedule ended."));
+        };
+        if let Some(why) = crate::artifacts::place_rest_in(&mut tx, &worker.space, &flag).await? {
+            return Ok(Some(why));
+        }
+        let current = crate::artifacts::place_in(&mut tx, &worker.space, &log).await?;
+        Ok(log_rest(fetched, &current))
     }
 
     /// Each account of this space with what it may do about this log in this project.

@@ -29,7 +29,7 @@ const STOPPED: Partial<Record<AskedStop, string>> = {
   kind: "What this action does has changed since, so only you can ask again for this version.", place: "It is somewhere else now, or nobody knows for sure where, so only you can ask again for this version.", rule: "The rule has changed since, so only you can ask again for this version.",
 };
 
-/** How the job itself ended, in the words of the kind. */
+/** How the job itself ended, in the words of the artifact type. */
 export const outcomeSaid = (outcome: string | undefined, kind: Pick<Kind, "parts"> | undefined): string => {
   const words = kind?.parts?.outcomes ?? {};
   return outcome === undefined ? "failed" : Object.hasOwn(words, outcome) ? words[outcome]! : outcome.replaceAll("_", " ");

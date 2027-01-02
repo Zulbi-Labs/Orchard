@@ -27,7 +27,7 @@ function write(change: (signs: Signs) => void): void {
   } catch { /* Then nobody remembers it. */ }
 }
 
-/** Whether the page ended while the panel of this kind, with these files, was open. */
+/** Whether the page ended while the panel of this artifact type, with these files, was open. */
 export const wasLeft = (panel: string, now = Date.now()): boolean => {
   const at = read()[panel];
   return at !== undefined && now - at > LEFT;

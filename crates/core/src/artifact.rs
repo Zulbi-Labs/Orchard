@@ -12,7 +12,7 @@ use crate::{
     wait::and,
 };
 
-/// What Orchard says itself about each artifact. No kind can have an event of this name.
+/// What Orchard says itself about each artifact. No artifact type can have an event of this name.
 pub const GONE: &str = "gone";
 /// There may be entries that nobody read.
 pub const GAP: &str = "gap";
@@ -24,14 +24,14 @@ pub const NO_ANSWER: &str = "request.no_answer";
 pub const ARRIVED: &str = "change.arrived";
 pub const LEFT: &str = "change.left";
 pub const OWN_EVENTS: [&str; 7] = [GONE, GAP, HAPPENED, FAILED, NO_ANSWER, ARRIVED, LEFT];
-/// Those that only a kind with an action that asks for something can have, in words.
+/// Those that only an artifact type with an action that asks for something can have, in words.
 pub const OF_REQUESTS: [(&str, &str); 3] = [
     (HAPPENED, "What was asked for here has happened"),
     (FAILED, "What was asked for here has failed"),
     (NO_ANSWER, "Nobody answered in time what was asked for here"),
 ];
 
-/// Those that only a kind that can tell it can have, in words.
+/// Those that only an artifact type that can tell it can have, in words.
 pub const OF_CHANGES: [(&str, &str); 2] = [
     (ARRIVED, "It contains the change of this task now"),
     (LEFT, "It does not contain the change of this task any more"),
@@ -113,7 +113,7 @@ impl How {
         Self::ALL.into_iter().find(|how| how.name() == name)
     }
 
-    /// For one of [`OWN_EVENTS`], which no kind suggests.
+    /// For one of [`OWN_EVENTS`], which no artifact type suggests.
     pub fn of_own(event: &str) -> Option<Self> {
         match event {
             GONE | FAILED | LEFT => Some(Self::Wake),
@@ -166,7 +166,7 @@ pub struct Entry {
 pub struct Look {
     pub title: String,
     pub link: Option<String>,
-    /// Where it is, such as its repository, if its kind has places.
+    /// Where it is, such as its repository, if its artifact type has places.
     pub place: Option<String>,
     pub acts_as: Option<String>,
     /// What counts for news.
@@ -177,7 +177,7 @@ pub struct Look {
     pub data: String,
     /// `None` if nobody asked about a part, or its program could not tell.
     pub parts: Option<Followed>,
-    /// Exactly what was asked, in that order. `None` if its kind cannot tell.
+    /// Exactly what was asked, in that order. `None` if its artifact type cannot tell.
     pub contains: Option<Vec<Contained>>,
     /// `None` if nobody asked, or its source knows nothing about that time.
     pub measured: Option<Measurement>,
@@ -222,7 +222,7 @@ pub struct Measured {
     pub until: i64,
 }
 
-/// How a kind gives something to a part of the people, and to nobody.
+/// How an artifact type gives something to a part of the people, and to nobody.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ByShare {
     /// The field with the share in percent.
@@ -237,17 +237,23 @@ pub struct ByShare {
 }
 
 impl ByShare {
-    /// In percent. `None` if nobody knows it.
-    pub fn now(&self, fields: &Values) -> Option<f64> {
+    pub fn is_off(&self, fields: &Values) -> Option<bool> {
         let holds: Vec<_> = self.off_if.iter().map(|one| one.holds(fields)).collect();
         if holds.contains(&Some(false)) {
-            return match fields.get(&self.field) {
-                Some(Value::Number(share)) => Some(*share),
-                _ => None,
-            };
+            return Some(false);
         }
-        // Whoever cannot tell whether it is off cannot tell its share.
-        (!holds.contains(&None)).then_some(0.0)
+        (!holds.contains(&None)).then_some(true)
+    }
+
+    /// In percent. `None` if nobody knows it.
+    pub fn now(&self, fields: &Values) -> Option<f64> {
+        if self.is_off(fields)? {
+            return Some(0.0);
+        }
+        match fields.get(&self.field) {
+            Some(Value::Number(share)) => Some(*share),
+            _ => None,
+        }
     }
 }
 
@@ -281,7 +287,7 @@ pub struct Contained {
     /// The change, as its source names it.
     pub version: String,
     pub is: Contains,
-    /// What the answer rests on, in the words of the kind.
+    /// What the answer rests on, in the words of the artifact type.
     pub says: String,
     pub link: Option<String>,
     /// The last yes or no that anybody could give. News compares with that.
@@ -429,7 +435,7 @@ impl Known {
     }
 
     /// The next one to remember, and what is different. Without one before, the reading is only the
-    /// state. `anew` says the same because the files of the kind changed. Its entries stay known.
+    /// state. `anew` says the same because the files of the artifact type changed. Its entries stay known.
     pub fn compare(
         before: Option<&Self>,
         anew: bool,
@@ -704,8 +710,8 @@ pub enum Asker {
     Orchard,
 }
 
-/// How a kind says that one of its artifacts is a draft. Orchard remembers less than the place itself: it
-/// can lose an answer, forget a project or look too late. So the kind says all of this in each reading.
+/// How an artifact type says that one of its artifacts is a draft. Orchard remembers less than the place itself: it
+/// can lose an answer, forget a project or look too late. So the artifact type says all of this in each reading.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DraftOf {
     /// It is `true` for a draft.
@@ -724,9 +730,9 @@ pub enum Drafted {
     /// It never was one, or the owner said yes to exactly what is there.
     #[default]
     No,
-    /// Its kind can tell, and did not say all of it, or what it says cannot be. That is no "no".
+    /// Its artifact type can tell, and did not say all of it, or what it says cannot be. That is no "no".
     Unknown,
-    /// It is a pull request, and its kind says nothing about drafts. No yes helps there, because nobody
+    /// It is a pull request, and its artifact type says nothing about drafts. No yes helps there, because nobody
     /// would notice when it ends.
     Untold,
     Still,
@@ -737,7 +743,7 @@ pub enum Drafted {
 /// What Orchard itself keeps about that.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DraftKept {
-    /// It knew it as a draft at any time. Only a second line behind what the kind says.
+    /// It knew it as a draft at any time. Only a second line behind what the artifact type says.
     pub was: bool,
     /// The owner said yes to this version, and it was made a draft no more often since.
     pub yes: bool,
@@ -819,7 +825,7 @@ pub struct Standing {
     /// What speaks against it, if this merges.
     pub merging: Merging,
     pub paused: bool,
-    /// The files of its kind changed since the owner chose.
+    /// The files of its artifact type changed since the owner chose.
     pub rests: bool,
     /// Nobody knows for sure where it is, and where it could be the owner changed this action. That holds
     /// however new the choice is.
@@ -879,6 +885,223 @@ pub enum No {
     AtWork,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecidedBy {
+    Person,
+    Itself,
+}
+
+// Home asks for the next step on this version. At design approval the
+// owner also needs to see what another reading can let loose later.
+#[derive(Clone, Copy)]
+enum Ends {
+    Owner,
+    AnotherReading,
+    Wait,
+}
+
+macro_rules! reasons {
+    ($name:ident; $($reason:ident => $how:ident, $when:literal);+ $(;)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum $name { $($reason),+ }
+
+        impl $name {
+            pub const ALL: &[Self] = &[$(Self::$reason),+];
+
+            fn ends(self) -> Ends {
+                match self {
+                    $(Self::$reason => Ends::$how),+
+                }
+            }
+
+            pub fn decided_by(self) -> DecidedBy {
+                match self.ends() {
+                    Ends::Owner => DecidedBy::Person,
+                    Ends::AnotherReading | Ends::Wait => DecidedBy::Itself,
+                }
+            }
+
+            pub fn ends_when(self) -> &'static str {
+                match self {
+                    $(Self::$reason => $when),+
+                }
+            }
+        }
+    };
+}
+
+reasons! {
+    Reason;
+    AsksFirst => Owner, "you allow the rule to act by itself";
+    Access => Owner, "you confirm the link and grant access";
+    ProjectLimit => Owner, "you lift the limit";
+    Draft => Owner, "you confirm what may run after the draft";
+    Changed => Owner, "you confirm the changed action";
+    TooOften => Owner, "you act here or change the rule";
+    Held => Owner, "you lift your hold";
+    Out => Owner, "you approve a design that names the change";
+    Opposed => Owner, "you accept the work in Orchard";
+    TakenBack => Owner, "you accept the work again";
+    Question => AnotherReading, "there is a new version";
+    Already => AnotherReading, "the version or what the rule checks changes again";
+    NoMoreTries => AnotherReading, "there is a new version";
+    DifferentWork => AnotherReading, "the checked commit is back";
+    ReviewInOrchard => AnotherReading, "the review in Orchard is clear";
+    Acceptance => AnotherReading, "the work is accepted";
+    Unlisted => AnotherReading, "Orchard sees a change since you let the rules act";
+    Moved => Owner, "you confirm the new place";
+    Unplaced => AnotherReading, "Orchard knows where it is";
+    OtherCard => Wait, "the hold on the other card no longer applies";
+    SourceHold => Wait, "nobody holds it at GitHub";
+    SourceObjection => Wait, "the objection at GitHub is cleared";
+    Unreadable => Wait, "Orchard can read it again";
+    Possible => Wait, "the action is possible";
+    Paused => Wait, "the project goes on";
+    Condition => Wait, "the rule’s conditions hold";
+    Time => Wait, "the rule’s interval has passed";
+    Retry => Wait, "its next try is due";
+    AtWork => Wait, "the current run ends";
+    Checks => Wait, "the checks pass";
+    Review => Wait, "a reviewer approves";
+    Push => Wait, "Orchard knows what reached GitHub";
+    Lower => Wait, "the change below is merged";
+}
+
+// A schedule can increase before the entire task runs. Neither of the
+// other waits grants a right to remove the flag or to delete it.
+reasons! {
+    FlagWait;
+    Increase => Wait, "the changes the flag needs are merged and live";
+    Everyone => Wait, "everyone has the agreed variant and every change is merged and live";
+    End => Wait, "every change is merged and live and the last step has passed its checks and time";
+}
+
+impl Reason {
+    pub fn waits_on_this_version(self) -> bool {
+        matches!(self.ends(), Ends::Wait)
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct Decision {
+    pub reasons: Vec<Reason>,
+}
+
+impl Decision {
+    pub fn add(&mut self, when: bool, why: Reason) {
+        if when && !self.reasons.contains(&why) {
+            self.reasons.push(why);
+        }
+    }
+
+    /// A warning only. A real dispatch requires an empty list.
+    pub fn armed(&self) -> bool {
+        self.reasons
+            .iter()
+            .all(|why| why.decided_by() == DecidedBy::Itself)
+    }
+
+    pub fn at_action<'a>(
+        &mut self,
+        action: &'a crate::effective::Effective,
+        now: &Values,
+    ) -> Option<&'a Condition> {
+        self.add(
+            action.rests.is_some() && !action.may_differ,
+            Reason::Changed,
+        );
+        self.add(action.may_differ, Reason::Unplaced);
+        let unmet = action.impossible(now);
+        self.add(unmet.is_some(), Reason::Possible);
+        unmet
+    }
+
+    pub fn at_source(
+        &mut self,
+        kind: &crate::merging::MergeOf,
+        now: &Values,
+        here: crate::merging::InOrchard,
+    ) {
+        for why in Merging::reasons(Some(kind), now, here) {
+            match why {
+                Merging::Held => {
+                    self.add(here.held, Reason::Held);
+                    self.add(here.held_on_other_card, Reason::OtherCard);
+                    self.add(
+                        here.held_at_source || kind.held(now) == crate::merging::HeldThere::Yes,
+                        Reason::SourceHold,
+                    );
+                }
+                Merging::Opposed => {
+                    self.add(here.opposed, Reason::Opposed);
+                    let against = kind
+                        .unopposed
+                        .iter()
+                        .any(|test| test.holds(now) == Some(false));
+                    self.add(against, Reason::SourceObjection);
+                    self.add(!here.opposed && !against, Reason::Unreadable);
+                }
+                Merging::OnAnother if here.place == crate::merging::Place::Unread => {
+                    self.add(true, Reason::Unreadable);
+                }
+                other => self.merge(other),
+            }
+        }
+    }
+
+    pub(crate) fn record(&mut self, no: No, unplaced: bool, input: Option<&Limit>) {
+        use Reason::*;
+        let why = match no {
+            No::NotTheirs => AsksFirst,
+            No::NotConfirmed => Access,
+            No::OnlyOwner | No::Draft(Drafted::Still | Drafted::Untold | Drafted::Unapproved) => {
+                Draft
+            }
+            No::Draft(Drafted::No) => return,
+            No::Draft(Drafted::Unknown) => Unreadable,
+            No::Merging(why) => {
+                self.merge(why);
+                return;
+            }
+            No::Paused => Paused,
+            No::Rests if !unplaced => Changed,
+            No::Rests | No::Unplaced => Unplaced,
+            No::Condition(_) => Condition,
+            No::Input(_) if matches!(input, Some(Limit::Step { .. })) => Unreadable,
+            No::Input(_) => AsksFirst,
+            No::Already | No::NothingLeft => Already,
+            No::TooSoon => Time,
+            No::TooOften => TooOften,
+            No::Pause => Retry,
+            No::NoMoreTries => NoMoreTries,
+            No::AtWork => AtWork,
+        };
+        self.add(true, why);
+    }
+
+    pub fn merge(&mut self, why: Merging) {
+        use Reason::*;
+        self.add(
+            true,
+            match why {
+                Merging::Free => return,
+                Merging::Held => Held,
+                Merging::HoldUnknown => Unreadable,
+                Merging::OnOpen => Lower,
+                Merging::Out => Out,
+                Merging::Opposed => Opposed,
+                Merging::OnAnother | Merging::Replaced => DifferentWork,
+                Merging::Unchecked => Checks,
+                Merging::Unreviewed => ReviewInOrchard,
+                Merging::NeedsApproval => Review,
+                Merging::TakenBack => TakenBack,
+                Merging::Unaccepted => Acceptance,
+                Merging::Sending => Push,
+            },
+        );
+    }
+}
+
 impl Choice {
     /// A number or a fixed value leaves no words for an agent to supply.
     pub fn leaves_open(&self) -> bool {
@@ -894,6 +1117,29 @@ impl Choice {
         self.input.iter().filter_map(is).collect()
     }
 
+    pub fn after_wait(&self, standing: Standing, now: &Values) -> bool {
+        self.decision(standing, now, None)
+            .reasons
+            .into_iter()
+            .all(Reason::waits_on_this_version)
+    }
+
+    pub fn decision(&self, standing: Standing, now: &Values, part: Option<&str>) -> Decision {
+        let mut decision = Decision::default();
+        let Err(all) = self.examine(Asker::Orchard, &Values::new(), now, standing, part) else {
+            return decision;
+        };
+        for no in all {
+            let input = if let No::Input(name) = &no {
+                self.input.get(name)
+            } else {
+                None
+            };
+            decision.record(no, standing.unplaced, input);
+        }
+        decision
+    }
+
     /// The exact input that may go now. `wants` is what an agent asked for. By itself there is none.
     /// `part` is the one that tells how its request went.
     pub fn allows(
@@ -904,6 +1150,19 @@ impl Choice {
         standing: Standing,
         part: Option<&str>,
     ) -> Result<Values, No> {
+        self.examine(asker, wants, now, standing, part)
+            .map_err(|all| all.into_iter().next().expect("a refusal has a reason"))
+    }
+
+    fn examine(
+        &self,
+        asker: Asker,
+        wants: &Values,
+        now: &Values,
+        standing: Standing,
+        part: Option<&str>,
+    ) -> Result<Values, Vec<No>> {
+        let mut reasons = Vec::new();
         let theirs = matches!(
             (self.who, asker),
             (Who::Lead, Asker::Lead)
@@ -936,7 +1195,7 @@ impl Choice {
         if theirs && once_more && next_in == Some(0) {
             let real = |one: &Condition| is_unmet(one) && unmet(one, now) == Unmet::Real;
             if let Some(at) = self.conditions.iter().position(real) {
-                return Err(No::Condition(at));
+                reasons.push(No::Condition(at));
             }
         }
         let no = [
@@ -960,14 +1219,19 @@ impl Choice {
             (once_more && next_in > Some(0), No::Pause),
             (standing.at_work, No::AtWork),
         ];
-        if let Some((_, no)) = no.into_iter().find(|(is, _)| *is) {
-            return Err(no);
-        }
-        if let Some(at) = self.conditions.iter().position(is_unmet) {
-            return Err(No::Condition(at));
+        reasons.extend(no.into_iter().filter_map(|(is, why)| is.then_some(why)));
+        for (at, condition) in self.conditions.iter().enumerate() {
+            if is_unmet(condition) && !reasons.contains(&No::Condition(at)) {
+                reasons.push(No::Condition(at));
+            }
         }
         if by_itself {
-            return self.own_input(now);
+            let input = self.own_input(now, &mut reasons);
+            return if reasons.is_empty() {
+                Ok(input)
+            } else {
+                Err(reasons)
+            };
         }
         // One that is left out can mean more than any value that the owner allowed.
         let limited = self
@@ -981,9 +1245,13 @@ impl Choice {
                 let given = self.input.get(*name).zip(wants.get(*name));
                 !given.is_some_and(|(limit, value)| limit.fits(value, now))
             });
-        match outside {
-            Some(name) => Err(No::Input(name.clone())),
-            None => Ok(wants.clone()),
+        if let Some(name) = outside {
+            reasons.push(No::Input(name.clone()));
+        }
+        if reasons.is_empty() {
+            Ok(wants.clone())
+        } else {
+            Err(reasons)
         }
     }
 
@@ -1003,26 +1271,31 @@ impl Choice {
         Grounds::of(named.chain(steps), fields, now)
     }
 
-    fn own_input(&self, now: &Values) -> Result<Values, No> {
+    fn own_input(&self, now: &Values, reasons: &mut Vec<No>) -> Values {
         let mut input = Values::new();
         for (name, limit) in &self.input {
             let value = match limit {
                 Limit::Is(value) => value.clone(),
                 Limit::Step { from, .. } => {
                     let Some(Value::Number(from)) = now.get(from) else {
-                        return Err(No::Input(name.clone()));
+                        reasons.push(No::Input(name.clone()));
+                        continue;
                     };
                     let next = limit.steps_to(*from);
                     if next == *from {
-                        return Err(No::NothingLeft);
+                        reasons.push(No::NothingLeft);
+                        continue;
                     }
                     Value::Number(next)
                 }
-                Limit::Within { .. } | Limit::Open => return Err(No::Input(name.clone())),
+                Limit::Within { .. } | Limit::Open => {
+                    reasons.push(No::Input(name.clone()));
+                    continue;
+                }
             };
             input.insert(name.clone(), value);
         }
-        Ok(input)
+        input
     }
 }
 
@@ -1124,10 +1397,10 @@ impl Limit {
     }
 }
 
-/// The words of the kind for the values of a choice.
+/// The words of the artifact type for the values of a choice.
 pub type ValueTitles = BTreeMap<String, String>;
 
-/// One input of an action, as its kind describes it.
+/// One input of an action, as its artifact type describes it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Input {
     pub name: String,
@@ -1294,7 +1567,7 @@ pub fn check_choice(choice: &Choice, inputs: &[Input], fields: &[Titled]) -> Res
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach<'a> {
     Everywhere,
-    /// Such as a repository, as its kind says it.
+    /// Such as a repository, as its artifact type says it.
     Place(&'a str),
     Project,
     Task,
@@ -1461,7 +1734,7 @@ pub fn shown(value: &Value, titles: &ValueTitles) -> String {
     }
 }
 
-/// The same in the middle of a sentence. The kind may have written "As one commit" for a list.
+/// The same in the middle of a sentence. The artifact type may have written "As one commit" for a list.
 fn within(value: &Value, titles: &ValueTitles) -> String {
     let said = shown(value, titles);
     let is_title = matches!(value, Value::Text(text) if titles.contains_key(text));
@@ -1478,7 +1751,7 @@ fn within(value: &Value, titles: &ValueTitles) -> String {
     }
 }
 
-/// `{name}` in a sentence of the kind stands for that input. An optional one that is not there is a
+/// `{name}` in a sentence of the artifact type stands for that input. An optional one that is not there is a
 /// dash.
 pub fn filled(sentence: &str, inputs: &[Input], given: &Values) -> String {
     let mut text = String::new();

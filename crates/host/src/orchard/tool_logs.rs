@@ -47,7 +47,10 @@ impl Orchard {
     /// Call it before the run's private folder goes. A log that cannot be kept stops nothing.
     pub(super) async fn keep_tool_log(&self, worker: &Worker) -> Reply<()> {
         // It can hold what a log says, and nothing of that is kept.
-        if matches!(self.standing(worker).await?.is_for, RunFor::Logs { .. }) {
+        if matches!(
+            self.standing(worker).await?.is_for,
+            RunFor::Logs { .. } | RunFor::ReviewRequest { .. }
+        ) {
             return Ok(());
         }
         if self.store.ended_well(worker).await? {

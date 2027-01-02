@@ -1,4 +1,4 @@
-//! What Orchard does to things outside. Each action is saved as running before the program of its kind
+//! What Orchard does to things outside. Each action is saved as running before the program of its artifact type
 //! starts, so after a crash everybody knows that it may have happened.
 
 use orchard_core::{RunFor, artifact::Values, needs_person::Action};
@@ -106,7 +106,7 @@ impl ActionBy {
     }
 }
 
-/// What the owner read before the yes, in the words of the kind at that time.
+/// What the owner read before the yes, in the words of the artifact type at that time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionWords {
     pub title: String,
@@ -123,7 +123,7 @@ pub struct ActionWords {
 pub struct NewAction<'a> {
     pub artifact: &'a str,
     pub action: &'a str,
-    /// The action of the kind that its program gets.
+    /// The action of the artifact type that its program gets.
     pub runs: &'a str,
     /// What the owner said about it.
     pub given: &'a Values,
@@ -201,7 +201,7 @@ pub struct Made<'a> {
     /// Only the creating action itself can give a receipt.
     pub direct: bool,
     pub theirs: &'a str,
-    /// Where its kind said that it is.
+    /// Where its artifact type said that it is.
     pub place: Option<&'a str>,
     pub title: &'a str,
     pub link: Option<&'a str>,
@@ -258,17 +258,17 @@ pub struct ActionView {
     /// The title of that artifact now.
     pub of: String,
     pub kind: String,
-    /// The ID that its kind gave the artifact.
+    /// The ID that its artifact type gave the artifact.
     pub theirs: String,
     pub action: String,
-    /// The action of the kind that its program got.
+    /// The action of the artifact type that its program got.
     pub runs: String,
     /// All that its program gets, also what the owner fixed.
     pub input: Values,
     /// What its program was told besides.
     pub settings: Values,
     pub version: String,
-    /// The files of its kind.
+    /// The files of its artifact type.
     pub digest: String,
     pub operation: Option<String>,
     pub words: ActionWords,
@@ -463,6 +463,18 @@ impl Store {
             rule: None,
         };
         if let Some(draft) = new.proposal {
+            let stale: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM artifact_actions
+                WHERE space=? AND id=? AND kept AND reading>?)",
+            )
+            .bind(tap.space)
+            .bind(draft)
+            .bind(new.reading)
+            .fetch_one(&mut *tx)
+            .await?;
+            if stale {
+                return Ok(Refusal::Outdated.into());
+            }
             is_answered(&mut tx, tap.space, draft, now).await?;
         }
         let id = match start.begin(&mut tx, by, now).await? {

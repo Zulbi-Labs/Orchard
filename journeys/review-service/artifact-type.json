@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "name": "cafe/review",
+  "version": "1.0.0",
+  "title": "Change",
+  "description": "A change at a made-up review service, in a folder.",
+  "command": ["node", "./main.mjs"],
+  "place": { "title": "Repository", "example": "github.com/cafe/shop" },
+  "finds": [{ "says": "Its address", "example": "https://github.com/cafe/shop/pull/1", "starts": ["https://github.com/"] }],
+  "fields": [
+    { "name": "state", "title": "State", "type": "choice", "values": ["open", "closed", "merged"] },
+    { "name": "draft", "title": "Still a draft", "type": "yes_no" },
+    { "name": "was_draft", "title": "Ever a draft", "type": "yes_no" },
+    { "name": "drafts_again", "title": "Times a draft again", "type": "number" },
+    { "name": "on_hold", "title": "On hold", "type": "yes_no" },
+    { "name": "held_by", "title": "What holds it", "type": "text" },
+    { "name": "against", "title": "People asking for changes", "type": "number" },
+    { "name": "checks", "title": "Checks", "type": "choice", "values": ["waiting", "passed", "failed"], "perVersion": true },
+    { "name": "approvals", "title": "People who approved what it is now", "type": "number", "perVersion": true },
+    { "name": "merge", "title": "Can it be merged", "type": "choice", "values": ["ready", "not_allowed_yet"], "perVersion": true }
+  ],
+  "draft": { "field": "draft", "ever": "was_draft", "again": "drafts_again", "ends": "make_ready" },
+  "merge": {
+    "hold": "on_hold",
+    "heldBy": "held_by",
+    "unopposed": [{ "field": "against", "atMost": 0 }],
+    "checked": [{ "field": "checks", "is": "passed" }],
+    "reviewed": [{ "field": "approvals", "atLeast": 1 }]
+  },
+  "entries": [{ "name": "comment", "title": "Comment" }, { "name": "line_comment", "title": "Comment on a line" }],
+  "events": [
+    { "name": "checks_passed", "says": "The checks passed", "when": { "field": "checks", "becomes": "passed" }, "suggests": "wake" },
+    { "name": "checks_failed", "says": "A check failed", "when": { "field": "checks", "becomes": "failed" }, "suggests": "wake" },
+    { "name": "comment_written", "says": "Somebody wrote a comment", "when": { "entry": "comment" }, "suggests": "wake" }
+  ],
+  "actions": [
+    {
+      "name": "make_ready",
+      "title": "Make ready for review",
+      "says": "Says that it is no draft any more.",
+      "input": [],
+      "asksBefore": true,
+      "changes": "It is ready for review.",
+      "protects": "Its commit is the one that you saw.",
+      "possibleIf": [{ "field": "draft", "is": true }],
+      "sets": ["draft"],
+      "seenByOthers": true,
+      "canBeUndone": true
+    },
+    {
+      "name": "merge",
+      "effect": "merge",
+      "title": "Merge",
+      "says": "Takes it into the target branch.",
+      "input": [],
+      "asksBefore": true,
+      "changes": "It is merged.",
+      "protects": "Its commit is the one that you saw.",
+      "possibleIf": [{ "field": "state", "is": "open" }],
+      "always": [{ "field": "merge", "is": "ready" }],
+      "sets": ["state"],
+      "seenByOthers": true,
+      "canBeUndone": false
+    },
+    {
+      "name": "request_review",
+      "title": "Ask for a review",
+      "says": "Asks people to look at it.",
+      "input": [],
+      "asksBefore": true,
+      "changes": "Somebody is asked to look at it.",
+      "protects": "Its commit is the one that you saw.",
+      "possibleIf": [{ "field": "state", "is": "open" }],
+      "seenByOthers": true,
+      "canBeUndone": false
+    },
+    {
+      "name": "deploy",
+      "title": "Deploy",
+      "says": "Brings the target branch to everybody.",
+      "input": [],
+      "asksBefore": true,
+      "changes": "Everybody has it.",
+      "protects": "Nothing.",
+      "seenByOthers": true,
+      "canBeUndone": false
+    }
+  ],
+  "creates": {
+    "from": "commit",
+    "title": "Open",
+    "says": "Opens it.",
+    "input": [
+      { "name": "title", "title": "Title", "type": "text" },
+      { "name": "text", "title": "Text", "type": "long_text" },
+      { "name": "draft", "title": "As a draft", "type": "yes_no" }
+    ],
+    "changes": "It is open.",
+    "seenByOthers": true,
+    "canBeUndone": false
+  },
+  "reaches": ["Only a folder."]
+}

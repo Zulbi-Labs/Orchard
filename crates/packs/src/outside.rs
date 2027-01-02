@@ -1,5 +1,5 @@
 //! Answers the requests of one step of a case, as they were recorded. Nothing goes to the outside.
-//! `check-kind` and the journeys of the Host use it.
+//! `check-artifact-type` and the journeys of the Host use it.
 
 use std::{
     collections::BTreeMap,

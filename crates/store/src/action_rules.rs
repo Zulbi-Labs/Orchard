@@ -1,15 +1,15 @@
-//! Who may trigger an action of a kind without a tap, as the owner set it. Everything that decides it is
+//! Who may trigger an action of an artifact type without a tap, as the owner set it. Everything that decides it is
 //! read in the step that saves the action as running, so a crash cannot make a rule act twice.
 
 use std::collections::BTreeMap;
 
 use orchard_core::{
     artifact::{
-        Asker, Choice, Condition, DraftKept, Drafted, Field, Grounds, Limit, No, Of, Reading,
-        Standing, Test, Value, Values, Who,
+        Asker, Choice, Condition, Decision, DraftKept, Drafted, Field, Grounds, Limit, No, Of,
+        Reading, Reason, Standing, Test, Value, Values, Who,
     },
     effective::{Again, Effect},
-    merging::{Merging, Place as MergePlace},
+    merging::{InOrchard, Merging, Place as MergePlace},
     needs_person::{Action, Does, strictest},
     request::Unmet,
 };
@@ -21,7 +21,7 @@ use crate::{
     artifact_access::decide,
     artifact_actions::{ActionWords, done_since},
     artifacts::{OfKind, to_json, value_of, values, values_json},
-    came_back::{ByItself, CameBack, asked_there, came_back, still_asks},
+    came_back::{ByItself, CameBack, asked_there, came_back, rest_for, still_asks},
     commands::{Refusal, Tap, Tapped, Touches},
     drafted::{HAS_YES, kept_of},
     holds::{MergeBy, Start, merge_gate, merging, says_now},
@@ -61,7 +61,7 @@ pub struct NewRule<'a> {
     pub choice: Option<&'a Choice>,
     /// The whole rule in words. Each action that it allows keeps them.
     pub says: &'a str,
-    /// The files of the kind on screen.
+    /// The files of the artifact type on screen.
     pub digest: &'a str,
     /// The number of the rule for this place on screen, and 0 if there was none.
     pub was: i64,
@@ -85,9 +85,32 @@ pub struct RuleView {
     pub at: i64,
 }
 
+impl OfKind {
+    /// The rows this artifact can affect, including actions with no rule.
+    pub fn task_actions(&self, name: &str) -> impl Iterator<Item = Action> {
+        self.acts
+            .keys()
+            .flat_map(move |action| what_it_is((name, self), action, &Values::new()))
+    }
+}
+
+impl RuleView {
+    pub fn actions(&self, kind: &OfKind) -> Vec<Action> {
+        what_it_is(
+            (&self.kind, kind),
+            &self.action,
+            &self.choice.says_already(),
+        )
+    }
+}
+
 /// A rule, and how things stand for it at one artifact that is linked to one task.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleHere {
+    pub moved: bool,
+    pub source: Option<(InOrchard, String)>,
+    pub unreadable: bool,
+    pub draft: DraftKept,
     pub rule: RuleView,
     pub task: String,
     pub standing: Standing,
@@ -101,6 +124,7 @@ pub struct RuleHere {
     pub next_try: Option<String>,
     /// The task came back, so the rule asks the owner first.
     pub came_back: Option<CameBack>,
+    pub rests_until_change: bool,
     /// See [`NotNow::AskedOwner`].
     pub asked_owner: bool,
     /// But something new was read since, so it can want something else by now.
@@ -126,6 +150,115 @@ pub enum MergeWhen {
 }
 
 impl RuleHere {
+    fn rights(&self, decision: &mut Decision) {
+        decision.add(
+            self.came_back.is_some(),
+            if self.rests_until_change {
+                Reason::Unlisted
+            } else {
+                Reason::AsksFirst
+            },
+        );
+        decision.add(self.moved, Reason::Moved);
+        decision.add(self.needs.is_some(), Reason::ProjectLimit);
+        decision.add(self.asked_owner && !self.asks_anew, Reason::Question);
+        if self.standing.unplaced && self.access == RuleAccess::Owner {
+            decision.add(true, Reason::Unplaced);
+        } else {
+            decision.add(self.access != RuleAccess::Allowed, Reason::Access);
+        }
+    }
+
+    pub fn without_owner(&self) -> bool {
+        let mut decision = Decision::default();
+        self.rights(&mut decision);
+        decision.reasons.is_empty()
+    }
+
+    fn at_stop(&self, kind: &OfKind, merging: Merging) -> Decision {
+        let part = kind
+            .later(&self.rule.action)
+            .and_then(|one| one.later.part.as_deref());
+        let mut decision = self.rule.choice.decision(
+            Standing {
+                merging,
+                ..self.standing
+            },
+            &self.fields,
+            part,
+        );
+        self.rights(&mut decision);
+        decision
+    }
+
+    pub fn decision(&self, kind: &OfKind, merging: Merging) -> Decision {
+        // The first stop alone cannot tell whose hold it is.
+        if merging == self.standing.merging
+            && let Some((here, _)) = &self.source
+            && let Some(of) = &kind.merge
+        {
+            let mut decision = self.at_stop(kind, Merging::Free);
+            decision.at_source(of, &self.fields, *here);
+            return decision;
+        }
+        self.at_stop(kind, merging)
+    }
+
+    /// Both the task and an approval count every wait that can clear without a tap.
+    pub fn automatic_decision(&self, kind: &OfKind) -> Decision {
+        let mut decision = self.decision(kind, self.standing.merging);
+        decision.add(self.unreadable, Reason::Unreadable);
+        // Losing a reading does not undo a known draft.
+        decision.add(
+            self.unreadable && self.draft.was && !self.draft.yes,
+            Reason::Draft,
+        );
+        decision
+    }
+
+    /// What can act without another yes. A rule still applies after it has
+    /// acted on this version or while it waits for its conditions.
+    pub fn actions_without_owner(&self, kind: &OfKind) -> Vec<Action> {
+        let choice = &self.rule.choice;
+        let asker = match choice.who {
+            Who::Owner => return vec![],
+            Who::ByItself => {
+                return if self.automatic_decision(kind).armed() {
+                    self.rule.actions(kind)
+                } else {
+                    vec![]
+                };
+            }
+            Who::Lead => Asker::Lead,
+            Who::Worker => Asker::Worker,
+        };
+        if !self.without_owner() {
+            return vec![];
+        }
+        let may = choice.allows(
+            asker,
+            &choice.says_already(),
+            &self.fields,
+            self.standing,
+            None,
+        );
+        match may {
+            Ok(_)
+            | Err(
+                No::Already
+                | No::AtWork
+                | No::Condition(_)
+                | No::TooSoon
+                | No::Pause
+                | No::Input(_),
+            ) => {}
+            Err(No::Merging(_)) if matches!(self.merge_when(kind), Some(when) if when != MergeWhen::Owner) =>
+                {}
+            Err(_) => return vec![],
+        }
+        self.rule.actions(kind)
+    }
+
     pub fn owner_next(
         rules: &[Self],
         kind: &OfKind,
@@ -148,7 +281,7 @@ impl RuleHere {
             .any(|name| matches!(self.fields.get(*name), Some(Value::Number(n)) if *n > 0.))
     }
 
-    /// A review in Orchard can already satisfy the kind, but never replaces
+    /// A review in Orchard can already satisfy the artifact type, but never replaces
     /// a condition on approvals that the owner put on the rule itself.
     pub fn unrequested_approval<'a>(
         &'a self,
@@ -177,46 +310,49 @@ impl RuleHere {
 
     /// A preview does not change the standing that permits the act.
     pub fn merge_when_after(&self, kind: &OfKind, after: Merging) -> Option<MergeWhen> {
-        if self.access != RuleAccess::Allowed
-            || self.rule.action != "merge"
-            || self.needs.is_some()
-            || self.came_back.is_some()
-            || self.asked_owner && !self.asks_anew
+        if self.rule.action != "merge"
             || after == self.standing.merging && after != Merging::Free && !self.merges_by_itself
         {
             return None;
         }
+        // Home asks for the next step. During a push, only the next reading
+        // can tell what will still stand in the way of the new commit.
+        let decision = self.at_stop(kind, after);
+        if !decision
+            .reasons
+            .iter()
+            .all(|why| why.waits_on_this_version())
+        {
+            return (decision
+                .reasons
+                .iter()
+                .filter(|why| !why.waits_on_this_version())
+                .copied()
+                .eq([Reason::ReviewInOrchard]))
+            .then_some(MergeWhen::Owner);
+        }
         let choice = &self.rule.choice;
-        let part = kind
-            .later("merge")
-            .and_then(|one| one.later.part.as_deref());
-        let may = choice.allows(
-            Asker::Orchard,
-            &Values::new(),
-            &self.fields,
-            Standing {
-                merging: Merging::Free,
-                paused: false,
-                ..self.standing
-            },
-            part,
-        );
         let checks = self.fields.get("checks");
-        let by_rule = match may {
-            Ok(_) => MergeWhen::Now,
-            Err(No::Pause | No::TooSoon) => MergeWhen::Retry,
-            Err(No::Condition(_)) => {
-                if matches!(checks, Some(Value::Text(value)) if value == "none")
-                    && choice.conditions.iter().any(|condition| {
-                        matches!(&*condition.of.key(), "checks" | "checks_ended_well")
-                            && condition.holds(&self.fields) != Some(true)
-                    })
-                {
-                    return None;
-                }
-                MergeWhen::Conditions
+        // Home describes the next step now. A warning at approval also covers
+        // rules that have no next step until a new reading arrives.
+        let by_rule = if decision
+            .reasons
+            .iter()
+            .any(|why| matches!(why, Reason::Retry | Reason::Time | Reason::AtWork))
+        {
+            MergeWhen::Retry
+        } else if decision.reasons.contains(&Reason::Condition) {
+            if matches!(checks, Some(Value::Text(value)) if value == "none")
+                && choice.conditions.iter().any(|condition| {
+                    matches!(&*condition.of.key(), "checks" | "checks_ended_well")
+                        && condition.holds(&self.fields) != Some(true)
+                })
+            {
+                return None;
             }
-            _ => return None,
+            MergeWhen::Conditions
+        } else {
+            MergeWhen::Now
         };
         match after {
             Merging::Free => Some(by_rule),
@@ -275,7 +411,7 @@ pub struct ByRule<'a> {
     pub kind: &'a OfKind,
     /// Its source can recognize a second try of the same one by this.
     pub operation: &'a str,
-    /// All that its program gets for this input and version, and the words of the kind for that, or why
+    /// All that its program gets for this input and version, and the words of the artifact type for that, or why
     /// it does not take that.
     pub words: &'a (dyn Fn(&Values, &str) -> Sent + Sync),
 }
@@ -323,7 +459,7 @@ pub enum NotNow {
     /// stays so when it needs no person any more.
     AskedOwner,
     NeedsAccess,
-    /// The kind does not take this input.
+    /// The artifact type does not take this input.
     Input(String),
     Rule(No),
 }
@@ -534,6 +670,7 @@ fn grounds(text: &str) -> Result<Grounds> {
 
 /// The last reading, as far as a rule can rest on it.
 struct Now {
+    moved: bool,
     kind: String,
     look: i64,
     /// Without any field if nobody could read it the last time, because then nobody knows them.
@@ -809,6 +946,33 @@ impl Store {
         kind: &OfKind,
         now: i64,
     ) -> Result<Vec<RuleHere>> {
+        Self::rules_for_card(tx, space, artifact, kind, now, false).await
+    }
+
+    /// What releasing a hold may allow without another tap, if the source returns to its previous place.
+    pub async fn merges_on_return(
+        &self,
+        space: &str,
+        artifact: &str,
+        kind: &OfKind,
+        now: i64,
+    ) -> Result<Vec<RuleHere>> {
+        let mut tx = self.0.begin().await?;
+        let rules = Self::rules_for_card(&mut tx, space, artifact, kind, now, true).await?;
+        Ok(rules
+            .into_iter()
+            .filter(|r| r.merges_by_itself || r.merges_after_lower)
+            .collect())
+    }
+
+    async fn rules_for_card(
+        tx: &mut SqliteConnection,
+        space: &str,
+        artifact: &str,
+        kind: &OfKind,
+        now: i64,
+        returning: bool,
+    ) -> Result<Vec<RuleHere>> {
         let Some(there) = known(tx, space, artifact).await? else {
             return Ok(vec![]);
         };
@@ -840,17 +1004,17 @@ impl Store {
                 }
                 let says = rule.choice.says_already();
                 let of = (&rule, &says);
-                let standing = standing(tx, place, of, &there, kind, now).await?;
+                let (standing, source) = standing(tx, place, of, &there, kind, now).await?;
                 let next_try = match standing.last.and_then(|last| last.next_in) {
                     Some(0) => requests_outside::due(tx, (space, artifact, action), now).await?,
                     _ => None,
                 };
-                let came_back = match rule.choice.who {
+                let (came_back, rests_until_change) = match rule.choice.who {
                     Who::ByItself => {
                         let what = (ByItself::Act(artifact, action), rule.number);
-                        still_asks(tx, space, task, what).await?
+                        rest_for(tx, space, task, what).await?
                     }
-                    _ => came_back(tx, space, task).await?,
+                    _ => (came_back(tx, space, task).await?, false),
                 };
                 let here = (space, artifact, action.as_str());
                 let of = (&**task, &*rule.says);
@@ -882,26 +1046,32 @@ impl Store {
                     access.as_ref(),
                     None,
                 );
-                let may = answer(for_question(standing, access));
-                let after_hold = if merges
+                let asks = for_question(standing, access);
+                let may = answer(asks);
+                let after_hold = if (!there.moved || returning)
+                    && merges
                     && access == RuleAccess::Allowed
                     && standing.interrupted != Some(true)
                     && questions.always.is_none()
                     && came_back.is_none()
                     && !needs_answer
-                    && matches!(
-                        answer(Standing {
+                    && rule.choice.after_wait(
+                        Standing {
                             merging: Merging::Free,
-                            paused: false,
+                            unplaced: !returning && standing.unplaced,
                             ..standing
-                        }),
-                        Ok(_) | Err(No::Condition(_) | No::Pause | No::TooSoon | No::AtWork)
+                        },
+                        fields,
                     ) {
                     crate::holds::after_hold(tx, space, artifact, &there.reading.version).await?
                 } else {
                     None
                 };
                 all.push(RuleHere {
+                    moved: there.moved,
+                    source,
+                    unreadable: !there.readable,
+                    draft: there.draft,
                     access,
                     may,
                     merges_by_itself: after_hold == Some(MergePlace::Free),
@@ -909,6 +1079,7 @@ impl Store {
                     asked_owner: needs_answer,
                     asks_anew: needs_answer && !is_settled(&asked),
                     came_back,
+                    rests_until_change,
                     needs: questions.always,
                     asks_to_merge: questions.asks_to_merge,
                     next_try,
@@ -1180,6 +1351,11 @@ impl Store {
                         "Somebody holds this merge, or nobody can tell."
                     }
                 }
+                Err(NotNow::Rule(No::Unplaced)) => {
+                    crate::artifacts::place_rest_in(tx, space, what.artifact)
+                        .await?
+                        .unwrap_or("The place is unknown.")
+                }
                 Err(NotNow::Rule(No::Paused)) => "The project is paused.",
                 Err(NotNow::NeedsPerson(_)) => "You chose that this needs a person here.",
                 Err(NotNow::TaskIsOver) => "The task or its initiative ended.",
@@ -1441,8 +1617,11 @@ async fn last_permission(
         ));
     }
     if by_rule {
+        if let Some(why) = crate::artifacts::place_rest_in(tx, space, &artifact).await? {
+            return Ok(Err(why));
+        }
         let now = says_now(tx, space, &artifact).await?;
-        let free = merging(tx, here, of_kind, what, (&version, &now)).await?;
+        let (free, _) = merging(tx, here, of_kind, what, (&version, &now)).await?;
         match free {
             Merging::Free => {}
             Merging::Held => return Ok(Err("Somebody holds this merge.")),
@@ -1965,7 +2144,7 @@ async fn allowed(
         None => rule.choice.says_already(),
         Some(_) => wants.clone(),
     };
-    let standing = standing(tx, place, (&rule, &says), &there, wanted.kind, now).await?;
+    let (standing, _) = standing(tx, place, (&rule, &says), &there, wanted.kind, now).await?;
     let outcome = wanted.kind.later(place.action);
     let part = outcome.and_then(|one| one.later.part.as_deref());
     let fields = &there.reading.fields;
@@ -2132,7 +2311,7 @@ impl From<NotNow> for Not {
     }
 }
 
-/// All that this action of a kind counts as, see [`Does::all`].
+/// All that this action of an artifact type counts as, see [`Does::all`].
 pub(crate) fn what_it_is(kind: (&str, &OfKind), action: &str, says: &Values) -> Vec<Action> {
     effects(kind, action, says, None)
 }
@@ -2168,6 +2347,19 @@ fn effects(
     if act.is_some_and(|one| one.effect == Effect::Merge) && !all.contains(&Action::Merge) {
         all.push(Action::Merge);
     }
+    if !all.is_empty()
+        && let Some(act) = act
+    {
+        if kind.ends_draft(&act.runs) {
+            all.push(Action::Ready);
+        } else if act.effect != Effect::Merge && !all.contains(&Action::Flag) {
+            all.push(if crate::artifact_access::plain_words(kind, action, says) {
+                Action::Comment
+            } else {
+                Action::Change
+            });
+        }
+    }
     all
 }
 
@@ -2191,7 +2383,7 @@ pub(crate) async fn rule_questions(
     })
 }
 
-async fn needs_at(
+pub(crate) async fn needs_at(
     tx: &mut SqliteConnection,
     space: &str,
     about: About<'_>,
@@ -2204,7 +2396,7 @@ async fn needs_at(
     Ok(strictest(all.into_iter().map(|one| (one.level, one))).map(|(_, one)| one))
 }
 
-/// Questions to the owner from before Orchard wrote down what they do. Only their kind can tell all of it.
+/// Questions to the owner from before Orchard wrote down what they do. Only their artifact type can tell all of it.
 pub(crate) async fn name_older(
     tx: &mut SqliteConnection,
     space: &str,
@@ -2436,7 +2628,7 @@ async fn ask_owner(
 /// task ends the right of the Lead and of the worker. What the owner lets happen by itself goes on,
 /// because a merge often can only happen then. It ends with a dropped task, a complete initiative and a
 /// design that left out the change that this is the pull request of.
-async fn is_over(
+pub(crate) async fn is_over(
     tx: &mut SqliteConnection,
     space: &str,
     (task, artifact): (&str, &str),
@@ -2477,7 +2669,7 @@ async fn is_accepted(tx: &mut SqliteConnection, space: &str, task: &str) -> Resu
 
 async fn known(tx: &mut SqliteConnection, space: &str, artifact: &str) -> Result<Option<Now>> {
     let row = sqlx::query(&format!(
-        "SELECT kind, kept, version, fields, (gone=0 AND why IS NULL AND read_at IS NOT NULL) AS readable,
+        "SELECT kind, kept, version, fields, place, place_before, (gone=0 AND why IS NULL AND read_at IS NOT NULL) AS readable,
             link, was_draft, drafted_again, {HAS_YES}
         FROM artifacts a WHERE space=? AND id=?"
     ))
@@ -2488,6 +2680,7 @@ async fn known(tx: &mut SqliteConnection, space: &str, artifact: &str) -> Result
     let Some(row) = row else { return Ok(None) };
     let readable = row.try_get("readable")?;
     Ok(Some(Now {
+        moved: crate::place_rest(&crate::artifacts::place_of(&row)?).is_some(),
         kind: row.try_get("kind")?,
         look: row.try_get("kept")?,
         draft: kept_of(&row)?,
@@ -2562,7 +2755,7 @@ async fn standing(
     there: &Now,
     kind: &OfKind,
     now: i64,
-) -> Result<Standing> {
+) -> Result<(Standing, Option<(InOrchard, String)>)> {
     let Place {
         space,
         project,
@@ -2612,29 +2805,33 @@ async fn standing(
     .bind(now)
     .fetch_optional(&mut *tx)
     .await?;
-    Ok(Standing {
-        interrupted,
-        last,
-        at_work: at_work.is_some(),
-        confirmed,
-        ends_draft: (kind.acts.get(action)).is_some_and(|act| kind.ends_draft(&act.runs)),
-        drafted: Drafted::of(kind.draft.as_ref(), &there.reading.fields, there.draft),
-        merging: merging(
-            tx,
-            (space, artifact),
-            (&there.kind, kind),
-            (action, says),
-            (&there.reading.version, &there.reading.fields),
-        )
-        .await?,
-        paused,
-        rests: (kind.acts.get(action)).is_none_or(|act| act.digest != rule.digest),
-        unplaced: (kind.acts.get(action)).is_some_and(|act| act.may_differ),
-        acted_on_version,
-        same_grounds: same_grounds(tx, place, rule, there, kind).await?,
-        last_ago: before.map(|before| now - before),
-        in_a_row,
-    })
+    let (merging, source) = merging(
+        tx,
+        (space, artifact),
+        (&there.kind, kind),
+        (action, says),
+        (&there.reading.version, &there.reading.fields),
+    )
+    .await?;
+    Ok((
+        Standing {
+            interrupted,
+            last,
+            at_work: at_work.is_some(),
+            confirmed,
+            ends_draft: (kind.acts.get(action)).is_some_and(|act| kind.ends_draft(&act.runs)),
+            drafted: Drafted::of(kind.draft.as_ref(), &there.reading.fields, there.draft),
+            merging,
+            paused,
+            rests: (kind.acts.get(action)).is_none_or(|act| act.digest != rule.digest),
+            unplaced: there.moved || (kind.acts.get(action)).is_some_and(|act| act.may_differ),
+            acted_on_version,
+            same_grounds: same_grounds(tx, place, rule, there, kind).await?,
+            last_ago: before.map(|before| now - before),
+            in_a_row,
+        },
+        source,
+    ))
 }
 
 /// The owner does what a rule could do here by itself. For that rule it is the same as if it had done
@@ -2853,6 +3050,31 @@ async fn end(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_comment_on_the_supplied_pull_request_also_counts_as_a_reply() {
+        let mut kind = OfKind::default();
+        let comment = crate::CanAct {
+            effect: Effect::Comment,
+            accepts_words: true,
+            digest: String::new(),
+            runs: "comment".into(),
+            fixed: Values::new(),
+            who: None,
+            later: None,
+            may_differ: false,
+        };
+        kind.acts.insert("comment".into(), comment);
+        for (name, other) in [
+            ("orchard/pull-request", Action::Answer),
+            ("cafe/pull", Action::Outside),
+        ] {
+            assert_eq!(
+                what_it_is((name, &kind), "comment", &Values::new()),
+                [other, Action::Comment]
+            );
+        }
+    }
 
     #[test]
     fn a_rule_from_before_reads_and_writes_as_it_was() -> Result<()> {

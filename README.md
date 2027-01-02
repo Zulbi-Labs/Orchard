@@ -71,7 +71,7 @@ Orchard starts the tool that you installed, with your own sign-in, and never cop
 | Works | Not yet |
 |---|---|
 | A task from the brief to an accepted branch, with checks, questions, and reviews by a second agent | Windows, and use from a phone. Another computer reaches Orchard only [through SSH](docs/start-on-linux.md#4-open-it-on-your-laptop). |
-| [Opening a pull request](docs/decisions/014-publishing.md) with a tap, and [following it](kinds/pull-request/README.md) and its deployment | An installer, releases, and updates by itself |
+| [Opening a pull request](docs/decisions/014-publishing.md) with a tap, and [following it](artifact-types/pull-request/README.md) and its deployment | An installer, releases, and updates by itself |
 | Work that goes on after Orchard was killed, and [the way back](docs/start-on-linux.md#go-back-to-the-older-orchard) to an older version | More than one person |
 | [A schedule](docs/decisions/020-rollout.md) for a feature flag, so far only with flags and numbers in files | Counting what an account costs that is paid by use |
 | [Your own workflows and types of artifacts](docs/use-it.md#add-your-own) | Proof with a real Jira or Slack. Both were only tried against stand-ins. |

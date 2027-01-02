@@ -81,6 +81,7 @@ test("one yes starts the Lead’s short plan even if its answer is lost", async 
 
   const list = { message: 1, why: "The bell wakes people.", tasks: [{
     key: "quiet", title: "Quiet hours", outcome: "At night nothing rings.", workflow: "engineering/small-change", waits: [],
+    askMe: [{ step: "Implement", actions: ["answer"] }],
     design: { text: QUIET_PLAN, accept: true }, starts: { account: "stand-in", phases: ["Implement", "Verify", "Review"] },
   }] };
   orchard.script("lead", `call take_messages {}\ncall propose_tasks ${JSON.stringify(list)}\ncall reply_to_owner {"answers": 1, "text": "The plan is ready."}\ncall finish {"note": "Proposed one"}\nfinish\n`);
@@ -93,6 +94,11 @@ test("one yes starts the Lead’s short plan even if its answer is lost", async 
   await page.goto(`${orchard.url}#/projects/${project}/proposal`);
   const task = page.getByRole("region", { name: "Quiet hours" });
   await expect(task).toContainText("Small change: Build (Implement, Verify, Review)");
+  const comparison = page.getByRole("region", { name: "Actions for this task" });
+  await expect(comparison.getByText("Reply · No limit", { exact: true }).first()).toBeVisible();
+  await expect(comparison.getByText("Reply · Ask me · This task", { exact: true }).first()).toBeVisible();
+  await comparison.getByText("All steps and actions").click();
+  await expect(comparison.getByText("Merge · No limit", { exact: true })).toBeVisible();
   for (const line of QUIET_PLAN.split("\n").filter((line) => line && !line.startsWith("#"))) {
     await expect(task.getByText(line.replace(/^- /, ""), { exact: true }).first()).toBeVisible();
   }
@@ -101,5 +107,7 @@ test("one yes starts the Lead’s short plan even if its answer is lost", async 
   await loses(page, orchard, path, () => page.getByRole("button", { name: "Accept and start when ready" }).click());
   await page.getByRole("main").getByRole("link", { name: "Quiet hours" }).first().click();
   await expect(page.getByRole("article", { name: "Which clock counts?" })).toBeVisible();
+  await expect(comparison.getByText("Reply · Ask me · This task", { exact: true }).first()).toBeVisible();
+  expect(orchard.sent().find((one) => one.path === path)?.body.limits).toHaveLength(1);
   expect(orchard.sent().filter((one) => one.path === path || one.path.endsWith("/approve") || one.path.endsWith("/start"))).toHaveLength(1);
 });

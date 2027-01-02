@@ -15,7 +15,13 @@ use std::{
 use serde_json::{Value, json};
 
 use super::*;
-use crate::common::alone::is_alone_in_a_network;
+
+fn is_alone_in_a_network(test: &str, own: &str, hosts: &Path) -> bool {
+    if !own.is_empty() && !common::alone::inside() {
+        check_host();
+    }
+    common::alone::is_alone_in_a_network(test, own, hosts)
+}
 
 const SECOND: Duration = Duration::from_secs(1);
 

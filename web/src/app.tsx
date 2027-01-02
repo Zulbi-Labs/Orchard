@@ -56,7 +56,7 @@ export function Shell({ panel, room, children }: { panel: Panel | undefined; roo
   const work = useWork();
   const wide = useWide("(min-width: 40rem)");
   const target = newTaskIn(work, here);
-  const kinds = useRead(path[0] === "kinds" && path[1] !== undefined ? read.kinds : undefined).value;
+  const kinds = useRead((path[0] === "artifact-types" || path[0] === "kinds") && path[1] !== undefined ? read.kinds : undefined).value;
   const packs = useRead(path[0] === "packs" && path[1] !== undefined ? read.packs : undefined).value;
   const steps = whereIs(path, work, kinds?.attached, packs?.flatMap(({ workflows }) => workflows));
   useEffect(() => () => voice.troubles.set(undefined), [place, voice]);
@@ -131,7 +131,7 @@ function placeOf([first = "", id, more]: string[]): Here {
   if (first === "initiatives") return { page: "initiatives", initiative: id };
   if (first === NEW) return { page: "new-task" };
   if (first === "threads") return id === undefined || id === "new" ? { page: "new-thread" } : { page: "thread", thread: id };
-  if (first !== "projects") return { page: ["accounts", "packs", "kinds", "connected-tools"].includes(first) ? "settings" : first };
+  if (first !== "projects") return { page: ["accounts", "packs", "artifact-types", "kinds", "connected-tools"].includes(first) ? "settings" : first };
   if (id === undefined) return { page: "settings" };
   return id === "new" ? { page: "new-project" } : { page: more === "new" ? "new-task" : "projects", project: id };
 }

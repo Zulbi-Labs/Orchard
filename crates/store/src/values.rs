@@ -85,9 +85,17 @@ pub(crate) fn last(text: &str, bytes: usize) -> &str {
 }
 
 /// The columns `project`, `task` and `rollout` of `phases`, which say it.
-pub(crate) type Whose = (Option<String>, Option<String>, Option<String>);
+pub(crate) type Whose = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
 
-pub(crate) fn is_for((project, task, rollout): Whose) -> RunFor {
+pub(crate) fn is_for((project, task, rollout, review_task): Whose) -> RunFor {
+    if let Some(task) = review_task {
+        return RunFor::ReviewRequest { task };
+    }
     match (project, task, rollout) {
         (Some(project), Some(task), _) => RunFor::Task { project, task },
         (Some(project), None, _) => RunFor::Lead { project },
@@ -236,6 +244,7 @@ impl PhaseFacts {
                 row.try_get("project")?,
                 row.try_get("task")?,
                 row.try_get("rollout")?,
+                row.try_get("review_task")?,
             )),
             publication: row.try_get("publication")?,
             started_from: row

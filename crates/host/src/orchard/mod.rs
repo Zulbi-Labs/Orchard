@@ -13,6 +13,7 @@ mod asks;
 mod before_upgrade;
 mod beforehand;
 mod begin;
+mod behind;
 mod brief;
 mod bundles;
 mod came_back;
@@ -61,6 +62,8 @@ mod readers;
 mod reading;
 mod repair;
 mod resolve_start;
+mod resume;
+mod review_requests;
 mod review_text;
 mod reviews;
 mod rollouts;
@@ -137,7 +140,7 @@ pub struct Options {
     pub own_pack: PathBuf,
     /// The folder of the `run-checks` extension.
     pub run_checks: PathBuf,
-    /// The kinds of artifacts that come with Orchard, one in each folder. It can be missing.
+    /// The artifact types that come with Orchard, one in each folder. It can be missing.
     pub own_kinds: PathBuf,
     /// `PATH` for agents and checks.
     pub path: String,
@@ -170,7 +173,7 @@ pub struct Parts {
     /// Why a run could not be finished, as its log says already.
     said: Mutex<HashSet<(Worker, String)>>,
     checks: checks::Checks,
-    /// Where the panels of the kinds are, as long as this Host runs.
+    /// Where the panels of the artifact types are, as long as this Host runs.
     panels: Panels,
     /// One at a time, so that a file which nothing shows in the end can be removed again.
     attaching: tokio::sync::Mutex<()>,
@@ -187,7 +190,7 @@ pub struct Parts {
     log_model_waits: Mutex<BTreeMap<String, beforehand::WaitReason>>,
     /// Something can be read now that could not be read before.
     look_soon: Notify,
-    /// Something happened that a kind may want to hear.
+    /// Something happened that an artifact type may want to hear.
     moments_soon: Notify,
     /// The projects whose new results Orchard looks at for the Lead.
     offering: checks::OneEach,
@@ -204,8 +207,8 @@ pub struct Parts {
     unsure: Mutex<HashMap<String, i64>>,
     creating: may_create::Tries,
     /// The changes that the owner accepts and sends with one tap, until the sending is on record.
-    accepting: Mutex<HashSet<String>>,
-    /// How often a kind did not find an opened one, and when it was asked last.
+    accepting: Mutex<Arc<sending::Accepting>>,
+    /// How often an artifact type did not find an opened one, and when it was asked last.
     linking: Mutex<HashMap<String, (u32, tokio::time::Instant)>>,
     /// How asking about each opened pull request went.
     followed: Mutex<HashMap<String, follow::Followed>>,
@@ -224,9 +227,9 @@ pub struct Parts {
     would_bring: Mutex<HashMap<String, newer::Asking>>,
     /// When a start of a task was tried for which a repository was too slow, until the next try.
     too_slow: Mutex<HashMap<(String, first::StartedBy), tokio::time::Instant>>,
+    /// A worker can stop before or after acceptance. Keep a wakeup even during removal.
+    forget_soon: Notify,
     /// Git locks a file while it makes a copy or reads a branch, and refuses a second one.
-    /// Held while conversations that are over are removed.
-    forgetting: tokio::sync::Mutex<()>,
     copies: tokio::sync::Mutex<HashMap<PathBuf, orchard_runner::Project>>,
     reading_head: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Shared by whoever looks into the folders of a project, and taken alone by the tap that deletes it.
@@ -491,7 +494,7 @@ impl Orchard {
             fits: Mutex::default(),
             would_bring: Mutex::default(),
             too_slow: Mutex::default(),
-            forgetting: tokio::sync::Mutex::default(),
+            forget_soon: Notify::new(),
             copies: tokio::sync::Mutex::default(),
             reading_head: Mutex::default(),
             looking: Mutex::default(),
@@ -535,6 +538,7 @@ impl Orchard {
             }
         });
         self.spawn(Self::look_after);
+        self.spawn(Self::watch_conversations);
         self.spawn(Self::start_what_is_approved);
         self.spawn(Self::tell_the_kinds);
         self.ask_tools(Ask::Often);
@@ -700,7 +704,7 @@ impl Orchard {
                     looking = Some(self.spawn(look));
                 }
                 self.forget_old_tool_logs().await;
-                self.spawn(|orchard| async move { orchard.forget_conversations().await });
+                self.forget_soon.notify_one();
                 if let Err(refusal) = self.settle_loose().await {
                     eprintln!(
                         "Unfinished runs could not be looked up: {}",

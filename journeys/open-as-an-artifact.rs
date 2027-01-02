@@ -1,9 +1,9 @@
 // Guards rights, tap, leaves, data: what is sent is opened once and never touches what is somebody else's
 // Runs with: slow rights
 // In Orchard: no, A local port, and to start a sandbox for a project's checks, and Node
-//! What the owner sends becomes an artifact of its task: opened by its kind or by `gh`, there only once
+//! What the owner sends becomes an artifact of its task: opened by its artifact type or by `gh`, there only once
 //! whatever stops on the way, and never something that belongs to somebody else. A folder stands in for
-//! GitHub, and the kind is a small one of a stranger that reads and writes there.
+//! GitHub, and the artifact type is a small one of a stranger that reads and writes there.
 
 #[allow(dead_code)]
 mod opening;
@@ -78,7 +78,7 @@ fn the_kind_opens_what_the_owner_agreed_to_and_the_task_has_it_once() {
     });
     assert_eq!(asked, question, "and it hears nothing else");
     assert_eq!(desk.by_gh(), 0);
-    // The owner's yes named this kind, so what they chose for it counts at once.
+    // The owner's yes named this artifact type, so what they chose for it counts at once.
     let linked = link(&orchard, &sent);
     assert_eq!(
         (&linked["confirmed"], &linked["by"]),
@@ -124,7 +124,7 @@ fn what_gh_opened_becomes_one_too_but_no_older_rule_acts_on_it() {
     for dump in [include_str!("from-41.sql"), include_str!("from-42.sql")] {
         let desk = Desk::new();
         let (task, project) = from_before(&desk, dump);
-        // The owner allows the kind and a rule, and only then Orchard looks for what nobody follows.
+        // The owner allows the artifact type and a rule, and only then Orchard looks for what nobody follows.
         let orchard = Orchard::start(&desk.place);
         agree(&orchard);
         merges_by_itself(&orchard, &project);
@@ -413,9 +413,9 @@ fn one_that_the_owner_took_off_before_orchard_found_it_stays_off() {
 fn with_two_kinds_that_can_the_one_that_the_owner_chose_has_it() {
     const FIRST: &str = "acme/pull";
     let desk = Desk::new();
-    let kinds = desk.place.data().join("kinds");
+    let kinds = desk.place.data().join("artifact-types");
     fs::create_dir(kinds.join("acme")).unwrap();
-    for file in ["kind.json", "main.mjs"] {
+    for file in ["artifact-type.json", "main.mjs"] {
         let says = fs::read_to_string(kinds.join("pull").join(file)).unwrap();
         fs::write(kinds.join("acme").join(file), says.replace(KIND, FIRST)).unwrap();
     }
@@ -515,11 +515,11 @@ fn a_kind_that_refuses_leaves_the_choice_of_another_way() {
     });
     let sent = orchard.task(&task)["pullRequest"].clone();
     assert_eq!((desk.by_gh(), desk.asked("create").len()), (1, 1));
-    // The owner read that it becomes one of this kind.
+    // The owner read that it becomes one of this artifact type.
     assert_eq!(link(&orchard, &sent)["confirmed"], true);
 }
 
-/// The kind may open for this task. Gives the project, the task and its path.
+/// The artifact type may open for this task. Gives the project, the task and its path.
 fn ready(desk: &Desk, orchard: &Orchard) -> (String, String, String) {
     agree(orchard);
     let (project, task) = finished_task(orchard, &desk.place);
@@ -588,7 +588,7 @@ fn opens_something_else(mode: &str, late: bool, says: &str) {
     }
 }
 
-/// Before the kind found it, somebody adds a commit to it, or takes theirs out again.
+/// Before the artifact type found it, somebody adds a commit to it, or takes theirs out again.
 fn changes_before_the_link(theirs_first: bool) {
     let desk = Desk::new();
     desk.set("kind-finds-nothing", true);
@@ -738,14 +738,14 @@ fn another_kind_does_not_take_the_place_of_the_one_that_the_owner_named() {
     const FIRST: &str = "acme/pull";
     let desk = Desk::new();
     desk.set("kind-finds-nothing", true);
-    let kinds = desk.place.data().join("kinds");
+    let kinds = desk.place.data().join("artifact-types");
     let orchard = Orchard::start(&desk.place);
     let (_, task, path) = ready(&desk, &orchard);
     orchard.tap(&path, &mine(&orchard.get(&path)));
     ended(&orchard, &task, 1);
     until("it was looked for", || !desk.asked("find").is_empty());
     fs::create_dir(kinds.join("acme")).unwrap();
-    for file in ["kind.json", "main.mjs"] {
+    for file in ["artifact-type.json", "main.mjs"] {
         let says = fs::read_to_string(kinds.join("pull").join(file)).unwrap();
         fs::write(kinds.join("acme").join(file), says.replace(KIND, FIRST)).unwrap();
     }
@@ -1166,7 +1166,9 @@ fn where_the_owner_hid_it_nobody_opens_one_in_its_place() {
     let hidden = |(code, why): (u16, String)| {
         assert_eq!(code, 422, "{why}");
         assert!(
-            why.contains("You hid “Open” of the kind Pull request for github.com/tide/timer"),
+            why.contains(
+                "You hid “Open” of the artifact type Pull request for github.com/tide/timer"
+            ),
             "{why}"
         );
     };
@@ -1269,7 +1271,7 @@ fn a_rule_that_begins_during_the_tap_needs_a_yes_of_its_own() {
     desk.is_there_once(&orchard, &task);
 }
 
-/// Another window changes how it is opened, after Orchard looked and before the kind is asked.
+/// Another window changes how it is opened, after Orchard looked and before the artifact type is asked.
 #[test]
 fn the_yes_is_for_how_it_was_opened_then() {
     let desk = Desk::new();
@@ -1289,7 +1291,7 @@ fn the_yes_is_for_how_it_was_opened_then() {
         tapped.join().unwrap();
     });
     let half = ended(&orchard, &task, 1);
-    let why = "How the kind Pull request opens it has changed since you sent this. Send it anew.";
+    let why = "How the artifact type Pull request opens it has changed since you sent this. Send it anew.";
     assert!(text(&half["problem"]).contains(why), "{half}");
     let finish = json!({ "shown": half["shown"] });
     let (code, no) = orchard.refused(&format!("{path}/finish"), &finish);
@@ -1313,7 +1315,7 @@ fn the_yes_is_for_how_it_was_opened_then() {
     );
 }
 
-/// The kind never says where it is, so what counts there could be something else. And GitHub calls the
+/// The artifact type never says where it is, so what counts there could be something else. And GitHub calls the
 /// repository by another name, so Orchard does not know which exception counts.
 #[test]
 fn where_nobody_knows_the_place_nothing_happens_by_itself() {
@@ -1472,7 +1474,7 @@ fn changes_on_the_way(
 
 #[test]
 fn what_changes_while_the_commit_is_on_its_way_counts() {
-    let hid = "You hid “Open” of the kind Pull request for github.com/tide/timer";
+    let hid = "You hid “Open” of the artifact type Pull request for github.com/tide/timer";
     changes_on_the_way(true, &|orchard, _| hides(orchard), hid);
     let gh = |orchard: &Orchard, project: &str| {
         opens(orchard, project, &at_github(), "gh");
@@ -1492,7 +1494,7 @@ fn what_changes_while_the_commit_is_on_its_way_counts() {
             json!({ HERE: {"settings": {"team": "Night shift"}} }),
         );
     };
-    let says = "How the kind Pull request opens it has changed since you sent this. Send it anew.";
+    let says = "How the artifact type Pull request opens it has changed since you sent this. Send it anew.";
     let (desk, orchard, task) = changes_on_the_way(true, &team, says);
     let path = pull_request(&task);
     orchard.tap(&path, &mine(&orchard.get(&path)));
@@ -1509,7 +1511,7 @@ fn what_the_owner_hid_stays_so_while_the_kind_rests() {
     let orchard = Orchard::start(&desk.place);
     let (project, task, path) = ready(&desk, &orchard);
     hides(&orchard);
-    let folder = desk.place.data().join("kinds/pull");
+    let folder = desk.place.data().join("artifact-types/pull");
     let change = |file: &str, text: &str| {
         let was = fs::read_to_string(folder.join(file)).unwrap();
         fs::write(folder.join(file), format!("{was}{text}")).unwrap();
@@ -1519,12 +1521,12 @@ fn what_the_owner_hid_stays_so_while_the_kind_rests() {
         let (code, no) = orchard.try_get(&path).unwrap();
         assert!(code == 422 && text(&no["message"]).contains(says), "{no}");
     };
-    refused("You hid “Open” of the kind Pull request");
+    refused("You hid “Open” of the artifact type Pull request");
     change("main.mjs", "\n// Newer");
-    refused("You hid “Open” of the kind Pull request");
-    let whole = change("kind.json", "}");
-    refused("You hid “Open a new one” of the kind cafe/pull");
-    fs::write(folder.join("kind.json"), whole).unwrap();
+    refused("You hid “Open” of the artifact type Pull request");
+    let whole = change("artifact-type.json", "}");
+    refused("You hid “Open a new one” of the artifact type cafe/pull");
+    fs::write(folder.join("artifact-type.json"), whole).unwrap();
 
     // One that the owner chose stands still too, and nobody takes its place.
     differs(
@@ -1535,7 +1537,7 @@ fn what_the_owner_hid_stays_so_while_the_kind_rests() {
     agree(&orchard);
     let kind = opens(&orchard, &project, &at_github(), KIND);
     change("main.mjs", "\n// Newer still");
-    refused("The files of the kind Pull request have changed.");
+    refused("The files of the artifact type Pull request have changed.");
     opens(&orchard, &project, &kind, "gh");
     orchard.tap(&path, &mine(&orchard.get(&path)));
     assert_eq!(ended(&orchard, &task, 1)["state"], "opened");
@@ -1586,7 +1588,7 @@ fn an_id_of_another_one_is_not_linked() {
     assert_eq!(link(&orchard, &sent)["confirmed"], true);
 }
 
-/// Orchard pushes with the sign-in of this folder, so the kind has to find the same one.
+/// Orchard pushes with the sign-in of this folder, so the artifact type has to find the same one.
 #[test]
 fn the_kind_signs_in_as_whoever_pushes() {
     let desk = Desk::new();

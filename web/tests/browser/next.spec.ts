@@ -136,6 +136,31 @@ test("Only accept stays under the pointer when the draft option arrives", async 
   await expect(draft).toBeVisible();
 });
 
+function earlierRequest(task: ReturnType<Orchard["mock"]["task"]>) {
+  task.pullRequest = {
+    shown: { id: "s-1", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-older", host: "github.com", repository: "tide/timer", base: "next", branch: "orchard/t-late", commit: "8fb29250",
+    title: task.title, sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false, notLinked: false, beforeYes: false, holdsAccepted: false, work: "8fb29250", number: 7, address: "https://github.com/tide/timer/pull/7",
+  };
+}
+
+test("Only accept leaves a repair for the owner to add to an earlier draft", async ({ page, orchard }) => {
+  lastResult(orchard);
+  const task = orchard.mock.task("t-late");
+  earlierRequest(task);
+  Object.assign(task.pullRequest!, { draft: true, beforeYes: true, allowedBy: "Approved design" });
+  await orchard.open("tasks/t-late");
+  await dock(page).getByRole("button", { name: "Other ways" }).click();
+  await tapRow(page.getByRole("menuitemradio", { name: "Only accept" }));
+  await dock(page).getByRole("button", { name: "Accept", exact: true }).click();
+  await isAt(page, "Pull request");
+  await expect(page.getByRole("main")).toContainText("What you accepted last is not in its pull request yet.");
+  const add = page.getByRole("button", { name: "Add latest commit" });
+  await expect(add).toBeVisible();
+  await add.click();
+  await expect(page.getByLabel("Commit title")).toBeVisible();
+  expect(orchard.sent().map(({ path }) => path)).toEqual(["/api/phases/t-late-build/result"]);
+});
+
 test("a menu opened before a pull request appeared cannot choose how to open one", async ({ page, orchard }) => {
   lastResult(orchard);
   const task = orchard.mock.task("t-late");
@@ -145,10 +170,7 @@ test("a menu opened before a pull request appeared cannot choose how to open one
   await ways.click();
   const draft = page.getByRole("menuitemradio", { name: "As a draft" });
   await expect(draft).toBeEnabled();
-  task.pullRequest = {
-    shown: { id: "s-1", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-older", host: "github.com", repository: "tide/timer", base: "next", branch: "orchard/t-late", commit: "8fb29250",
-    title: task.title, sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false, notLinked: false, beforeYes: false, work: "8fb29250", number: 7, address: "https://github.com/tide/timer/pull/7",
-  };
+  earlierRequest(task);
   orchard.mock.changed([task.id], [task.projectId]);
   await expect(accept(page)).toHaveText("Accept and send it to #7");
   await expect(draft).toBeDisabled();
@@ -177,7 +199,7 @@ test("an older pull request does not take the place of the next phase", async ({
   // The phase was sent to GitHub once and reopened since.
   orchard.mock.task("t-late").pullRequest = {
     shown: { id: "s", tries: 1 }, letBe: false, state: "opened", stands: "closed", resultId: "res-older", host: "github.com", repository: "tide/timer",
-    base: "next", branch: "orchard/t-late", commit: "8fb29250", title: "Late saves", sentAt: "2026-12-20T10:00:00Z", left: [], changed: false, onto: false, draft: false, notLinked: false, beforeYes: false, work: "8fb29250", number: 7,
+    base: "next", branch: "orchard/t-late", commit: "8fb29250", title: "Late saves", sentAt: "2026-12-20T10:00:00Z", left: [], changed: false, onto: false, draft: false, notLinked: false, beforeYes: false, holdsAccepted: false, work: "8fb29250", number: 7,
   };
   await orchard.open("tasks/t-late");
   await accept(page).click();

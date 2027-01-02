@@ -98,7 +98,7 @@ function stateOf({ state, icon, fields }: ArtifactSummary): ChipWords["state"] {
     if (at?.value === "merged") return { word: "Merged", tone: "good" };
     if (at?.value === "closed") return { word: "Closed", tone: "bad" };
   }
-  // A tracker has its own words for it, and the kind says what they mean.
+  // A tracker has its own words for it, and the artifact type says what they mean.
   const field = fieldOf(fields, "status") ?? at;
   if (!field) return undefined;
   const tone = field.tone ?? at?.tone;

@@ -186,7 +186,7 @@ pub struct CreateRule {
     pub kind: String,
     pub right: Right,
     pub says: String,
-    /// Stands for how this kind opened one there on screen.
+    /// Stands for how this artifact type opened one there on screen.
     pub digest: String,
     pub by: String,
     pub at: i64,
@@ -196,6 +196,7 @@ pub struct CreateRule {
 /// it is still the same.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToCreate {
+    pub kind: String,
     pub project: String,
     pub task: String,
     /// The change of the task that the result is of.
@@ -217,6 +218,10 @@ pub struct ToCreate {
 }
 
 impl ToCreate {
+    pub fn needs_owner(&self) -> bool {
+        self.needs.is_some() || self.came_back.is_some()
+    }
+
     /// A hidden way of opening stops every right. Only a right that needs a request
     /// also needs that request to describe the current way.
     pub fn opens_with(&self, how: Option<&str>) -> bool {
@@ -235,6 +240,7 @@ impl ToCreate {
 /// Why a right does not go on with what it began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stops {
+    Place(&'static str),
     Declined,
     /// The owner took it back, or gave another one.
     RuleEnded,
@@ -518,7 +524,7 @@ async fn stands(
     .await?;
     Ok(match (own, whole) {
         _ if dropped => WishState::Old(Old::Dropped),
-        _ if is_out => WishState::Old(Old::LeftOut),
+        _ if is_out && accepting.is_none() => WishState::Old(Old::LeftOut),
         _ if undone => WishState::Old(Old::NotAccepted),
         _ if newer => WishState::Old(Old::OtherRun),
         // The owner's no came first, and this run asked before it handed in the same files.
@@ -690,7 +696,7 @@ async fn rule(tx: &mut SqliteConnection, space: &str, project: &str) -> Result<O
 /// when they accepted that result. Both are of the one clock. Every step that a right takes asks this and
 /// [`needs`], and nothing else.
 const RIGHTS: &str = "SELECT * FROM (
-    SELECT t.space, t.project, t.task, t.line, t.result, t.files, t.turn, a.number, a.who,
+    SELECT t.space, t.project, t.task, t.line, t.result, t.files, t.turn, a.number, a.kind, a.who,
         max(coalesce(a.turn,0), coalesce((SELECT max(n.back) FROM create_wishes n
             WHERE n.space=t.space AND n.line=t.line),0),
             coalesce((SELECT max(e.ended_at) FROM needs_person e WHERE e.space=t.space
@@ -722,6 +728,7 @@ fn may(row: &SqliteRow, wish: Option<&WishView>, accepting: bool) -> Result<Opti
         return Ok(None);
     }
     Ok(Some(ToCreate {
+        kind: row.try_get("kind")?,
         project: row.try_get("project")?,
         task: row.try_get("task")?,
         line: row.try_get("line")?,
@@ -826,12 +833,12 @@ pub(crate) async fn due(
     }
     // For the preview only, supply the proposed final result in place of the view of
     // accepted work and look past the current pause. A pause delays dispatch without
-    // cancelling it. No decision, resumption or sending is written.
+    // cancelling it. The result can come from a change the proposed design restores.
+    // Only the preview includes that change before approval.
     let preview = if accepting.is_some() {
         "WITH task_results AS (
-            SELECT p.space, p.project, p.task, p.line, r.id AS result, r.files, r.rowid AS turn, l.out_by IS NOT NULL AS is_out
+            SELECT p.space, p.project, p.task, p.line, r.id AS result, r.files, r.rowid AS turn, 0 AS is_out
             FROM phases p JOIN results r ON r.space=p.space AND r.phase=p.id
-            JOIN lines l ON l.space=p.space AND l.id=p.line
             WHERE r.space=?1 AND p.task=?2 AND r.id=?3 AND p.designs=0
             AND r.superseded=0 AND (r.decision IS NULL OR r.decision='accepted')),
          pauses AS (SELECT * FROM main.pauses WHERE ended_at IS NOT NULL)"
@@ -1248,14 +1255,15 @@ impl Store {
             let there = view(&mut tx, space, &row).await?;
             return Ok(Wished::There(Box::new(there)));
         }
-        let sent: bool = sqlx::query_scalar(
+        let sent: bool = sqlx::query_scalar(&format!(
             "SELECT EXISTS (SELECT 1 FROM sendings s
-            LEFT JOIN task_results t ON t.space=s.space AND t.task=s.task AND t.result=s.result
+            LEFT JOIN task_results a ON {}
             LEFT JOIN results o ON o.space=s.space AND o.phase=?3 AND o.generation=?4
             WHERE s.space=?1 AND s.line=?2 AND s.state<>'set_aside' AND s.later IS NULL
             AND s.stood IS NOT 'closed'
-            AND (t.result IS NOT NULL OR s.by_design IS NOT NULL AND s.files=o.files))",
-        )
+            AND (a.result IS NOT NULL OR s.by_design IS NOT NULL AND s.files=o.files))",
+            crate::words::SENT_FOR
+        ))
         .bind(space)
         .bind(&line)
         .bind(&phase)
@@ -1439,7 +1447,7 @@ impl Store {
     }
 
     /// The owner says who may open something new in a project. Only for its one place, so there is no
-    /// exception for a task. `new` is the right, its sentence, the kind and its digest, and `None` leaves
+    /// exception for a task. `new` is the right, its sentence, the artifact type and its digest, and `None` leaves
     /// it to the owner's tap. `was` is the number on screen, and 0 if there was none.
     pub async fn set_create_rule(
         &self,

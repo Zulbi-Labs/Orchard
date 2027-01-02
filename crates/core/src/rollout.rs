@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use crate::{
     artifact::{Measured, Measurement},
-    block,
+    block, line,
 };
 
 const HOUR: i64 = 60 * 60_000;
@@ -31,7 +31,7 @@ pub const MOST_TRIES: i64 = 3;
 
 /// What stands for a source that is the owner.
 const ASK_ME: &str = "ask me";
-/// The only change that a task has so far.
+/// The unnamed change, or all changes for an approval from before schedules could name them.
 pub const THIS_CHANGE: &str = "this change";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,7 +40,7 @@ pub struct Schedule {
     pub text: String,
     /// As the design names it, such as the path of a file and a name in it.
     pub flag: String,
-    /// What its kind has to know besides the share, such as which variant people get.
+    /// What its artifact type has to know besides the share, such as which variant people get.
     pub with: Vec<(String, String)>,
     /// The changes that have to run before it opens.
     pub needs: Vec<String>,
@@ -105,6 +105,58 @@ pub enum CleanUp {
 /// Every flag that a design names. The error says in words what is missing, and such a design cannot be
 /// approved.
 pub fn named(design: &str) -> Result<Vec<Schedule>, String> {
+    resolve(design, false)
+}
+
+/// Reads a design whose existing approval can still say "this change" for several changes.
+/// That always means the whole task, even when the design omitted a change already merged.
+pub fn approved(design: &str) -> Result<Vec<Schedule>, String> {
+    resolve(design, true)
+}
+
+fn resolve(design: &str, approved: bool) -> Result<Vec<Schedule>, String> {
+    let mut schedules = blocks_of(design)?;
+    if schedules.is_empty() {
+        return Ok(schedules);
+    }
+    let changes = line::named(design)?;
+    for schedule in &mut schedules {
+        if schedule.needs == [THIS_CHANGE] && (approved || changes.len() <= 1) {
+            continue;
+        }
+        let mut wanted: BTreeSet<_> = schedule.needs.iter().map(String::as_str).collect();
+        if let Some(name) = wanted
+            .iter()
+            .find(|name| !changes.iter().any(|one| one.name == **name))
+        {
+            let names: Vec<_> = changes.iter().map(|one| one.name.as_str()).collect();
+            let choices = if names.is_empty() {
+                THIS_CHANGE.into()
+            } else {
+                names.join(", ")
+            };
+            return Err(format!(
+                "The schedule of “{}” cannot use “{name}”. Choose from {choices}.",
+                schedule.flag
+            ));
+        }
+        // Each change stands only on one above it, so one walk back reaches every prerequisite.
+        let mut needs = Vec::new();
+        for change in changes.iter().rev() {
+            if wanted.contains(change.name.as_str()) {
+                needs.push(change.name.clone());
+                if let Some(on) = &change.stands_on {
+                    wanted.insert(on);
+                }
+            }
+        }
+        needs.reverse();
+        schedule.needs = needs;
+    }
+    Ok(schedules)
+}
+
+fn blocks_of(design: &str) -> Result<Vec<Schedule>, String> {
     let blocks = block::all(design, &SCHEDULE)?;
     let all: Vec<Schedule> = blocks
         .iter()
@@ -189,11 +241,16 @@ impl Schedule {
         if names.len() != with.len() {
             return Err(wrong(format!("“{WITH}” names the same thing twice.")));
         }
-        let needs = one(NEEDS)?;
-        if needs != THIS_CHANGE {
-            return Err(wrong(format!(
-                "“{NEEDS}” can only be “{THIS_CHANGE}” so far, because a task has one."
-            )));
+        let needs: Vec<_> = one(NEEDS)?.split(',').map(str::trim).collect();
+        if needs != [THIS_CHANGE] {
+            let mut seen = BTreeSet::new();
+            for name in &needs {
+                if !line::is_name(name) || *name == "nothing" || !seen.insert(name) {
+                    return Err(wrong(format!(
+                        "“{NEEDS}” takes each change name once, separated by commas. Check “{name}”."
+                    )));
+                }
+            }
         }
         let runs_in = Some(one(RUNS_IN)?).filter(|value| *value != ASK_ME);
         let steps = steps(one(STEPS)?).map_err(wrong)?;
@@ -236,7 +293,7 @@ impl Schedule {
             text: block.into(),
             flag: flag.into(),
             with,
-            needs: vec![needs.into()],
+            needs: needs.into_iter().map(String::from).collect(),
             runs_in: runs_in.map(Into::into),
             steps,
             watch,
@@ -244,6 +301,11 @@ impl Schedule {
             not_enough,
             clean_up,
         })
+    }
+
+    /// Even a good reading cannot replace a tap for an unwatched step after the first.
+    pub fn needs_tap(&self, share: f64, kept: bool) -> bool {
+        kept || (share > SAME && self.watch.is_empty())
     }
 
     /// The first step that is more than this.
@@ -532,6 +594,12 @@ impl At {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Live {
     NotMerged,
+    /// There is no deployment reading that can settle a missing merge confirmation.
+    MergeUnknown {
+        why: String,
+        /// Only a lost confirmation warrants a warning. Both cases wait.
+        lost_confirmation: bool,
+    },
     /// With what the source says.
     Not(String),
     /// Also if nobody looked.
@@ -549,7 +617,7 @@ pub enum Hold {
     NewerDesign,
     /// The task was dropped, or its initiative or project is over.
     TaskIsOver,
-    /// Another version of the kind can do something else with the same words.
+    /// Another version of the artifact type can do something else with the same words.
     KindChanged,
     LinkEnded,
     /// The owner said that a person always opens flags here. So it does not stand still: it goes on
@@ -637,9 +705,9 @@ pub struct Now<'a> {
 pub enum Off {
     /// It does what the owner agreed to, or the owner said off since.
     Agreed,
-    /// The kind does something else for it now.
+    /// The artifact type does something else for it now.
     Changed,
-    /// The kind is gone, has no yes any more, or cannot do it.
+    /// The artifact type is gone, has no yes any more, or cannot do it.
     Impossible,
 }
 
@@ -721,7 +789,7 @@ pub enum Ask {
     CannotMove,
     /// It has to be off, and what turns it off is another thing than the owner agreed to.
     MayTurnOff(Option<Crossed>),
-    /// It has to be off, and nothing of its kind can do that any more.
+    /// It has to be off, and nothing of its artifact type can do that any more.
     CannotTurnOff(Option<Crossed>),
 }
 
@@ -837,11 +905,6 @@ pub fn next(schedule: &Schedule, given: &Now<'_>) -> (At, Next) {
         }
     }
     let asks_first = given.hold == Some(Hold::NeedsPerson);
-    let needs_tap = asks_first || (at.share > SAME && schedule.watch.is_empty());
-    let up = |at: At, share| match needs_tap && !at.next {
-        true => (at, Next::Asks(Ask::NextStep(share))),
-        false => (at, Next::Up(share)),
-    };
     // What stands still has no time that counts. A crossed limit was looked at above.
     let ask = match () {
         () if at.off || !is(share, at.share) => Some(Next::Asks(Ask::MovedByHand(share))),
@@ -852,15 +915,19 @@ pub fn next(schedule: &Schedule, given: &Now<'_>) -> (At, Next) {
         Live::Yes => None,
         Live::NotMerged => Some(Next::Stands(Why::NotMerged)),
         Live::Not(says) => Some(Next::Stands(Why::NotLive(says.clone()))),
-        Live::CannotTell(says) => Some(Next::Stands(Why::CannotTellLive(says.clone()))),
+        Live::MergeUnknown { .. } if schedule.needs == [THIS_CHANGE] => {
+            Some(Next::Stands(Why::NotMerged))
+        }
+        Live::MergeUnknown { why: says, .. } | Live::CannotTell(says) => {
+            Some(Next::Stands(Why::CannotTellLive(says.clone())))
+        }
         Live::OwnerSays(change) => Some(Next::Asks(Ask::IsLive(change.clone()))),
     });
     if let Some(ask) = ask {
         return (begins_again(at), ask);
     }
     if at.share <= SAME {
-        let first = schedule.steps.first().map_or(0.0, |step| step.share);
-        return up(at, first);
+        return after_checks(schedule, given, at);
     }
     if went_back {
         return (at, Next::Stands(Why::ClockWentBack));
@@ -884,6 +951,141 @@ pub fn next(schedule: &Schedule, given: &Now<'_>) -> (At, Next) {
     });
     if let Some(few) = few.next() {
         return (at, Next::Stands(few));
+    }
+    after_checks(schedule, given, at)
+}
+
+/// What can clear without a tap, before the next increase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaitFor {
+    Checks,
+    Merge,
+    Release,
+    Flag,
+    Move,
+    Retry,
+    Logs,
+}
+
+pub struct AfterPause {
+    pub to: f64,
+    pub moves: bool,
+    pub reads: bool,
+    pub waits: WaitFor,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PauseStop {
+    Owner,
+    Ended,
+    Unchecked,
+}
+
+impl Why {
+    pub(crate) fn after_pause(&self) -> Result<WaitFor, PauseStop> {
+        Ok(match self {
+            Why::Hold(Hold::Owner | Hold::Project | Hold::NewerDesign) => {
+                return Err(PauseStop::Owner);
+            }
+            Why::Hold(Hold::TaskIsOver | Hold::LinkEnded) => return Err(PauseStop::Ended),
+            Why::Hold(Hold::KindChanged) => return Err(PauseStop::Unchecked),
+            Why::Hold(Hold::NeedsPerson) => WaitFor::Checks,
+            Why::NotMerged => WaitFor::Merge,
+            Why::NotLive(_) | Why::CannotTellLive(_) => WaitFor::Release,
+            Why::FlagUnknown => WaitFor::Flag,
+            Why::Moving => WaitFor::Move,
+            Why::TriesAt(_) => WaitFor::Retry,
+            Why::LogsAreRead | Why::LogsAreFetched | Why::LogsUnknown(_) => WaitFor::Logs,
+            Why::Watching { .. }
+            | Why::TooLittle { .. }
+            | Why::NumberUnknown(_)
+            | Why::Gap(_)
+            | Why::NotGood(_)
+            | Why::ClockWentBack => WaitFor::Checks,
+        })
+    }
+}
+
+/// A forecast only. A retry or an unread flag can mask an independent hold in
+/// `next`, so check that hold before looking past a temporary wait.
+pub fn after_pause(
+    schedule: &Schedule,
+    given: &Now<'_>,
+    live_confirmed: bool,
+) -> Result<AfterPause, PauseStop> {
+    let (at, outcome) = next(schedule, given);
+    if let Some(hold) = given.hold {
+        Why::Hold(hold).after_pause()?;
+    }
+    if at.off || matches!(given.live, Live::OwnerSays(_)) {
+        return Err(PauseStop::Owner);
+    }
+    let to = schedule.after(at.share).ok_or(PauseStop::Ended)?.share;
+    // A missing merge reading can hide a release the owner already confirmed.
+    if schedule.runs_in.is_none() && !matches!(given.live, Live::Yes) {
+        return Err(if live_confirmed {
+            PauseStop::Unchecked
+        } else {
+            PauseStop::Owner
+        });
+    }
+    let waits = match outcome {
+        Next::Asks(why) => return Err(ask_after_pause(why)),
+        Next::Done | Next::Off(_) => return Err(PauseStop::Ended),
+        Next::Up(_) | Next::Reads(_) => WaitFor::Checks,
+        Next::Stands(why) => why.after_pause()?,
+    };
+    // Apply the same step and log permissions even if the rollout stopped
+    // before it reached them. A reader already running need not start again.
+    let automatic = !schedule.needs_tap(at.share, given.hold == Some(Hold::NeedsPerson));
+    let (moves, reads) = match after_checks(schedule, given, at).1 {
+        Next::Up(_) => (true, false),
+        Next::Reads(_) => (automatic, true),
+        Next::Stands(Why::LogsAreRead) if automatic => (true, false),
+        Next::Stands(Why::LogsUnknown(_)) if given.logs.left > 0 => (automatic, true),
+        Next::Stands(Why::LogsAreRead | Why::LogsUnknown(_)) => return Err(PauseStop::Owner),
+        Next::Stands(why) => {
+            why.after_pause()?;
+            return Err(PauseStop::Unchecked);
+        }
+        Next::Asks(why) => return Err(ask_after_pause(why)),
+        Next::Off(_) | Next::Done => return Err(PauseStop::Ended),
+    };
+    Ok(AfterPause {
+        to,
+        moves,
+        reads,
+        waits,
+    })
+}
+
+fn ask_after_pause(why: Ask) -> PauseStop {
+    match why {
+        Ask::IsLive(_)
+        | Ask::NextStep(_)
+        | Ask::LogsFound(_)
+        | Ask::Again(_)
+        | Ask::MayTurnOff(_)
+        | Ask::CannotTurnOff(_) => PauseStop::Owner,
+        // A subsequent observation can clear these without another tap.
+        Ask::LogsUnknown(_)
+        | Ask::CannotMove
+        | Ask::Unsure
+        | Ask::MovedByHand(_)
+        | Ask::ChangedByHand => PauseStop::Unchecked,
+    }
+}
+
+fn after_checks(schedule: &Schedule, given: &Now<'_>, at: At) -> (At, Next) {
+    let asks_first = given.hold == Some(Hold::NeedsPerson);
+    let needs_tap = schedule.needs_tap(at.share, asks_first);
+    let up = |at: At, share| match needs_tap && !at.next {
+        true => (at, Next::Asks(Ask::NextStep(share))),
+        false => (at, Next::Up(share)),
+    };
+    if at.share <= SAME {
+        let first = schedule.steps.first().map_or(0.0, |step| step.share);
+        return up(at, first);
     }
     let step = schedule.after(at.share);
     if let Some(step) = step.filter(|_| given.logs.found && !at.next) {

@@ -19,6 +19,10 @@ on:
         type: string
       parent:
         type: string
+      repetitions:
+        type: string
+      selection:
+        type: string
     outputs:
       state:
         value: ${{ jobs.result.outputs.state }}
@@ -30,28 +34,34 @@ on:
         value: ${{ jobs.result.outputs.failures }}
       passed:
         value: ${{ jobs.result.outputs.passed }}
+      selection:
+        value: ${{ jobs.result.outputs.selection }}
+      red:
+        value: ${{ jobs.result.outputs.red }}
       reason:
         value: ${{ jobs.result.outputs.reason }}
 permissions:
   contents: read
+cache-mode: none
 concurrency:
-  # Of `main` one runs at a time and goes on to its end. The newest that waits takes the place of an older one.
-  group: github-${{ github.event.merge_group.head_sha || github.event_name == 'push' && github.ref_name || github.event.action == 'labeled' && github.event.label.name != 'check' && github.run_id || github.event.number }}
+  # Never replace a waiting push. Each merge needs its own full result for repair and attribution.
+  group: github-${{ github.event.merge_group.head_sha || github.event_name == 'push' && github.run_id || github.event.action == 'labeled' && github.event.label.name != 'check' && github.run_id || github.event.number }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 defaults:
   run:
     shell: bash
 env:
   DIVISION: ${{ inputs.division }}
+  SELECTION: ${{ inputs.selection }}
+  FULL: ${{ vars.ORCHARD_FULL }}
   JUDGE: ${{ inputs.judge || github.event.merge_group.base_sha }}
   BASE: ${{ inputs.parent || github.event.merge_group.base_sha }}
   SHA: ${{ github.event.pull_request.head.sha || github.sha }}
   # A name of its own for `main`, or it would replace what the owner's computer says of the same commit.
   CONTEXT: ${{ github.event_name != 'pull_request' && 'Linux at GitHub' || 'Linux' }}
-  KIND: ${{ github.event.action == 'labeled' && github.event.label.name != 'check' && 'nothing' || github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'check') && 'draft' || 'check' }}
+  KIND: ${{ github.event.action == 'labeled' && github.event.label.name != 'check' && 'nothing' || 'check' }}
   IS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-  # Nobody builds here a second time or reads a backtrace, and check.mjs starts nothing below 10 GB. Without both, what Cargo
-  # builds takes 2 GB and not 6 or more (2026-12-28). No assertion and no limit of time depends on them.
+  # Only Build enables incremental compilation, on a protected push or a verified hit.
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
   # With the default of a small computer more tests would wait for each other than run.
@@ -69,22 +79,18 @@ jobs:
       statuses: write
     outputs:
       kind: ${{ steps.say.outputs.kind }}
+      queue: ${{ steps.say.outputs.queue }}
     steps:
       - name: Say what happens
         id: say
         env:
+          DRAFT: ${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'check') }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" != merge_group ]; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             queue=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" --jq 'any(.[]; .type == "merge_queue")')
-            # A merge queue with MERGE normally advances main to the tested commit. A different SHA needs its own run.
-            if [ "$queue" = true ] && [ "$GITHUB_EVENT_NAME" = push ]; then
-              queue=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq 'any(.statuses[]; .context == env.CONTEXT and .state == "success" and (.description | startswith("Passed the whole")) and (.target_url | startswith(env.GITHUB_SERVER_URL + "/" + env.GITHUB_REPOSITORY + "/actions/runs/")))')
-            fi
-            if [ "$queue" = true ]; then
-              echo kind=nothing >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            echo "queue=$queue" >> "$GITHUB_OUTPUT"
+            if [ "$queue" = false ] && [ "$DRAFT" = true ] && [ "$KIND" = check ]; then KIND=draft; fi
           fi
           echo "kind=$KIND" >> "$GITHUB_OUTPUT"
           [ "$GITHUB_EVENT_NAME" != merge_group ] || exit 0
@@ -112,6 +118,8 @@ jobs:
       actions: read
     outputs:
       kind: ${{ needs.announce.outputs.kind }}
+      queue: ${{ needs.announce.outputs.queue }}
+      repetitions: ${{ steps.repeats.outputs.proof }}
       build: ${{ steps.plan.outputs.build }}
       behind: ${{ steps.plan.outputs.behind }}
       alone: ${{ steps.plan.outputs.alone }}
@@ -146,8 +154,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: exec mise exec -- node scripts/github/parts.mjs wait
+      - name: Verify earlier repeats
+        id: repeats
+        if: needs.announce.outputs.queue == 'true' && env.FULL != 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: exec mise exec -- node scripts/github/repetitions.mjs
       - name: Plan
         id: plan
+        env:
+          QUEUED: ${{ needs.announce.outputs.queue }}
         if: env.KIND == 'check'
         run: exec mise exec -- node scripts/github/parts.mjs plan
       - name: Keep the plan
@@ -163,7 +179,12 @@ jobs:
     if: needs.plan.outputs.kind == 'check' && needs.plan.outputs.build != '[]'
     name: Build
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ORCHARD_CACHE: ${{ vars.ORCHARD_CACHE }}
     steps:
       - *fetch
       - &room
@@ -174,8 +195,19 @@ jobs:
       - &web
         name: Packages of the page
         run: exec mise exec -- pnpm --dir web install --frozen-lockfile
+      - name: Read the Rust cache
+        id: restore
+        if: vars.ORCHARD_CACHE != 'off' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: exec mise exec -- node scripts/github/cache.mjs restore
       - name: Build
-        run: exec mise exec -- node scripts/github/parts.mjs run build
+        env:
+          QUEUED: ${{ needs.plan.outputs.queue }}
+          RESTORED: ${{ steps.restore.outcome == 'success' && steps.restore.outputs.hit || '' }}
+        run: exec mise exec -- node scripts/github/cache.mjs build
       - name: Pack
         run: exec mise exec -- node scripts/github/parts.mjs pack
       - name: Keep what is built
@@ -193,6 +225,22 @@ jobs:
           name: told-${{ inputs.round }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/told
           retention-days: 3
+      - name: Remove workspace products before saving
+        id: seed
+        if: github.event_name == 'push' && github.repository == 'Zulbi-Labs/Orchard' && github.ref == 'refs/heads/main' && github.ref_protected && vars.ORCHARD_CACHE != 'off'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: exec mise exec -- node scripts/github/cache.mjs seed
+      - name: Save the Rust cache
+        if: github.event_name == 'push' && github.repository == 'Zulbi-Labs/Orchard' && github.ref == 'refs/heads/main' && github.ref_protected && vars.ORCHARD_CACHE != 'off' && steps.seed.outcome == 'success' && steps.seed.outputs.key != ''
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: *upload
+        with:
+          name: rust-${{ steps.seed.outputs.key }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rust.tar.zst
+          compression-level: 0
+          retention-days: 1
   # Only runs what `build` built, so it needs no compiler's work a second time.
   behind:
     needs: [plan, build]
@@ -200,7 +248,7 @@ jobs:
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
     # In a run of `main` what failed is tried again, which may take 20 minutes, see chance.mjs.
-    timeout-minutes: ${{ github.event_name != 'pull_request' && 45 || 25 }}
+    timeout-minutes: ${{ github.event_name == 'push' && 45 || 60 }}
     strategy:
       # With those of the other matrix, `main` takes at most 8 of the 20 places, so that a check of a pull request always finds 10 beside it.
       max-parallel: ${{ github.event_name == 'push' && 4 || 20 }}
@@ -223,6 +271,9 @@ jobs:
         run: exec mise exec -- node scripts/github/parts.mjs unpack
       - &run
         name: Run
+        env:
+          QUEUED: ${{ needs.plan.outputs.queue }}
+          REPETITIONS: ${{ inputs.repetitions || needs.plan.outputs.repetitions }}
         run: exec mise exec -- node scripts/github/parts.mjs run "$PART"
       - *tell
       # Behind the result of this part, so that nothing here can delay, lose or change it. A test that then passed in all tries does not make
@@ -252,7 +303,7 @@ jobs:
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
     # In a run of `main` what failed is tried again, which may take 20 minutes, see chance.mjs.
-    timeout-minutes: ${{ github.event_name != 'pull_request' && 45 || 25 }}
+    timeout-minutes: ${{ github.event_name == 'push' && 45 || 60 }}
     strategy:
       # With those of the other matrix, `main` takes at most 8 of the 20 places, so that a check of a pull request always finds 10 beside it.
       max-parallel: ${{ github.event_name == 'push' && 4 || 20 }}
@@ -286,6 +337,8 @@ jobs:
       failures: ${{ steps.join.outputs.failures }}
       passed: ${{ steps.join.outputs.passed }}
       reason: ${{ steps.join.outputs.reason }}
+      selection: ${{ steps.join.outputs.selection }}
+      red: ${{ steps.join.outputs.red }}
       chance: ${{ steps.join.outputs.chance }}
     steps:
       - *fetch
@@ -311,6 +364,9 @@ jobs:
       - name: Join
         id: join
         env:
+          QUEUED: ${{ needs.plan.outputs.queue }}
+          REPETITIONS: ${{ inputs.repetitions || needs.plan.outputs.repetitions }}
+          JOBS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
         run: exec mise exec -- node scripts/github/parts.mjs join
       # Else the status says for good that the check runs, for example of a branch from before this workflow, or if this job was cut at its limit.

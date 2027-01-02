@@ -21,7 +21,7 @@ test("what was only asked for never reads as done, and no answer is no failure",
   assert.equal(requestSaid({ state: "failed", stopped: "settled" }), "did not happen, as you said");
 });
 
-test("a failure says which job it was, in the words of the kind, and why nobody tries again", () => {
+test("a failure says which job it was, in the words of the artifact type, and why nobody tries again", () => {
   const failed = request({ state: "failed", part: "acme/merge", outcome: "timed_out", also: ["acme/smoke"], why: "flaky", stopped: "last_try" });
   assert.deepEqual(requestFacts(failed, kind), ["“acme/merge” ran out of time.", "“acme/smoke” did not pass either.", "It looks like a fault of the machines.", "There is no try left."]);
   assert.deepEqual(requestFacts(request({ state: "failed", part: "x", outcome: "startup_failure", why: "real", stopped: "real" }), undefined), ["“x” startup failure.", "Another try would fail as well."]);

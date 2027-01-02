@@ -1,5 +1,7 @@
 [
   {
+    "answered": false,
+    "assessment": "This needs a larger change.",
     "comments": [
       {
         "at": "2026-12-21T22:20:00Z",
@@ -17,6 +19,7 @@
       }
     ],
     "id": "thread-1",
+    "needsOwner": "This change goes beyond the design.",
     "outdated": false,
     "partial": false,
     "place": "clock.js:3",

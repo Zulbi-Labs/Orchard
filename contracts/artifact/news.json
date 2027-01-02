@@ -74,7 +74,7 @@
       "looks": [{ "version": "b2" }, { "version": "b2", "entries": { "1": { "text": "Why?", "about": "a1" } } }], "news": ["comment 1 older held"] },
     { "why": "a comment about the version that is there",
       "looks": [{ "version": "b2" }, { "version": "b2", "entries": { "1": { "text": "Why?", "about": "b2" } } }], "news": ["comment 1 held"] },
-    { "why": "something that the kind has no event for",
+    { "why": "something that the artifact type has no event for",
       "looks": [{ "version": "a1" }, { "version": "a1", "entries": { "1": { "text": "👍", "sort": "reaction" } } }], "news": [] },
     { "why": "more comments than one look can hold, and one of them is known",
       "looks": [{ "version": "a1", "entries": { "1": "Why?", "2": "How?" } }, { "version": "a1", "more": true, "entries": { "2": "How?", "3": "When?" } }], "news": ["comment 3 held"] },
@@ -82,7 +82,7 @@
       "looks": [{ "version": "a1", "entries": { "1": "Why?" } }, { "version": "a1", "more": true, "entries": { "8": "When?" } }], "news": ["comment 8 held", "gap"] },
     { "why": "none before, and now more than one look can hold",
       "looks": [{ "version": "a1" }, { "version": "a1", "more": true, "entries": { "8": "When?" } }], "news": ["comment 8 held", "gap"] },
-    { "why": "the files of the kind changed, so it is a new start",
+    { "why": "the files of the artifact type changed, so it is a new start",
       "looks": [{ "version": "a1", "fields": { "checks": "passed" }, "entries": { "1": "Why?" } }, { "newStart": true, "version": "b2", "fields": { "checks": "failed" }, "entries": { "1": "Why?", "2": "How?" } }], "news": [] }
   ]
 }

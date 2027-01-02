@@ -286,3 +286,25 @@ test("each change gets exactly the Build steps from the approved copy", async ({
   }
   expect(task.startsItself.phaseIds).toEqual(task.changes.flatMap((change: { phaseIds: string[] }) => change.phaseIds));
 });
+
+test("a copy asks for replies independently of the other actions", async ({ page, orchard }) => {
+  await orchard.open("packs");
+  await page.getByRole("link", { name: /^Build a change/ }).click();
+  const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
+  const edit = async () => {
+    await button("Edit a copy").click();
+    await button(/^Implement/).click();
+  };
+  await edit();
+  const reply = page.getByRole("checkbox", { name: "Reply", exact: true });
+  await reply.click();
+  await page.getByText("Compare with the original", { exact: true }).click();
+  await expect(page.locator("details").getByText("Implement · Reply")).toBeVisible();
+  await button("Save new version").click();
+  await expect(page.getByText(/All projects · Version 1/)).toBeVisible();
+  await page.reload();
+  await edit();
+  await expect(reply).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Merge", exact: true })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Make ready", exact: true })).toBeDisabled();
+});

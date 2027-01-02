@@ -317,6 +317,7 @@ test("a project without a repository on GitHub leads to its settings", async ({ 
 function later(task: ReturnType<typeof accepted>, id = "res-later") {
   const last = task.phaseDetails.at(-1)!;
   last.result = { ...last.result!, id };
+  if (task.pullRequest) task.pullRequest.holdsAccepted = task.pullRequest.resultId === id;
 }
 
 test("another one takes the place of what stopped, once, and says what stays at GitHub", async ({ page, orchard }) => {
@@ -444,7 +445,7 @@ test("an address that was left open hides neither how it went nor Finish", async
   const part = await look(page, orchard);
   task.pullRequest = {
     shown: { id: "elsewhere", tries: 1 }, state: "sending", resultId: "res-index-r", host: "github.com", repository: "tide/timer", base: "next",
-    branch: "orchard/t-index", commit: "8fb29250", title: "One index", letBe: false, sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false, notLinked: false, beforeYes: false, work: "8fb29250",
+    branch: "orchard/t-index", commit: "8fb29250", title: "One index", letBe: false, sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false, notLinked: false, beforeYes: false, holdsAccepted: true, work: "8fb29250",
   };
   mock.sent(task);
   await expect(part).toContainText("Did not finish.");
@@ -502,7 +503,7 @@ test("the card says what is true of a pull request once the task went on", async
   const { mock } = orchard;
   const one = task.pullRequest = {
     shown: { id: "s", tries: 1 }, letBe: false, state: "opened" as "opened" | "half", stands: "open" as "open" | "closed" | "merged", resultId: "res-index-r", host: "github.com", repository: "tide/timer",
-    base: "next", branch: "orchard/t-index", commit: "8fb29250", title: "One index", sentAt: "2026-12-23T10:00:00Z", left: [], changed: false as boolean, onto: false, draft: false, notLinked: false, beforeYes: false, work: "8fb29250", number: 7, address: "https://github.com.example/tide/timer/pull/7",
+    base: "next", branch: "orchard/t-index", commit: "8fb29250", title: "One index", sentAt: "2026-12-23T10:00:00Z", left: [], changed: false as boolean, onto: false, draft: false, notLinked: false, beforeYes: false, holdsAccepted: true, work: "8fb29250", number: 7, address: "https://github.com.example/tide/timer/pull/7",
   };
   await orchard.open("tasks/t-index");
   const part = card(page);
@@ -543,7 +544,7 @@ test("the filled button is what helps now: more work while something is wrong th
   const task = accepted(orchard);
   const { mock } = orchard;
   task.pullRequest = {
-    shown: { id: "s", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-index-r", host: "github.com", repository: "tide/timer", notLinked: false, beforeYes: false, work: "8fb29250", number: 7,
+    shown: { id: "s", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-index-r", host: "github.com", repository: "tide/timer", notLinked: false, beforeYes: false, holdsAccepted: true, work: "8fb29250", number: 7,
     base: "next", branch: "orchard/t-index", commit: "8fb29250", title: "One index", sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false,
   };
   mock.linked(task);
@@ -617,7 +618,7 @@ function mergeable(orchard: Orchard): string {
   const task = accepted(orchard);
   const { mock } = orchard;
   task.pullRequest = {
-    shown: { id: "s", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-index-r", host: "github.com", repository: "tide/timer", notLinked: false, beforeYes: false, work: "8fb29250", number: 7,
+    shown: { id: "s", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-index-r", host: "github.com", repository: "tide/timer", notLinked: false, beforeYes: false, holdsAccepted: true, work: "8fb29250", number: 7,
     base: "next", branch: "orchard/t-index", commit: "8fb29250", title: "One index", sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false,
   };
   mock.linked(task);
@@ -736,7 +737,7 @@ test("a later commit is no draft and opens nothing", async ({ page, orchard }) =
   const task = accepted(orchard);
   task.pullRequest = {
     shown: { id: "s-1", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-older", host: "github.com", repository: "tide/timer", base: "next", branch: "orchard/t-index", commit: "8fb29250",
-    title: "One index", sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false, notLinked: false, beforeYes: false, work: "8fb29250", number: 7, address: "https://github.com/tide/timer/pull/7",
+    title: "One index", sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false, notLinked: false, beforeYes: false, holdsAccepted: false, work: "8fb29250", number: 7, address: "https://github.com/tide/timer/pull/7",
   };
   await orchard.open("tasks/t-index");
   await card(page).getByRole("button", { name: "Add latest commit" }).click();
@@ -777,6 +778,7 @@ test("what a rule does by itself then is named before each tap that leads to it"
   await expect(part).not.toContainText("by themselves");
 
   task.pullRequest!.resultId = "res-older";
+  task.pullRequest!.holdsAccepted = false;
   mock.changed([task.id], [task.projectId]);
   await part.getByRole("button", { name: "Add latest commit" }).click();
   await expect(part).toContainText("Close without a merge can then happen by itself, by your rule, also right away. Merge can then happen by itself, by your rule, also right away.");
@@ -943,7 +945,7 @@ test("where opening one is hidden the page says so, and where nobody knows the p
   differs(orchard, { "github.com/tide/timer": { hide: true } });
   await orchard.open("tasks/t-index");
   let part = card(page);
-  await expect(part).toContainText("You hid “Open a pull request” of the kind Pull request for github.com/tide/timer, so nobody can use it there. GitHub's program gh can open it instead");
+  await expect(part).toContainText("You hid “Open a pull request” of the artifact type Pull request for github.com/tide/timer, so nobody can use it there. GitHub's program gh can open it instead");
   await expect(part.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(part.getByRole("button", { name: "Open pull request" })).toHaveCount(0);
   await audit(page);
@@ -962,7 +964,7 @@ test("whoever comes from the sidebar finds what waits to be sent there, and the 
   const task = accepted(orchard);
   const { mock } = orchard;
   task.pullRequest = {
-    shown: { id: "s", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-index-r", host: "github.com", repository: "tide/timer", notLinked: false, beforeYes: false, work: "8fb29250", number: 7,
+    shown: { id: "s", tries: 1 }, letBe: false, state: "opened", stands: "open", resultId: "res-index-r", host: "github.com", repository: "tide/timer", notLinked: false, beforeYes: false, holdsAccepted: true, work: "8fb29250", number: 7,
     base: "next", branch: "orchard/t-index", commit: "8fb29250", title: "One index", sentAt: "2026-12-23T10:00:00Z", left: [], changed: false, onto: false, draft: false,
   };
   mock.linked(task);
@@ -1039,7 +1041,7 @@ for (const where of ["local", "send", "open", "automatic", "offline", "waiting",
       if (where === "merging") task.merging = "The merge is in progress.";
       if (where === "automatic") task.merging = "GitHub can merge it automatically.";
       const pr = orchard.mock.artifacts.get(mergeable(orchard));
-      Object.assign(task.pullRequest!, { beforeYes: true, work: last.result!.commit });
+      Object.assign(task.pullRequest!, { beforeYes: true, holdsAccepted: false, work: last.result!.commit });
       pr.fields.push({ name: "auto_merge", title: "Automatic merge", type: "yes_no", value: where === "automatic" });
       orchard.mock.artifacts.changed(pr);
     }
@@ -1206,6 +1208,48 @@ test("a stale acceptance shows the new list and keeps the result for another loo
   expect(last.result!.decision).toBeUndefined();
 });
 
+for (const pick of ["Wait", "Propose a separate flag", "Accept"]) {
+  test(`a change behind a flag offers ${pick} beside the audience`, async ({ page, orchard }) => {
+    const task = accepted(orchard);
+    delete orchard.mock.project(task.projectId).upstream;
+    task.stage = "open";
+    const last = task.phaseDetails.at(-1)!;
+    last.status = "result";
+    delete last.result!.decision;
+    delete last.result!.offer;
+    last.result!.gaps = [];
+    const says = "“Menu” · Flag “Preview” in “Production” · This change may reach people as soon as it goes live. “Staff, and 5% in Europe”. Deployment unknown.";
+    const reading = (target: string) => [{ fact: { kind: "exposure" as const, target, later: false, then: [] }, says }];
+    const seen = reading("first");
+    task.afterAcceptance = { accept: seen, onlyAccept: seen, send: seen, sendDraft: seen, hasWork: false, nothing: "Accepting sends nothing." };
+    await orchard.open("tasks/t-index");
+    const part = dock(page);
+    await expect(part.getByText(says, { exact: true })).toBeInViewport();
+    await expect(part).not.toContainText("Happens anyway");
+    if (pick === "Wait") {
+      await part.getByRole("link", { name: pick }).click();
+      await expect(page).toHaveURL(/#\/$/);
+    } else if (pick === "Propose a separate flag") {
+      await part.getByRole("button", { name: pick }).click();
+      await expect(page.locator("textarea").first()).toBeVisible();
+    } else {
+      const accept = part.getByRole("button", { name: pick, exact: true });
+      await expect(accept).toBeEnabled();
+      const next = reading("different rules");
+      task.afterAcceptance.accept = task.afterAcceptance.onlyAccept = next;
+      orchard.mock.changed([task.id]);
+      await expect(accept).toBeDisabled();
+      await expect(part).toContainText("who gets the change");
+      await part.getByRole("button", { name: "I read what changed" }).click();
+      await accept.click();
+      await expect.poll(() => orchard.sent().at(-1)?.body).toMatchObject({ decision: "accept", effects: [next[0]!.fact] });
+      return;
+    }
+    expect(last.result!.decision).toBeUndefined();
+    expect(orchard.sent()).toEqual([]);
+  });
+}
+
 for (const last of ["Code", "Tests"]) test("accepting " + last + " last shows the effects on that review", async ({ page, orchard }) => {
   const task = accepted(orchard);
   delete orchard.mock.project(task.projectId).upstream;
@@ -1261,6 +1305,28 @@ test("a peer accepted while the owner reads the other review requires another lo
   orchard.mock.changed([task.id], []);
   await expect(accept).toBeDisabled();
   await expect(dock(page)).toContainText("what accepting does");
+});
+
+test("a review can need the owner, or have an answer and still be open", async ({ page, orchard }) => {
+  const id = mergeable(orchard);
+  const { artifacts } = orchard.mock;
+  const of = artifacts.of.bind(artifacts);
+  const comment = { id: "line-1", sort: "Comment on a line", by: "Sam", place: "clock.js:3", text: "What about weekends?", edited: false, ours: false };
+  const talk = {
+    id: "thread", comments: [comment], resolved: false, outdated: false, partial: false,
+    needsOwner: "This change goes beyond the design.", assessment: "<button>Change weekends</button>",
+  };
+  artifacts.of = (task) => of(task).map((link) => link.artifact.id === id ? { ...link, conversations: [talk] } : link);
+  await orchard.open("tasks/t-index");
+  const pr = page.getByRole("region", { name: /One index #7/ });
+  await pr.getByText("1 review conversation · Needs you").click();
+  await expect(pr).toContainText(talk.needsOwner);
+  await expect(pr).toContainText(talk.assessment);
+  await expect(pr.getByRole("button", { name: "Change weekends" })).toHaveCount(0);
+  Object.assign(talk, { needsOwner: undefined, answered: true });
+  orchard.mock.changed(["t-index"], ["prj-orchard"]);
+  await expect(pr.getByRole("heading", { name: "Open · Answered", exact: true })).toBeVisible();
+  await expect(pr).not.toContainText("Needs you");
 });
 
 test("the task distinguishes missing comments, a shortened review list and a failed reading from none", async ({ page, orchard }) => {

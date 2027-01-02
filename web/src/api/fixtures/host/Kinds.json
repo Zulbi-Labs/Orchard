@@ -65,7 +65,7 @@
               }
             ],
             "protects": "The switch still says what it said when you looked.",
-            "rests": "The kind has no action `set_percent`.",
+            "rests": "The artifact type has no action `set_percent`.",
             "risk": "If another program writes the file, one change is lost.",
             "says": "Writes the new number into the file.",
             "seenByOthers": true,
@@ -144,7 +144,7 @@
             ]
           }
         ],
-        "folder": "/Users/drew/kinds/switch-file",
+        "folder": "/Users/you/artifact-types/switch-file",
         "hasPanel": true,
         "icon": "switch",
         "id": "example/switch-file",
@@ -215,7 +215,7 @@
                 }
               ],
               "protects": "The switch still says what it said when you looked.",
-              "rests": "The kind has no action `set_percent`.",
+              "rests": "The artifact type has no action `set_percent`.",
               "risk": "If another program writes the file, one change is lost.",
               "says": "Writes the new number into the file.",
               "seenByOthers": true,
@@ -294,7 +294,7 @@
               ]
             }
           ],
-          "folder": "/Users/drew/kinds/switch-file",
+          "folder": "/Users/you/artifact-types/switch-file",
           "hasPanel": true,
           "icon": "switch",
           "id": "example/switch-file",
@@ -311,10 +311,10 @@
             "rests": [
               {
                 "at": "Line 4, defaults, actions, set_percent",
-                "why": "The kind has no action `set_percent`"
+                "why": "The artifact type has no action `set_percent`"
               }
             ],
-            "text": "{\"format\": 1, \"kind\": \"example/switch-file\"}",
+            "text": "{\"format\": 1, \"artifactType\": \"example/switch-file\"}",
             "unusedPlaces": [
               "shop/old"
             ]
@@ -371,10 +371,10 @@
           "rests": [
             {
               "at": "Line 4, defaults, actions, set_percent",
-              "why": "The kind has no action `set_percent`"
+              "why": "The artifact type has no action `set_percent`"
             }
           ],
-          "text": "{\"format\": 1, \"kind\": \"example/switch-file\"}",
+          "text": "{\"format\": 1, \"artifactType\": \"example/switch-file\"}",
           "unusedPlaces": [
             "shop/old"
           ]
@@ -422,7 +422,7 @@
         "yesAt": "2026-12-21T22:20:00Z"
       }
     ],
-    "folder": "/Users/drew/orchard/kinds",
+    "folder": "/Users/you/orchard/artifact-types",
     "missing": [
       "example/letter"
     ],

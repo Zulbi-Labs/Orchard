@@ -109,3 +109,9 @@ A step is accepted before the next one starts, so the step that makes a change c
 - Refused: an unknown field, `null` for a field that is not there, a file over 64 KiB, a control or hidden character, a link on the way to a file that Orchard reads, and an extra file beside a listed `SKILL.md` or `workflow.json`. Names in one list must differ by more than capitals. Hidden files and folders the pack does not list are ignored.
 
 [refused.json](refused.json) lists changes to the example that both the schema and the loader must refuse. The [loader's tests](../../crates/packs/tests/packs.rs) add what a schema cannot see.
+
+### Actions that need a person
+
+A step can list actions in `askMe`. The names are in the [workflow schema](workflow.schema.json). A start or acceptance belongs to that step. Outside actions affect the whole task, even when several steps work on it. Opening a draft also checks pushing. A reply that orders a merge checks both. Making a draft ready always requires the owner.
+
+The owner can approve additional restrictions for one task. Neither leaving an action out nor restoring a workflow gives permission. The account, project, initiative, artifact and each operation still need their own approvals.

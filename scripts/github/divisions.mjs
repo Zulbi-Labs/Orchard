@@ -2,6 +2,14 @@
 import { kindOf } from "../divide.mjs";
 import { GROUP } from "../places.mjs";
 
+/** Ordinary checks leave room for another pull request. */
+export const DIVIDED = { rust: { seconds: 1500, most: 5 }, pages: { seconds: 700, most: 3 }, host: { seconds: 1000, most: 2 } };
+
+// When the repeats alone fill an ordinary Rust check, use the wider layout the queue judge already knows.
+export function divisionFor(selected, repeatSeconds = 0) {
+  return selected || (repeatSeconds >= DIVIDED.rust.seconds * DIVIDED.rust.most ? "group" : "ordinary");
+}
+
 export function layout(division) {
   switch (division) {
     case "ordinary": return { kindOf };

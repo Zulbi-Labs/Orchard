@@ -1,4 +1,4 @@
-//! The owner's yes to a kind of artifact, and whose words go to an agent without a tap.
+//! The owner's yes to an artifact type, and whose words go to an agent without a tap.
 
 use std::collections::BTreeMap;
 
@@ -12,7 +12,7 @@ use crate::{
     values::{from_json, json},
 };
 
-/// The newest yes to one kind.
+/// The newest yes to one artifact type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KindYes {
     pub kind: String,
@@ -36,7 +36,7 @@ pub struct ChosenPerson {
 }
 
 impl Store {
-    /// The newest yes to each kind, also if it was taken back.
+    /// The newest yes to each artifact type, also if it was taken back.
     pub async fn kind_yeses(&self, space: &str) -> Result<Vec<KindYes>> {
         let rows = sqlx::query(
             "SELECT * FROM kind_yes y WHERE space=? AND number=
@@ -59,7 +59,7 @@ impl Store {
         rows.iter().map(read).collect()
     }
 
-    /// Orchard may run the program of this kind from now on, as long as its files are these.
+    /// Orchard may run the program of this artifact type from now on, as long as its files are these.
     pub async fn agree_to_kind(
         &self,
         tap: Tap<'_>,

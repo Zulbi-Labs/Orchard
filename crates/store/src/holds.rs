@@ -61,7 +61,7 @@ pub struct HeldElsewhere {
 
 /// The last word of everything else that knows the same change, a hold first. **One that knows holds and
 /// did not say anything yet cannot tell either.**
-async fn elsewhere(
+pub(crate) async fn elsewhere(
     tx: &mut SqliteConnection,
     space: &str,
     artifact: &str,
@@ -81,7 +81,7 @@ async fn elsewhere(
 }
 
 /// The hold of the owner that counts here, first the one on exactly this artifact.
-async fn hold_on(
+pub(crate) async fn hold_on(
     tx: &mut SqliteConnection,
     space: &str,
     artifact: &str,
@@ -637,7 +637,11 @@ pub(crate) async fn read_hold(
     Ok(())
 }
 
-async fn waiting(tx: &mut SqliteConnection, space: &str, artifact: &str) -> Result<bool> {
+pub(crate) async fn waiting(
+    tx: &mut SqliteConnection,
+    space: &str,
+    artifact: &str,
+) -> Result<bool> {
     sqlx::query_scalar("SELECT look_after_hold IS NOT NULL FROM artifacts WHERE space=? AND id=?")
         .bind(space)
         .bind(artifact)
@@ -662,12 +666,15 @@ pub(crate) async fn merging(
     kind: (&str, &OfKind),
     (action, says): (&str, &Values),
     (version, now): (&str, &Values),
-) -> Result<Merging> {
+) -> Result<(Merging, Option<(InOrchard, String)>)> {
     if !merges(kind, action, says) {
-        return Ok(Merging::Free);
+        return Ok((Merging::Free, None));
     }
-    let (here, _) = in_orchard(tx, (space, artifact), version, None).await?;
-    Ok(Merging::of(kind.1.merge.as_ref(), now, here))
+    let source = in_orchard(tx, (space, artifact), version, None).await?;
+    Ok((
+        Merging::of(kind.1.merge.as_ref(), now, source.0),
+        Some(source),
+    ))
 }
 
 /// What anybody could take for a merge counts as one, see [`orchard_core::needs_person::Does::all`].
@@ -691,7 +698,7 @@ pub(crate) async fn work_at(
 
 /// Only the preview supplies the final result. It can become the result of this sending
 /// through the draft triggers or record_acceptance, even when no further push is needed.
-async fn work_when(
+pub(crate) async fn work_when(
     tx: &mut SqliteConnection,
     space: &str,
     artifact: &str,
@@ -747,7 +754,7 @@ pub(crate) async fn after_hold(
 ) -> Result<Option<orchard_core::merging::Place>> {
     use orchard_core::merging::Place;
     let (back, sending) = sending_state(tx, space, artifact, version, None).await?;
-    if back.is_some() {
+    if back.is_some() || crate::review_requests::changing(tx, space, artifact).await? {
         return Ok(None);
     }
     let (place, _) = place(tx, (space, artifact), version).await?;
@@ -885,8 +892,8 @@ pub(crate) async fn in_orchard(
     version: &str,
     accepting: Option<&str>,
 ) -> Result<(InOrchard, String)> {
-    let own =
-        hold_on(tx, space, artifact).await?.is_some() || at_source(tx, space, artifact).await?;
+    let hold = hold_on(tx, space, artifact).await?;
+    let held_at_source = at_source(tx, space, artifact).await?;
     let other = elsewhere(tx, space, artifact).await?;
     let waiting = waiting(tx, space, artifact).await?;
     let (checked, opposed, by_owner, asked, awaited): (bool, bool, bool, bool, bool) = sqlx::query_as(&format!(
@@ -940,10 +947,13 @@ pub(crate) async fn in_orchard(
     let (place, below) = place(tx, (space, artifact), version).await?;
     Ok((
         InOrchard {
-            taken_back: back.is_some(),
+            taken_back: back.is_some()
+                || crate::review_requests::changing_after(tx, space, artifact, preview).await?,
             work,
             sending,
-            held: own || other.as_ref().is_some_and(|one| one.held),
+            held: hold.as_ref().is_some_and(|h| h.on.is_none()),
+            held_on_other_card: hold.is_some_and(|h| h.on.is_some()),
+            held_at_source: held_at_source || other.as_ref().is_some_and(|one| one.held),
             hold_unknown: waiting || other.is_some_and(|one| !one.held),
             checked,
             opposed,
@@ -1010,6 +1020,9 @@ pub(crate) async fn merge_gate(
     if hold_on(tx, space, artifact).await?.is_some() || at_source(tx, space, artifact).await? {
         return Ok(Some(Refusal::Held));
     }
+    if crate::review_requests::changing(tx, space, artifact).await? {
+        return Ok(Some(Refusal::Outdated));
+    }
     let now = says_now(tx, space, artifact).await?;
     let other = elsewhere(tx, space, artifact).await?;
     let held = match (held_there(kind.1.merge.as_ref(), &now), other) {
@@ -1036,6 +1049,7 @@ pub(crate) async fn merge_gate(
 
 /// What the page says about a hold and anything already on the way, from one read.
 pub struct MergeView {
+    pub repair: bool,
     pub place: orchard_core::merging::Place,
     pub below: String,
     pub own: Option<HoldView>,
@@ -1201,6 +1215,7 @@ impl Store {
         let (taken_back, sending) = sending_state(&mut tx, space, artifact, &version, None).await?;
         let (place, below) = place(&mut tx, (space, artifact), &version).await?;
         Ok(MergeView {
+            repair: crate::review_requests::changing(&mut tx, space, artifact).await?,
             place,
             below,
             taken_back,
@@ -1226,7 +1241,7 @@ impl Store {
 }
 
 /// The page shows only recent actions. An earlier request can still merge a change outside Orchard.
-async fn under_way(
+pub(crate) async fn under_way(
     tx: &mut SqliteConnection,
     space: &str,
     artifact: &str,

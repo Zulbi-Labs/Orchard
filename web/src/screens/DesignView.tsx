@@ -202,17 +202,17 @@ function Text({ view, at: part, reading, exact, bar }: Shows) {
           <Button variant="outline" className="mt-2" onClick={() => setFull(shown)}>Show all of it</Button>
         </div>
       )}
-      {approved && optional && !again && (
+      {approved && (optional || (canSwitch && task.limits?.changed)) && !again && (
         <section aria-label={OPTIONAL} className="grid max-w-184 grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
-          <h3 className="font-semibold">{OPTIONAL}</h3>
+          {optional && <h3 className="font-semibold">{OPTIONAL}</h3>}
           {missed && (
             <p className="note" role="status">
               <b>{named(shown)} was approved since you switched something here.</b> What you switched does not count any more. Below is what that approval chose.{" "}
               <button type="button" className="link" onClick={() => setSwitched(undefined)}>Dismiss</button>
             </p>
           )}
-          <LeftToOwner word={word} of={optional} steps={everyStep(task)} />
-          {canSwitch && <Button variant="outline" onClick={() => { setSwitched(switched ?? {}); view.design({ at: part }); setTimeout(() => leadTo("approve", part)); }}>Change this</Button>}
+          {optional && <LeftToOwner word={word} of={optional} steps={everyStep(task)} />}
+          {canSwitch && <Button variant="outline" onClick={() => { setSwitched(switched ?? {}); view.design({ at: part }); setTimeout(() => leadTo("approve", part)); }}>{task.limits?.changed ? "Review what changed" : "Change this"}</Button>}
         </section>
       )}
       {again && <Approve key={`again ${shown}`} view={view} shown={shown} off={off} write={undefined} again={{ leave: () => { setSwitched(undefined); view.design({ at: part }); } }} />}

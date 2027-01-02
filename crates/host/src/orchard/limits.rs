@@ -187,6 +187,7 @@ pub fn after(one: &store::AfterLimitView, stuck: Option<String>) -> AfterLimit {
 pub fn why_asks(why: WhyAsks) -> String {
     asks_because(match why {
         WhyAsks::Over(why) => return ended_because(why),
+        WhyAsks::Review(why) => return why.into(),
         WhyAsks::Wanted => "you wanted that",
         WhyAsks::Rule(why) => why.words(),
         WhyAsks::Changed => {
@@ -492,7 +493,7 @@ impl Orchard {
             Err(why) => return Err(refused(why)),
         };
         fault::point("went on after a limit");
-        self.launch_with(handed.worker, account.id, who, Some(room));
+        self.launch_with(handed.worker, account.id, who, Some(room), None);
         Ok(())
     }
 

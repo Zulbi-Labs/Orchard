@@ -1,5 +1,7 @@
 // Guards tap, rights: what a tap on one change of a task is about, and that no other change is touched
 import type { Page } from "@playwright/test";
+import cases from "../merge-cases.json" with { type: "json" };
+import type { AcceptanceKind } from "../../src/api/types.ts";
 import { several } from "../../mock/changes.ts";
 import { audit, dock, expect, more, startLater, test, type Orchard } from "./orchard.ts";
 
@@ -197,7 +199,7 @@ test("a change that is out offers nothing that the Host refuses, and one that is
   const design = { ...structuredClone(task.phaseDetails[0]!), id: "t-late-design", name: "Design", designs: true, status: "done" as const };
   const gone = new Set([...onPage!.phaseIds, ...watch!.phaseIds]);
   task.phaseDetails = [design, ...task.phaseDetails.filter(({ id }) => !gone.has(id))];
-  const sent = { ...data!.pullRequest!, shown: { id: "sent-page", tries: 1 }, number: 8, state: "half" as const, stands: undefined, beforeYes: true, draft: true, problem: "GitHub did not answer." };
+  const sent = { ...data!.pullRequest!, shown: { id: "sent-page", tries: 1 }, number: 8, state: "half" as const, stands: undefined, beforeYes: true, holdsAccepted: false, draft: true, problem: "GitHub did not answer." };
   Object.assign(onPage!, { state: "out", out: true, says: "Not in the design any more.", phaseIds: [], pullRequest: sent });
   Object.assign(watch!, { state: "out", out: true, says: "Not in the design any more.", phaseIds: [] });
   Object.assign(task.plan, { words: [], flag: "late-saves" });
@@ -225,6 +227,22 @@ test("a change that is out offers nothing that the Host refuses, and one that is
   merged = await opens();
   await merged.getByText("Say it by hand").click();
   await expect(merged.getByRole("radio", { name: "It is on for everyone", exact: true })).toBeVisible();
+});
+
+test("a relinked flag needs another look before the design is approved", async ({ page, orchard }) => {
+  const task = takesOut(orchard);
+  const says = ["“Mail” · Flag “Preview” in “The shop”"];
+  task.behind = { says, shown: "first link" };
+  await orchard.open("tasks/t-late?show=design");
+  await expect(page.getByRole("region", { name: "Approve r2" })).toContainText(says[0]!);
+  const button = await startLater(page);
+  task.behind = { says, shown: "second link" };
+  orchard.mock.changed([task.id], []);
+  await expect(button).toBeDisabled();
+  await expect(page.locator("#main")).toContainText(/the flag for this change/i);
+  await dock(page).getByRole("button", { name: "I read what changed" }).click();
+  await button.click();
+  await expect.poll(() => orchard.sent().at(-1)?.body).toMatchObject({ behind: "second link" });
 });
 
 test("a design whose list of changes nobody can read is not approved", async ({ page, orchard }) => {
@@ -373,4 +391,127 @@ test("approval leaves a merged change alone even when the design names no change
   await approve.click();
   await expect.poll(() => orchard.sent().find((one) => one.path.endsWith("/approve"))?.body).toBeDefined();
   expect(orchard.sent().find((one) => one.path.endsWith("/approve"))?.body).not.toHaveProperty("startsItself");
+});
+
+test("bringing back a finished change shows its audience and what will open without a step on the page", async ({ page, orchard }) => {
+  const task = takesOut(orchard);
+  const names = task.namesChanges!;
+  const change = task.changes![1]!;
+  const watch = task.changes![2]!;
+  for (const line of [change, watch]) {
+    task.phaseDetails = task.phaseDetails.filter((s) => !line.phaseIds.includes(s.id));
+    task.phases = task.phases.filter((s) => !line.phaseIds.includes(s.id));
+    line.phaseIds = [];
+    line.out = true;
+    line.state = "out";
+  }
+  const accept = [
+    { fact: { kind: "exposure" as const, target: "audience", later: false, then: [] }, says: "People in Europe." },
+    { fact: { kind: "open" as const, target: "request", later: false, then: [] }, says: "Can open a pull request for the page." },
+  ];
+  change.afterApproval = { endsWith: "returned", accept, onlyAccept: [], send: [], sendDraft: [], hasWork: false, nothing: "" };
+  const finish = { fact: { kind: "finish" as const, target: "watch", later: false, then: [] }, says: "Finishes this change." };
+  watch.afterApproval = { ...change.afterApproval, endsWith: "watch", accept: [finish] };
+  const back = { says: "Comes back", anew: true, acceptedSteps: task.phaseDetails.map((s) => s.name) };
+  names.changes[1] = { name: "watch", title: watch.title, id: watch.id, ...back };
+  names.changes[2] = { name: "page", title: change.title, id: change.id, ...back };
+  names.out = [];
+  await orchard.open("tasks/t-late?show=design");
+  await expect(dock(page)).toContainText("People in Europe.");
+  await expect(dock(page)).toContainText("Can open a pull request for the page.");
+  await expect(dock(page)).toContainText("Finishes this change.");
+  await dock(page).getByRole("button", { name: /^Approve/ }).first().click();
+  await expect.poll(() => orchard.sent().at(-1)?.path).toBe("/api/tasks/t-late/approve");
+  expect(orchard.sent().at(-1)!.body).toMatchObject({ effects: [finish.fact, ...accept.map(({ fact }) => fact)] });
+});
+
+for (const [name, row] of Object.entries(cases.returning)) {
+  test(`returning change shows and sends exactly what the Host checks (${name})`, async ({ page, orchard }) => {
+    const task = takesOut(orchard);
+    const change = task.changes![1]!;
+    task.phaseDetails = task.phaseDetails.filter((s) => !change.phaseIds.includes(s.id));
+    task.phases = task.phases.filter((s) => !change.phaseIds.includes(s.id));
+    change.phaseIds = [];
+    change.out = true;
+    change.state = "merged" in row ? "merged" : "out";
+    const fact = {
+      kind: row.kind as AcceptanceKind, target: "returned", later: "later" in row && row.later,
+      then: "then" in row ? [{ action: row.then, shown: "merge rule", conditions: [] }] : [],
+    };
+    const accept = [{ fact, says: row.says }];
+    change.afterApproval = {
+      endsWith: "returned", accept, onlyAccept: ["exposure", "merge"].includes(row.kind) ? accept : [],
+      send: [], sendDraft: [], hasWork: false, nothing: "",
+    };
+    const names = task.namesChanges!;
+    const state = "merged" in row ? { merged: true, says: "Merged already" }
+      : { anew: true, says: "Comes back", acceptedSteps: task.phaseDetails.map((s) => s.name) };
+    names.changes[2] = { name: "page", title: change.title, id: change.id, ...state };
+    names.out = [];
+    await orchard.open("tasks/t-late?show=design");
+    const card = dock(page);
+    await expect(card.getByText(row.says, { exact: true })).toBeVisible();
+    if ("then" in row) await expect(card.getByRole("list", { name: /After you approve/ })).toContainText(row.says);
+    if (name === "previousYes") await expect(card.getByRole("list", { name: "Happens anyway" })).toContainText(row.says);
+    await dock(page).getByRole("button", { name: /^Approve/ }).first().click();
+    await expect.poll(() => orchard.sent().at(-1)?.path).toBe("/api/tasks/t-late/approve");
+    expect(orchard.sent().at(-1)!.body).toMatchObject({ effects: [fact] });
+  });
+}
+
+test("approval shows and sends the complete plan even without a returning result", async ({ page, orchard }) => {
+  const task = takesOut(orchard);
+  const lines = [
+    ["action", "switch", "Orchard may turn on quiet hours."],
+    ["action", "comment", "Orchard may comment on the pull request."],
+    ["open", "", "Orchard may resume sending to tide/timer and open a pull request."],
+    ["add", "", "Orchard may resume sending to tide/timer and add the work to #7."],
+    ["merge", "merge", "Orchard will merge the change automatically."],
+    ["start", "", "“Next” may start Implement."],
+  ] as const;
+  const effects = lines.map(([kind, action, says], index) => ({
+    says, fact: { kind, target: String(index), later: false, then: action ? [{ action, shown: "read", conditions: [] }] : [] },
+  }));
+  orchard.mock.approvalEffects.set(task.id, effects);
+  await orchard.open("tasks/t-late?show=design");
+  const card = dock(page);
+  await expect(card.getByRole("list", { name: "After you approve" }).getByRole("listitem")).toHaveText(effects.map((one) => one.says));
+  await card.getByRole("button", { name: /^Approve/ }).first().click();
+  await expect.poll(() => orchard.sent().at(-1)?.path).toBe("/api/tasks/t-late/approve");
+  expect(orchard.sent().at(-1)!.body).toMatchObject({ effects: effects.map(({ fact }) => fact) });
+});
+
+test("a busy approval preview keeps the task readable and tries again before offering the tap", async ({ page, orchard }) => {
+  const task = takesOut(orchard);
+  const fact = { kind: "open", target: "menu", later: true, then: [] } as const;
+  const says = "When the project goes on, Orchard may resume sending to tide/timer and open a pull request.";
+  orchard.mock.approvalEffects.set(task.id, [{ fact: { ...fact, then: [] }, says }]);
+  let busy = true;
+  await page.route("**/api/tasks/t-late/approval-plan?*", async (route) => {
+    if (!busy) return route.fallback();
+    await route.fulfill({ json: { busy: true, available: [], open: [], copies: [], runs: [0, 0, 0, 0], reviewRuns: [0, 0, 0, 0], reviewers: 0, changes: 1 } });
+  });
+  await orchard.open("tasks/t-late?show=design");
+  const card = dock(page);
+  await expect(card.getByText(/can’t tell what approving will do.*Trying again/)).toBeVisible();
+  await expect(page.getByRole("region", { name: /Approve / }).first()).toBeVisible();
+  const button = card.getByRole("button", { name: /^Approve/ }).first();
+  await expect(button).toBeDisabled();
+  busy = false;
+  await expect(card.getByText(says, { exact: true })).toBeVisible({ timeout: 10000 });
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect.poll(() => orchard.sent().at(-1)?.body).toMatchObject({ effects: [fact] });
+});
+
+test("an approval that needs different choices does not promise another try", async ({ page, orchard }) => {
+  takesOut(orchard);
+  await page.route("**/api/tasks/t-late/approval-plan?*", async (route) => {
+    await route.fulfill({ json: { available: [], open: [], copies: [], runs: [0, 0, 0, 0], reviewRuns: [0, 0, 0, 0], reviewers: 0, changes: 1 } });
+  });
+  await orchard.open("tasks/t-late?show=design");
+  const card = dock(page);
+  await expect(card.getByText(/can’t tell what approving will do/)).toBeVisible();
+  await expect(card.getByText(/Trying again/)).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /^Approve/ }).first()).toBeDisabled();
 });

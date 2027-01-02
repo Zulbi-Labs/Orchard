@@ -5,10 +5,12 @@
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
+    "postinstall": "node scripts/contract.ts",
+    "contract": "node scripts/contract.ts",
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "typecheck": "node scripts/typecheck.mjs",
-    "test": "node --test \"tests/unit/*.test.ts\"",
+    "test": "node scripts/contract.ts && node --test \"tests/unit/*.test.ts\"",
     "build": "vite build",
     "built": "[ -n \"$ORCHARD_PAGE_IS_BUILT\" ] || { vite build && vite build --mode components; }",
     "test:browser": "pnpm built && playwright test",

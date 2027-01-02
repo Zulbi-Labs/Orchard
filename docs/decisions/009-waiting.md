@@ -59,7 +59,7 @@ The [first contract](../../contracts/proposal/README.md) only adds tasks. Drew w
 
 ## Not built: a step that waits for something outside
 
-A [kind of artifact](018-artifacts.md) can say that a flag is on or that the tests of a build farm passed. An agent can wait for that, and a step of a task cannot. Whoever builds it keeps to this:
+An [artifact type](018-artifacts.md) can say that a flag is on or that the tests of a build farm passed. An agent can wait for that, and a step of a task cannot. Whoever builds it keeps to this:
 
 - **Only a yes about the accepted commit counts,** and only while the thing outside still stands at it.
 - **The wait names the word and who gives it.** Otherwise anybody who may write there, also an agent, could report "Tests" of their own.

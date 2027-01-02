@@ -16,7 +16,7 @@ export interface Step {
 const own = (name: string, to: string): Step => ({ name, to, own: true });
 
 const SETTINGS = own("Settings", href(["settings"]));
-const OF_SETTINGS: Record<string, string> = { accounts: "Agents and plans", packs: "Workflows", kinds: "Artifact types", "connected-tools": "Connected tools" };
+const OF_SETTINGS: Record<string, string> = { accounts: "Agents and plans", packs: "Workflows", "artifact-types": "Artifact types", kinds: "Artifact types", "connected-tools": "Connected tools" };
 /** Those whose address begins with it. */
 const IN_SETTINGS: Record<string, string> = { appearance: "Appearance", notifications: "Notifications", projects: "Projects", storage: "Storage" };
 const OF_PROJECT: Record<string, string> = { new: "New task", review: "Review a pull request", "new-initiative": "New initiative", lead: "The Lead", proposal: "New tasks from the Lead", settings: "Settings", accepts: "Who accepts results" };
@@ -60,11 +60,11 @@ export function whereIs([first = "", id, more]: string[], { projects, tasks, thr
     const its = project(id);
     return its.length ? [...its, ...(more !== undefined && Object.hasOwn(OF_PROJECT, more) ? [own(OF_PROJECT[more]!, href(["projects", id, more]))] : [])] : [];
   }
-  if (first === "kinds") {
-    const all = own("Artifact types", href(["kinds"]));
+  if (first === "kinds" || first === "artifact-types") {
+    const all = own("Artifact types", href(["artifact-types"]));
     if (id === undefined) return [SETTINGS, all];
     const one = kinds?.find((kind) => kind.id === id);
-    return one ? [SETTINGS, all, { name: one.title, to: href(["kinds", one.id]) }] : [SETTINGS, all];
+    return one ? [SETTINGS, all, { name: one.title, to: href(["artifact-types", one.id]) }] : [SETTINGS, all];
   }
   if (first === "packs" && id !== undefined) {
     const all = own("Workflows", href(["packs"]));

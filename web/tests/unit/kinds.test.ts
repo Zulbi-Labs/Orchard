@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ActionRule, ArtifactEntry, ArtifactField, Kind, KindAction, KindField, KindInput } from "../../src/api/types.ts";
-import { actionOverride, actionPlaces, canEdit, changesSaid, clean, counting, editedAction, entriesFor, extraOverrideActions, fieldOverride, fieldTypeWord, firstFields, hiddenDefaultActions, holds, impossible, orderedFields, overridePlaces, possible, ruleSaid, starts, updateWords, valueSaid, whatItIs, whoIn, widerAction, withActionOverride, withFieldReset, withoutActionOverrides, withWho, wrong } from "../../src/ui/kinds.ts";
+import { actionOverride, actionPlaces, canEdit, changesSaid, clean, counting, editedAction, entriesFor, extraOverrideActions, fieldOverride, fieldTypeWord, firstFields, hiddenDefaultActions, holds, impossible, orderedFields, overridePlaces, possible, ruleSaid, starts, updateWords, usesOldSelector, valueSaid, whatItIs, whoIn, widerAction, withActionOverride, withFieldReset, withoutActionOverrides, withWho, wrong } from "../../src/ui/kinds.ts";
 
 const field = (name: string, value?: string | number | boolean): ArtifactField => ({ name, title: name, type: typeof value === "number" ? "number" : "choice", ...(value !== undefined && { value }) }) as ArtifactField;
 const fields = [field("checks", "passed"), field("percent", 15), field("approved")];
@@ -84,12 +84,12 @@ test("an input that names an entry takes only one of its sort that is there", ()
   for (const id of ["c2", "r1"]) assert.equal(says(id), "“About” is not there any more. Choose another one.");
 });
 
-test("a sentence of the kind has the inputs in it, or there is none yet", () => {
+test("a sentence of the artifact type has the inputs in it, or there is none yet", () => {
   assert.equal(changesSaid("{percent} % get it", [{ name: "percent", value: 25 }], [percent]), "25 % get it");
   assert.equal(changesSaid("{percent} % get it", [], [percent]), undefined);
 });
 
-test("a value has the words of its kind, also inside a sentence, and stays the same value", () => {
+test("a value has the words of its artifact type, also inside a sentence, and stays the same value", () => {
   const how = { name: "how", title: "How", type: "choice", values: ["squash", "in_turn", "ci"], valueTitles: { squash: "as one commit", ci: "CI decides" }, optional: false, entries: [] } as KindInput;
   assert.equal(valueSaid(how, "squash"), "As one commit");
   assert.equal(valueSaid(how, "in_turn"), "In turn");
@@ -117,7 +117,13 @@ test("a form begins with what the artifact has now, and never with what the inpu
 
 test("a choice for everywhere or a place changes nothing else in the text of the owner", () => {
   const who = { who: "worker" as const, conditions: [{ field: "state", is: "on" }], input: [{ name: "percent", atMost: 50 }], everyHours: undefined };
-  const mine = { format: 1, kind: "acme/ticket", defaults: { settings: { done: "Shipped" }, actions: { move: { title: "Put it" } } }, places: { "acme/Shop": { actions: { move: { hide: true } } } } };
+  const mine = { format: 1, artifactType: "acme/ticket", defaults: { settings: { done: "Shipped" }, actions: { move: { title: "Put it" } } }, places: { "acme/Shop": { actions: { move: { hide: true } } } } };
+  const legacy = JSON.stringify(mine).replace('"artifactType":', '"kind":');
+  const saved = { id: "acme/ticket", override: { text: legacy } as Kind["override"] & object };
+  assert.deepEqual(JSON.parse(withActionOverride(saved, "inspect", { title: "Look" })!), {
+    ...mine, defaults: { ...mine.defaults, actions: { ...mine.defaults.actions, inspect: { title: "Look" } } },
+  });
+  assert.equal(saved.override.text, legacy);
   const kind = { id: "acme/ticket", override: { text: JSON.stringify(mine) } as Kind["override"] & object };
   const said = { may: "worker", conditions: [{ field: "state", is: "on" }], input: { percent: { atMost: 50 } } };
   const everywhere = withWho(kind, "move", who);
@@ -125,7 +131,7 @@ test("a choice for everywhere or a place changes nothing else in the text of the
   assert.deepEqual(whoIn({ override: { ...kind.override, text: everywhere } }, "move"), who);
   // The Host says the place in its own case, and that is no second one.
   assert.deepEqual(JSON.parse(withWho(kind, "move", who, "ACME/shop")), { ...mine, places: { "acme/Shop": { actions: { move: { hide: true, who: said } } } } });
-  assert.deepEqual(JSON.parse(withWho({ id: "acme/ticket" }, "move", { ...who, conditions: [], input: [] }, "acme/new")), { format: 1, kind: "acme/ticket", places: { "acme/new": { actions: { move: { who: { may: "worker" } } } } } });
+  assert.deepEqual(JSON.parse(withWho({ id: "acme/ticket" }, "move", { ...who, conditions: [], input: [] }, "acme/new")), { format: 1, artifactType: "acme/ticket", places: { "acme/new": { actions: { move: { who: { may: "worker" } } } } } });
 });
 
 test("a rule for everywhere or a place says so, in the words of the Host", () => {
@@ -164,7 +170,7 @@ test("fact types and legacy news words read in plain English without jargon or n
 test("action and field overrides are edited and reset cleanly without leaving empty JSON behind", () => {
   const base = { id: "orchard/pull-request" };
   const first = withActionOverride(base, "comment", { who: { may: "lead" } });
-  assert.deepEqual(JSON.parse(first!), { format: 1, kind: "orchard/pull-request", defaults: { actions: { comment: { who: { may: "lead" } } } } });
+  assert.deepEqual(JSON.parse(first!), { format: 1, artifactType: "orchard/pull-request", defaults: { actions: { comment: { who: { may: "lead" } } } } });
 
   const withPlace = withActionOverride({ ...base, override: { text: first! } as Kind["override"] & object }, "comment", { with: { text: "/ci go" } }, "github.com/acme/site");
   const k = { ...base, actions: [{ name: "comment" } as KindAction], override: { text: withPlace! } as Kind["override"] & object };
@@ -182,7 +188,7 @@ test("action and field overrides are edited and reset cleanly without leaving em
     override: {
       text: JSON.stringify({
         format: 1,
-        kind: "orchard/pull-request",
+        artifactType: "orchard/pull-request",
         defaults: { actions: { close: { hide: true } }, fields: { state: { title: "Status" } } },
         places: { "github.com/acme/site": { actions: { run_ci: { does: "comment", with: { text: "/ci" } } } } },
       }),
@@ -238,4 +244,10 @@ test("a thing says what it is before its name, without the name of its tool", ()
   assert.equal(whatItIs({ ...pull, title: "#212 Show free places" }), "Pull request");
   assert.equal(whatItIs({ ...pull, title: "Pull request #212" }), undefined);
   assert.equal(whatItIs({ icon: "constructor", kind: "Slack thread", title: "Hello" }), "Slack thread");
+});
+
+test("the spelling note belongs only to the selector at the top of the text", () => {
+  assert.equal(usesOldSelector('{"kind":"example"}'), true);
+  assert.equal(usesOldSelector('{"artifactType":"example","defaults":{"fields":{"kind":{}}}}'), false);
+  assert.equal(usesOldSelector('{"kind":'), false);
 });

@@ -1,3 +1,4 @@
+import { TaskActions } from "./TaskActions.tsx";
 import { decisions } from "../ui/changes.ts";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { together } from "../api/host.ts";
@@ -206,6 +207,7 @@ function List({ list, project, initiatives }: { list: Proposal; project: Project
           <Task key={line.key} line={line} list={list} project={project} initiative={initiatives?.find((one) => one.id === line.initiativeId)} shows={shows(line)} fold={(yes) => fold(line, yes)}
             agent={whoDoes(line, starters[i], takes[i], Boolean(open ? plans[i]!.agents.length : line.starts?.agents?.length))} left={without.get(line.key)} toggle={() => toggle(line)} off={change.busy} draft={<FromDrafts line={line} list={list} reworded={reworded} />}
             starts={<>
+              <TaskActions limits={line.limits} choices={open && line.approves ? optionalOf(list.tasks[i]!, switchedAt(line.key)) : line.optional} />
               {open && line.approves && line.optional && <Switches word="brief" of={line.optional} steps={list.tasks[i]!.workflow.phases} switched={switchedAt(line.key)} approved={false} disabled={change.busy} set={(next) => setMine({ ...mine, switched: { ...switched, [line.key]: next } })} />}
               {list.state === "accepted" && line.starts?.accountId !== undefined && !line.starts.agents && <p>You let <Inert text={both(line.starts.phases)} /> start by {line.starts.phases.length === 1 ? "itself" : "themselves"} with <Inert text={accountName(accounts, line.starts.accountId)} />.</p>}
               {list.state === "accepted" && line.starts?.agents && line.starts.phases.map((step) => {
@@ -475,11 +477,14 @@ function writers(mine: { line: ProposalLine; phases: string[] }[]): string {
 function WhenItStarts({ line, phases, account }: { line: ProposalLine; phases: string[]; account: Account }) {
   const { title, waits, isBrief } = line;
   const free = waits.every(({ reached }) => reached);
-  const now = phases.filter((name) => name === reached(line)[0]?.name);
-  const later = phases.filter((name) => !now.includes(name));
+  const held = phases.filter((name) => line.limits?.rows.some((row) => row.step === name && row.action === "start" && row.source));
+  const freeSteps = phases.filter((name) => !held.includes(name));
+  const now = freeSteps.filter((name) => name === reached(line)[0]?.name);
+  const later = freeSteps.filter((name) => !now.includes(name));
   return (
     <li>
       “<Inert text={title} />”:{" "}
+      {held.length > 0 && <><Inert text={both(held)} /> · Ask me. </>}
       {now.length > 0 && <><Inert text={both(now)} /> {account.limit
         // Orchard starts nothing by itself at a limit. It tries again, also while the owner is away.
         ? <>starts once {!free && "no wait holds it back and "}<Inert text={account.name} /> is past its limit.</>
@@ -496,7 +501,7 @@ const WAYS = { now: "Accept and start when ready", later: "Accept, start later" 
 function inTheList(was: Proposal["tasks"], now: Proposal["tasks"]): string {
   const parts = now.flatMap((line, i) => {
     const before = was[i];
-    const what = [!same(before?.workflow, line.workflow) && "the workflow", !same(before?.optional, line.optional) && "what can be left out", !same(before?.waits, line.waits) && "the waits", !same(before?.flag, line.flag) && "the flag", before?.initiativeId !== line.initiativeId && "the initiative"].filter((one) => one !== false);
+    const what = [!same(before?.limits, line.limits) && "the actions this task allows", !same(before?.workflow, line.workflow) && "the workflow", !same(before?.optional, line.optional) && "what can be left out", !same(before?.waits, line.waits) && "the waits", !same(before?.flag, line.flag) && "the flag", before?.initiativeId !== line.initiativeId && "the initiative"].filter((one) => one !== false);
     return what.length ? [`${both(what)} of “${line.title}”`] : [];
   });
   return both(parts) || "something about a task of this list";
@@ -574,6 +579,7 @@ function Decide({ list, draft, chosen, project, accounts, usual, known, kept: ta
   const accept = (
     <Act look="go" change={change} shown={shown} about={untouched.length > 0 ? "untouched" : undefined} off={tasks.find(({ workflow }) => workflow.stale)?.workflow.stale ?? (declining.busy ? "Off while the list is being declined." : !tasks.length ? "Every task is left out. Take one back, or decline the list." : unread ? `First show the whole brief of “${unread.title}”.` : missing ?? stuck)} onAct={(was) =>
       void change.send<Proposal[], AcceptProposal>(`${paths.project(list.projectId)}/proposals/accept`, {
+        ...(was.list.tasks.some((line) => line.limits?.shown) && { limits: was.list.tasks.flatMap((line) => line.limits?.shown ?? []) }),
         proposal: was.list.number, ...(was.leaves.length > 0 && { leaves: was.leaves }), ...was.from, flags: was.flags,
         starts: begins.flatMap(({ line }) => {
           const takes = was.takes[line.key], on = was.accounts.find((a) => a.id === takes?.accountId);

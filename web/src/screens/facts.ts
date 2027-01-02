@@ -130,13 +130,13 @@ export const onClaudePlan = ({ kind, billed }: Account) => kind === "claude" && 
 /** What an account costs and may do, as shown before a start. */
 export type Terms = Pick<Account, "id" | "name" | "pays" | "billed" | "reach" | "budget" | "starts" | "runsAs"> & {
   /** Absent while Orchard is still asking its tool. Nobody could rely on anything until then. */
-  ready?: { available: boolean; why: string | undefined; limit: UsageLimit | undefined };
+  ready?: { commandWarning?: string; available: boolean; why: string | undefined; limit: UsageLimit | undefined };
   /** A mark of who is signed in. The page never shows it. */
   signedIn?: string;
 };
 
-export const terms = ({ id, name, available, why, pays, billed, reach, budget, starts, runsAs, signedIn, asking, limit }: Account): Terms =>
-  ({ id, name, pays, billed, reach, budget, starts, ...(runsAs !== undefined && { runsAs }), ...(signedIn !== undefined && { signedIn }), ...(asking ? {} : { ready: { available, why, limit } }) });
+export const terms = ({ id, name, available, commandWarning, why, pays, billed, reach, budget, starts, runsAs, signedIn, asking, limit }: Account): Terms =>
+  ({ id, name, pays, billed, reach, budget, starts, ...(runsAs !== undefined && { runsAs }), ...(signedIn !== undefined && { signedIn }), ...(asking ? {} : { ready: { available, why, limit, ...(commandWarning && { commandWarning }) } }) });
 
 /** The account of a tap, for whoever was signed in on screen. */
 export const chosenAccount = ({ id, signedIn }: Terms) => ({ accountId: id, ...(signedIn !== undefined && { signedIn }) });

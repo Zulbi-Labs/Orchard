@@ -164,7 +164,7 @@ function Says({ phase, view: { task } }: { phase: Phase; view: TaskView }): Reac
   return <>{decision ? decision.kind === "accepted" ? `Accepted by ${decision.byChecks ? "Orchard" : decision.leadSaid === undefined ? "you" : "the Lead"}` : "Sent back" : result.offer?.with === "lead" ? "With the Lead" : result.checksFirst ? "Orchard looks at its checks" : "Not decided yet"}, <Commit task={task} phase={phase} commit={result.commit} /></>;
 }
 
-/** Of so many fields only those that a kind has an opinion about. The rest stands with the artifact itself. */
+/** Of so many fields only those that an artifact type has an opinion about. The rest stands with the artifact itself. */
 const MOST = 6;
 
 /** The pull request as GitHub has it. */
@@ -207,10 +207,12 @@ function There({ sent, view, artifacts: { open } }: { sent: SentPullRequest; vie
         <div className="px-4 pb-2">
           {conversationsUnread && <p className="note">{shown ? "Some review conversations are unavailable." : "Cannot read review conversations now."}</p>}
           {!shown && conversationCount !== undefined && <p>{conversationsUnread ? "Last seen · " + count(total, "review conversation") : titleOfReviews}</p>}
-          <More key={sent.artifactId} hidden={!shown} title={titleOfReviews}>{() => conversations?.map(({ id, resolved, outdated, partial, comments, place }) => (
+          <More key={sent.artifactId} hidden={!shown} title={titleOfReviews + (conversations?.some((one) => one.needsOwner) ? " · Needs you" : "")}>{() => conversations?.map(({ id, resolved, outdated, partial, comments, place, assessment, needsOwner, answered }) => (
             <section key={id} className="grid min-w-0 gap-2">
-              <h4 className="font-semibold">{resolved ? "Resolved" : "Open"}{outdated && " · Line changed"}{!comments.length ? " · Comments unavailable" : partial && " · Some comments missing"}</h4>
+              <h4 className="font-semibold">{resolved ? "Resolved" : "Open"}{outdated && " · Line changed"}{answered && " · Answered"}{!comments.length ? " · Comments unavailable" : partial && " · Some comments missing"}</h4>
               {!comments.length && place && <code className="wrap-anywhere"><Inert text={place} /></code>}
+              {needsOwner && <p className="note"><b>Needs you</b> · <Inert text={needsOwner} /></p>}
+              {assessment && !answered && <p><b>Builder</b> · <Inert text={assessment} /></p>}
               {comments.map((comment) => <Entry key={comment.id} entry={comment} outside />)}
             </section>
           ))}</More>

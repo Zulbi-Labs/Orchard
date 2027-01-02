@@ -1,4 +1,4 @@
-//! Looks at things outside through the programs of their kinds, and shows what came of it. Orchard
+//! Looks at things outside through the programs of their artifact types, and shows what came of it. Orchard
 //! looks by itself while a task needs it, and at once when the page or an agent asks.
 
 use std::{
@@ -12,6 +12,7 @@ use std::{
 };
 
 use orchard_core::{
+    Disposition,
     artifact::{
         self, Contained, Contains, Drafted, GAP, GONE, Logs, Measurement, Of, Type, Value, Values,
         shown,
@@ -45,7 +46,7 @@ use crate::{by_use::Token, types::*};
 
 const LONGEST_ID: usize = 500;
 const LONGEST_NAME: usize = 1_000;
-/// As in the contract for kinds.
+/// As in the contract for artifact types.
 const LONGEST_PLACE: usize = 300;
 const LONGEST_ROLE: usize = 300;
 
@@ -63,9 +64,9 @@ pub(super) enum LookAs {
 pub(super) struct Looks {
     /// One look or action at one artifact at a time.
     turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    /// The kinds that are asked by themselves right now.
+    /// The artifact types that are asked by themselves right now.
     busy: Mutex<BTreeSet<String>>,
-    /// Why a kind could read nothing the last time.
+    /// Why an artifact type could read nothing the last time.
     why: Mutex<BTreeMap<String, String>>,
     stop: Arc<AtomicBool>,
 }
@@ -75,7 +76,7 @@ impl Looks {
         lock(&self.why).get(kind).cloned()
     }
 
-    /// Ends every program of a kind that runs.
+    /// Ends every program of an artifact type that runs.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
     }
@@ -100,6 +101,7 @@ pub(super) struct Over {
 /// What it was, and nothing of it is kept with the look.
 #[derive(Default)]
 pub(super) struct Then {
+    pub place: orchard_core::effective::Where,
     pub number: Option<Measurement>,
     pub logs: Option<Logs>,
 }
@@ -115,7 +117,7 @@ struct Parts {
     asked: Vec<Follow>,
     /// Each at the version that is there, and whether it only reports about a request.
     present: Vec<(String, bool)>,
-    /// Changes that tasks merged, if its kind can tell whether it contains them.
+    /// Changes that tasks merged, if its artifact type can tell whether it contains them.
     contains: Vec<String>,
     /// The time that somebody wants to know something of.
     over: Over,
@@ -249,7 +251,7 @@ fn look_at_all(
     Ok((each, last.filter(|_| all_failed)))
 }
 
-/// What a kind's program finds in its environment, and nothing else. With the two folders its `gh` has
+/// What an artifact type's program finds in its environment, and nothing else. With the two folders its `gh` has
 /// the same sign-in as the one that Orchard pushes with.
 fn environment(path: &str, token: Option<&str>) -> Vec<(String, String)> {
     let own = |name: &str| env::var(name).ok().map(|value| (name.to_owned(), value));
@@ -260,7 +262,7 @@ fn environment(path: &str, token: Option<&str>) -> Vec<(String, String)> {
     all
 }
 
-/// Whether a kind has its token from `gh`. Of another program nobody knows whose token it prints.
+/// Whether an artifact type has its token from `gh`. Of another program nobody knows whose token it prints.
 pub(super) fn is_of_gh(command: &[String]) -> bool {
     let program = command.first().map(Path::new);
     program.and_then(Path::file_name) == Some("gh".as_ref())
@@ -295,8 +297,8 @@ struct ReviewThreads {
 }
 
 impl Orchard {
-    /// Runs one question of a kind, with a token of its own if it wants one. Without a token it runs all
-    /// the same, because the kind knows best what works without it, such as another server. Nothing of
+    /// Runs one question of an artifact type, with a token of its own if it wants one. Without a token it runs all
+    /// the same, because the artifact type knows best what works without it, such as another server. Nothing of
     /// it runs without a yes that counts now, and nobody asks for a token for it.
     pub(super) async fn ask_kind<T: Send + 'static>(
         &self,
@@ -326,7 +328,7 @@ impl Orchard {
             (Some(command), None) => match self.tokens.fresh(command).await {
                 Ok(token) => Some(token),
                 Err(why) => {
-                    eprintln!("The kind {} got no token. {why}", kind.name);
+                    eprintln!("The artifact type {} got no token. {why}", kind.name);
                     None
                 }
             },
@@ -349,7 +351,7 @@ impl Orchard {
         asked.await.map_err(|refusal| refusal.message)
     }
 
-    /// Looks at these at once and keeps what came of it. All are of this kind, and at most as many as
+    /// Looks at these at once and keeps what came of it. All are of this artifact type, and at most as many as
     /// one question can be about. The numbers of the looks are for those that it looked at, because a
     /// source can have asked for a pause while this one stood in line.
     async fn look_at(
@@ -462,6 +464,7 @@ impl Orchard {
             let mut said = seen.remove(&one.theirs).unwrap_or_else(missing);
             let from_look = match &mut said {
                 Seen::Reading(look) => Then {
+                    place: there.place.after(look.place.as_deref()),
                     number: look.measured,
                     logs: look.logs.take(),
                 },
@@ -700,7 +703,7 @@ impl Orchard {
         Ok(())
     }
 
-    /// Looks at these of one kind, and does what the owner's rules want by themselves then.
+    /// Looks at these of one artifact type, and does what the owner's rules want by themselves then.
     pub(super) async fn look_and_act(&self, known: &Arc<Known>, due: &[ToLook], why: LookAs) {
         for some in due.chunks(MOST_ASKED) {
             if self.is_closing() {
@@ -715,7 +718,7 @@ impl Orchard {
         }
     }
 
-    /// Asks every kind that may know this text. The others are said with their reason.
+    /// Asks every artifact type that may know this text. The others are said with their reason.
     pub(super) async fn find(&self, all: &AllKinds, text: &str) -> Reply<Found> {
         let text = text.trim();
         if text.is_empty() || text.len() > LONGEST_NAME || text.contains('\n') {
@@ -859,7 +862,7 @@ impl Orchard {
         let all = self.all_kinds().await?;
         let there = self.store.artifact(SPACE, &artifact).await?;
         let there = there.ok_or_else(|| nothing_here("artifact"))?.artifact;
-        let known = (all.named(&there.kind)).ok_or_else(|| nothing_here("kind"))?;
+        let known = (all.named(&there.kind)).ok_or_else(|| nothing_here("artifact type"))?;
         let wants = wants(known, &new.wants)?;
         fits_role(&new.role)?;
         let about = About {
@@ -908,7 +911,7 @@ impl Orchard {
         let known = all
             .named(&there.kind)
             .filter(|known| known.may_run())
-            .ok_or_else(|| nothing_here("kind"))?;
+            .ok_or_else(|| nothing_here("artifact type"))?;
         let wanted = store::AccessChange {
             link: link.into(),
             number: set.number,
@@ -1230,6 +1233,9 @@ impl Orchard {
 
     async fn review_conversations(
         &self,
+        task: &str,
+        open: bool,
+        held: &[ArtifactNewsView],
         artifact: &ArtifactView,
         known: Option<&Arc<Known>>,
     ) -> Reply<ReviewThreads> {
@@ -1302,6 +1308,7 @@ impl Orchard {
             .map(|one| (&*one.id, one))
             .collect();
         let mut seen = BTreeSet::new();
+        let notes = self.store.review_notes(SPACE, task, &artifact.id).await?;
         let mut conversations = vec![];
         for thread in panel.conversations {
             if thread.id.is_empty() || !seen.insert(thread.id.clone()) {
@@ -1313,12 +1320,24 @@ impl Orchard {
                 .filter_map(|id| entries.remove(&**id))
                 .map(|one| entry(known, &artifact.version, one))
                 .collect();
+            let note = notes.iter().find(|one| one.thread == thread.id);
+            let needs = open && !thread.resolved;
+            // The receipt answers one comment. Another question on the same line can still be open.
+            let last = thread.comments.last();
+            let current = note.filter(|one| {
+                last.is_some_and(|id| id == &one.entry || Some(id) == one.answer.as_ref())
+            });
             let place = thread.file.map(|file| match thread.line {
                 Some(line) => format!("{file}:{line}"),
                 None => file,
             });
             conversations.push(ReviewConversation {
                 place,
+                assessment: current.and_then(|one| one.words.clone()),
+                needs_owner: note
+                    .filter(|one| needs && held.iter().any(|item| item.id == one.seq))
+                    .and_then(|one| one.reason.clone()),
+                answered: current.filter(|one| one.answer.is_some()).map(|_| true),
                 id: thread.id,
                 resolved: thread.resolved,
                 outdated: thread.outdated,
@@ -1333,7 +1352,11 @@ impl Orchard {
     }
 
     /// What is linked to a task, and what its phases wait for.
-    pub(super) async fn with_artifacts(&self, mut task: Task) -> Reply<Task> {
+    pub(super) async fn with_artifacts(
+        &self,
+        mut task: Task,
+        grants: &mut super::needs_person::Grants,
+    ) -> Reply<Task> {
         let changes = task.changes.iter_mut().flatten().map(|one| &mut one.facts);
         for facts in changes.chain([&mut task.change]) {
             if let Some(sent) = &mut facts.pull_request
@@ -1352,7 +1375,7 @@ impl Orchard {
             .store
             .news_on_page_except(SPACE, id, over, super::show::QUIET)
             .await?;
-        let waits = self.store.news_waits(SPACE, Some(id)).await?;
+        let waits = self.store.waits_on_page(SPACE, id).await?;
         if linked.is_empty() && waits.is_empty() {
             return Ok(task);
         }
@@ -1368,9 +1391,17 @@ impl Orchard {
                 let all = all.iter();
                 all.map(|one| news(known, artifact, one)).collect()
             };
-            let proposal = if let Some(known) = known.filter(|known| known.may_run()) {
+            let kind = known.filter(|k| k.may_run()).map(|k| k.of_kind(artifact));
+            if one.link.confirmed && task.design.publication.is_some() {
+                let rules = self
+                    .store
+                    .approval_rules(SPACE, artifact, kind.as_ref(), now())
+                    .await?;
+                grants.linked(id, artifact, kind.as_ref(), &rules);
+            }
+            let proposal = if let Some(kind) = kind {
                 self.store
-                    .proposed_access(SPACE, &artifact.id, id, &known.of_kind(artifact))
+                    .proposed_access(SPACE, &artifact.id, id, &kind)
                     .await?
                     .map(|one| TaskAccess {
                         shown: one.shown,
@@ -1413,7 +1444,16 @@ impl Orchard {
                 .filter_map(|facts| facts.pull_request.as_ref())
                 .any(|sent| sent.artifact_id.as_ref() == Some(&artifact.id));
             let reviews = if sent && one.link.confirmed {
-                self.review_conversations(artifact, known).await?
+                self.review_conversations(
+                    id,
+                    !over
+                        && artifact.fields.get("state")
+                            == Some(&orchard_core::artifact::Value::Text("open".into())),
+                    &one.held,
+                    artifact,
+                    known,
+                )
+                .await?
             } else {
                 ReviewThreads::default()
             };
@@ -1432,25 +1472,23 @@ impl Orchard {
         if waits.is_empty() {
             return Ok(task);
         }
-        let ready = self.store.to_continue(SPACE).await?;
         let titles = |id: &str| {
             there
                 .get(id)
                 .map_or_else(|| id.into(), |one| one.title.clone())
         };
-        for wait in waits {
+        for (wait, permission) in waits {
             let phase = task.phase_details.iter_mut();
             let Some(phase) = phase.into_iter().find(|phase| phase.id == wait.phase) else {
                 continue;
             };
-            let starts = ready.iter().any(|one| one.phase == wait.phase);
             let stuck = lock(&self.stuck).get(&wait.phase).cloned();
             let stuck = match stuck {
                 Some((task, why)) => why.current(self, &task).await?,
                 None => None,
             };
             let came = came(&wait, &task.artifacts);
-            phase.waits_for = Some(shown_wait(&wait, titles, came, starts, stuck));
+            phase.waits_for = Some(shown_wait(&wait, titles, came, permission, stuck));
         }
         Ok(task)
     }
@@ -1476,12 +1514,12 @@ fn came(wait: &NewsWaitView, linked: &[TaskArtifact]) -> Vec<String> {
 const LOOK_AND_CONTINUE: &str =
     "No agent starts by itself for it now. Look at the news, and continue the phase.";
 
-/// `starts` if an agent goes on by itself in a moment, or `stuck` says why it could not.
+/// Dispatch can add a more precise reason later. Its silence is no permission to start.
 fn shown_wait(
     wait: &NewsWaitView,
     title: impl Fn(&str) -> String,
     came: Vec<String>,
-    starts: bool,
+    permission: Option<Disposition>,
     stuck: Option<String>,
 ) -> PhaseWait {
     let on = wait.on.iter().map(|one| WaitsOn {
@@ -1503,9 +1541,10 @@ fn shown_wait(
         .or_else(|| {
             ended
                 .as_ref()
-                .and_then(|_| match (wait.why.is_some(), starts) {
-                    (false, true) => stuck,
-                    (false, false) => Some(LOOK_AND_CONTINUE.into()),
+                .and_then(|_| match (wait.why.is_some(), permission) {
+                    (false, Some(Disposition::EligibleForDispatch)) => stuck,
+                    (false, Some(_)) => stuck.or_else(|| Some(LOOK_AND_CONTINUE.into())),
+                    (false, None) => Some(LOOK_AND_CONTINUE.into()),
                     (true, _) if came.is_empty() => {
                         Some("Continue the phase if it should go on without that.".into())
                     }
@@ -1529,7 +1568,10 @@ pub(super) fn wants(
     for one in wanted {
         let is_theirs = || known.events().iter().any(|there| there.name == one.event);
         if ![GONE, GAP].contains(&&*one.event) && !is_theirs() {
-            let why = format!("The kind {} has no event {}.", known.kind.title, one.event);
+            let why = format!(
+                "The artifact type {} has no event {}.",
+                known.kind.title, one.event
+            );
             return Err(Refusal::new(Problem::Invalid, why));
         }
     }
@@ -1593,7 +1635,7 @@ fn steps(kind: &orchard_packs::Kind, view: &ArtifactView) -> Vec<ArtifactStep> {
     .collect()
 }
 
-// A kind chooses the shape of its panel data. Keep that text intact and only
+// An artifact type chooses the shape of its panel data. Keep that text intact and only
 // offer whole values, never object keys or an address taken from prose.
 fn data_links(data: &str) -> Option<Vec<String>> {
     use serde_json::Value as Json;
@@ -1612,7 +1654,7 @@ fn data_links(data: &str) -> Option<Vec<String>> {
     (!links.is_empty()).then(|| links.into_iter().collect())
 }
 
-/// In the order of the kind. Without it, by the names that were read last.
+/// In the order of the artifact type. Without it, by the names that were read last.
 fn fields(known: Option<&Arc<Known>>, view: &ArtifactView) -> Vec<ArtifactField> {
     if let Some(known) = known {
         let titled = known.fields_at(view);
@@ -1814,7 +1856,7 @@ mod tests {
                 why: None,
                 check_account: Some(orchard_store::CheckSignIn::SignedOut(name.into())),
             };
-            let shown = shown_wait(&wait, str::to_owned, vec!["A reply".into()], false, None);
+            let shown = shown_wait(&wait, str::to_owned, vec!["A reply".into()], None, None);
             assert_eq!(
                 shown.needs_tap,
                 Some(format!(

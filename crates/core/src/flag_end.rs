@@ -126,9 +126,9 @@ pub enum Runs {
 /// How often the flag is still read, by its source.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reads {
-    /// Its kind never says it.
+    /// Its artifact type never says it.
     NobodyCounts,
-    /// Its kind can say it and does not now.
+    /// Its artifact type can say it and does not now.
     Unknown,
     Times(f64),
 }
@@ -150,7 +150,7 @@ pub enum Can {
     Delete,
     /// Orchard only watched it.
     NotOpenedHere,
-    /// Its kind has no way to do that, or cannot be used now.
+    /// Its artifact type has no way to do that, or cannot be used now.
     NoWay,
 }
 

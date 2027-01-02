@@ -1,7 +1,7 @@
 // Guards rights: who may trigger an action, and what an override may not say
-// Runs with: kinds
+// Runs with: artifact-types
 // In Orchard: yes
-//! What an override may say, against the kind for pull requests.
+//! What an override may say, against the artifact type for pull requests.
 #![cfg(unix)]
 
 use std::{fs, path::Path};
@@ -20,12 +20,12 @@ fn read(path: &str) -> String {
 
 fn pull_request() -> Kind {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    Kind::load(&root.join("kinds/pull-request")).unwrap()
+    Kind::load(&root.join("artifact-types/pull-request")).unwrap()
 }
 
 fn jira_ticket() -> Kind {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    Kind::load(&root.join("kinds/jira-ticket")).unwrap()
+    Kind::load(&root.join("artifact-types/jira-ticket")).unwrap()
 }
 
 fn refused(text: &str) -> Vec<NoFit> {
@@ -76,7 +76,7 @@ fn an_override_that_is_refused_names_the_line_and_the_reason() {
         serde_json::from_str(&read("contracts/artifact/overrides/refused.json")).unwrap();
     assert!(all.len() > 20);
     for one in all {
-        let mut text = json!({"format": 1, "kind": "orchard/pull-request", "defaults": {"actions": {"close": {"hide": true}}}});
+        let mut text = json!({"format": 1, "artifactType": "orchard/pull-request", "defaults": {"actions": {"close": {"hide": true}}}});
         for (key, value) in one["change"].as_object().unwrap() {
             text[key] = value.clone();
         }
@@ -152,4 +152,15 @@ fn a_condition_that_the_kind_lost_lets_one_action_rest() {
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].at.join("."), "defaults.actions.merge");
     assert!(all[0].why.contains("approvals"), "{all:?}");
+}
+
+#[test]
+fn an_existing_override_still_selects_only_its_own_artifact_type() {
+    let kind = pull_request();
+    let new = WHOLE.replace("\"kind\"", "\"artifactType\"");
+    assert!(read_override(&kind, WHOLE).is_ok());
+    assert!(read_override(&kind, &new).is_ok());
+    let both = new.replacen('{', "{\"kind\": \"other/ticket\",", 1);
+    assert!(read_override(&kind, &both).is_err());
+    assert!(read_override(&jira_ticket(), WHOLE).is_err());
 }

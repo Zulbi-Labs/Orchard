@@ -52,12 +52,12 @@ test.describe("A published change", () => {
 });
 
 test("guided choice links an already-read flag on a real Host without asking outside, and a worker rule added while paused blocks a standing card until read", async ({ page, context, start }) => {
-  // Without the proxy, because a kind's panel comes only from the Host's own port.
+  // Without the proxy, because an artifact type's panel comes only from the Host's own port.
   const { url, repo, link } = await start();
   const flagFile = writeFlags(repo);
   await page.goto(await link());
   await expect(page.locator("#main")).toBeVisible();
-  await page.goto(`${url}#/kinds`);
+  await page.goto(`${url}#/artifact-types`);
   await page.getByRole("link", { name: /Local flagd flag/ }).click();
   await page.getByRole("button", { name: "Let Orchard run “Local flagd flag”" }).click();
 
@@ -142,7 +142,7 @@ test("a place-only override action with worker rights is named truthfully on a r
   const flagFile = writeFlags(repo);
   await page.goto(await link());
   await expect(page.locator("#main")).toBeVisible();
-  await page.goto(`${url}#/kinds`);
+  await page.goto(`${url}#/artifact-types`);
   await page.getByRole("link", { name: /Local flagd flag/ }).click();
   await page.getByRole("button", { name: "Let Orchard run “Local flagd flag”" }).click();
   await page.getByText("Show the file").first().click();
@@ -193,7 +193,7 @@ test("an older decision stays in reach but a retried attempt stands only in hist
   const flagFile = writeFlags(repo);
   await page.goto(await link());
   await expect(page.locator("#main")).toBeVisible();
-  await page.goto(`${url}#/kinds`);
+  await page.goto(`${url}#/artifact-types`);
   await page.getByRole("link", { name: /Local flagd flag/ }).click();
   await page.getByRole("button", { name: "Let Orchard run “Local flagd flag”" }).click();
   await openTask(page, "Show free places before signing in");

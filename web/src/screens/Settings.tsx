@@ -40,7 +40,7 @@ const SECTIONS: { label: string; to: string; section: Section }[] = [
   { label: "Agents and plans", to: href(["accounts"]), section: "accounts" },
   { label: "Connected tools", to: href(["connected-tools"]), section: "connected-tools" },
   { label: "Workflows", to: href(["packs"]), section: "packs" },
-  { label: "Artifact types", to: href(["kinds"]), section: "kinds" },
+  { label: "Artifact types", to: href(["artifact-types"]), section: "kinds" },
   { label: NEEDS_PERSON, to: href(["settings", "person"]), section: "person" },
   { label: "Projects", to: href(["settings", "projects"]), section: "projects" },
   { label: "Storage", to: href(["settings", "storage"]), section: "storage" },

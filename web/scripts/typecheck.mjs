@@ -1,5 +1,6 @@
 // Type checks the page, and every sample response against the contract. An imported JSON file loses
 // its exact words ("ready" becomes string), so each sample is copied into a TypeScript file first.
+import "./contract.ts";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";

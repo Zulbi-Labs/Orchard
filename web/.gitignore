@@ -1,5 +1,6 @@
 /dist/
 /.generated/
+/src/api/generated.ts
 /test-results/
 /.shots/
 /.components/

@@ -1,3 +1,4 @@
+import "./scripts/contract.ts";
 import { existsSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
 

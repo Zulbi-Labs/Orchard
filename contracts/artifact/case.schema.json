@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "A recorded case of a kind, format 1",
+  "title": "A recorded case of an artifact type, format 1",
   "type": "object",
   "additionalProperties": false,
   "required": [

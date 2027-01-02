@@ -131,7 +131,7 @@
     {
       "why": "another change, before a task can have several",
       "design": ["```rollout", "flag: menu", "needs: #218", "```"],
-      "says": "The schedule of “menu”: “needs” can only be “this change” so far, because a task has one."
+      "says": "The schedule of “menu”: “needs” takes each change name once, separated by commas. Check “#218”."
     },
     {
       "why": "a clean-up that would never come",

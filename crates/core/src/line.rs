@@ -75,7 +75,7 @@ pub fn named(design: &str) -> Result<Vec<Change>, String> {
 }
 
 /// It becomes a part of a branch and of a sentence.
-fn is_name(text: &str) -> bool {
+pub(crate) fn is_name(text: &str) -> bool {
     let known = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     text.len() <= LONGEST_NAME
         && text.starts_with(|c: char| c.is_ascii_lowercase())

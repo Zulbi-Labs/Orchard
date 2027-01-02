@@ -1694,15 +1694,32 @@ fn a_brief_holds_the_earlier_results_that_the_workflow_names() {
 
 /// Every row of every table.
 fn everything(place: &Place) -> Vec<String> {
-    let tables = place.rows("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name");
-    let rows = tables.iter().flat_map(|table| {
-        let columns = format!("SELECT 'quote(\"'||name||'\")' FROM pragma_table_info('{table}')");
-        let columns = place.rows(&columns).join("||' '||");
-        place.rows(&format!(
-            "SELECT '{table} '||{columns} FROM \"{table}\" ORDER BY 1"
-        ))
-    });
-    rows.collect()
+    // One connection per snapshot. Opening one per query would also start a new
+    // Tokio runtime twice for every table, on every check for late writes.
+    place.in_database(async |database| {
+        let tables: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name")
+                .fetch_all(&mut *database)
+                .await
+                .unwrap();
+        let mut rows = Vec::new();
+        for table in tables {
+            let columns =
+                format!("SELECT 'quote(\"'||name||'\")' FROM pragma_table_info('{table}')");
+            let columns: Vec<String> = sqlx::query_scalar(&columns)
+                .fetch_all(&mut *database)
+                .await
+                .unwrap();
+            let columns = columns.join("||' '||");
+            let query = format!("SELECT '{table} '||{columns} FROM \"{table}\" ORDER BY 1");
+            let data: Vec<String> = sqlx::query_scalar(&query)
+                .fetch_all(&mut *database)
+                .await
+                .unwrap();
+            rows.extend(data);
+        }
+        rows
+    })
 }
 
 /// An agent tool may replace the conversation by a summary, and the brief with it. So a worker
@@ -2023,7 +2040,9 @@ fn wrong(field: &str, right: Option<&Value>) -> Vec<Value> {
             return vec![other];
         }
         "warning" => json!("Token limit reached"),
+        "commandWarning" => json!("another version"),
         "acceptUnder" => json!(99),
+        "behind" => json!("another flag"),
         "checksAccept" => return vec![json!([{ "key": "t99", "step": "Another" }])],
         "checks" | "checksShown" | "was" if commands => {
             json!({ "name": "Another", "command": ["true"] })
@@ -2051,6 +2070,10 @@ fn wrong(field: &str, right: Option<&Value>) -> Vec<Value> {
                 json!({ "named": [], "out": [{ "id": "t99-1" }], "leftOut": [] }),
                 json!({ "named": [], "out": [], "leftOut": ["l99"] }),
             ];
+        }
+        "reviews" => {
+            return vec![json!({"phaseId":"p99","accountId":STAND_IN,
+                "reviewers":["github.com/102"],"starts":1,"rounds":1,"answer":false})];
         }
         "access" => return vec![json!([{"linkId":"k99","shown":"another","change":true}])],
         "wish" | "no" => json!("c99"),
@@ -2445,6 +2468,8 @@ impl Taps<'_> {
             let all = match (&*field, route.ends_with("/proposals/accept")) {
                 // These have nothing to leave out, see `an_approval_has_one_choice_for_each_part`.
                 ("optional", false) => vec![another],
+                ("limits", false) => vec![json!("another")],
+                ("limits", true) => vec![json!(["another"])],
                 ("review", _) => vec![json!("r99")],
                 ("design", _) if route.ends_with("/reopen") => vec![json!({ "revision": 99 })],
                 ("optional", true) => vec![json!([{ "key": "t99", "chosen": another }])],
@@ -2676,7 +2701,7 @@ fn tap_a_design(left: &mut Vec<taps::Tap>) {
     orchard.stop();
 }
 
-/// Only a kind can open something without a tap, so this has a project whose kind does that.
+/// Only an artifact type can open something without a tap, so this has a project whose artifact type does that.
 fn tap_who_may_open(left: &mut Vec<taps::Tap>) {
     let desk = opening::Desk::new();
     let orchard = Orchard::start(&desk.place);
@@ -2811,10 +2836,10 @@ fn tap_what_came_back(left: &mut Vec<taps::Tap>) {
     orchard.stop();
 }
 
-/// Kinds, artifacts and rules, with a program that sometimes does not know what it did.
+/// Artifact types, artifacts and rules, with a program that sometimes does not know what it did.
 fn tap_things_outside(left: &mut Vec<taps::Tap>) {
     let outside = switch::Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         let mut kind: Value = serde_json::from_str(&text).unwrap();
         kind["place"] = json!({ "title": "Shop", "example": "cafe" });
         let base = kind["actions"][0].clone();
@@ -3069,7 +3094,7 @@ fn tap_things_outside(left: &mut Vec<taps::Tap>) {
     // Orchard replaces only its own copies, so this one has another name.
     let mine = outside.place.path("mine");
     fs::create_dir(&mine).unwrap();
-    for file in ["kind.json", "main.mjs"] {
+    for file in ["artifact-type.json", "main.mjs"] {
         let text = fs::read_to_string(outside.kind(file)).unwrap();
         fs::write(
             mine.join(file),
@@ -3803,6 +3828,42 @@ fn an_interrupt_is_for_the_screen_it_was_made_on() {
     assert!(missed.is_none(), "{:?}", missed.map(|tap| &tap.route));
 }
 
+// These cases already have separate Hosts. Partition the same table so that
+// a new route still has to be exercised, whichever journey it belongs to.
+fn task_and_outside_taps() -> (Vec<taps::Tap>, Vec<taps::Tap>) {
+    taps::table().into_iter().partition(|tap| {
+        !matches!(
+            tap.route.split('/').nth(2),
+            Some("artifacts" | "actions" | "links" | "kinds" | "rollouts")
+        ) && !matches!(
+            tap.route.as_str(),
+            "POST /api/projects/:id/may-create"
+                | "POST /api/projects/:id/rules"
+                | "POST /api/projects/:id/rules/end"
+                | "POST /api/tasks/:id/wish/put-away"
+                | "POST /api/tasks/:id/wish/let-rule-count"
+                | "POST /api/tasks/:id/end-drafts"
+                | "POST /api/tasks/:id/log-readers"
+                | "POST /api/tasks/:id/rollouts"
+                | "POST /api/tasks/:id/decide-changes"
+                | "POST /api/tasks/:id/let-rules-act"
+                | "POST /api/initiatives/:id/let-rules-act"
+        )
+    })
+}
+
+#[test]
+fn every_outside_tap_is_for_the_screen_it_was_made_on() {
+    let (_, mut left) = task_and_outside_taps();
+    tap_who_may_open(&mut left);
+    tap_a_flag(&mut left);
+    tap_things_outside(&mut left);
+    tap_a_confirmed_merge(&mut left);
+    tap_what_came_back(&mut left);
+    let left: Vec<_> = left.iter().map(|tap| &tap.route).collect();
+    assert!(left.is_empty(), "nobody tapped {left:?}");
+}
+
 /// The table in `docs/decisions/005-join.md` says what each tap is compared with. Here each of
 /// those fields is wrong once, on a task that goes through every tap.
 #[test]
@@ -3839,7 +3900,7 @@ finish
     let orchard = Orchard::start(&place);
     let mut taps = Taps {
         orchard: &orchard,
-        left: taps::table(),
+        left: task_and_outside_taps().0,
         sent: vec![],
     };
     let source = orchard.fingerprint(BUILD_A_CHANGE);
@@ -4197,16 +4258,14 @@ finish
     end_work(&mut taps, &project, &id);
     tap_a_first_lead(&mut taps.left);
     tap_the_storage(&mut taps.left);
-    tap_who_may_open(&mut taps.left);
-    tap_a_flag(&mut taps.left);
-    tap_things_outside(&mut taps.left);
-    tap_a_confirmed_merge(&mut taps.left);
-    tap_what_came_back(&mut taps.left);
     tap_a_left_run(&mut taps.left);
     archive_it_all(&mut taps, &place);
 
-    // Those are in `an_interrupt_is_for_the_screen_it_was_made_on`.
-    let others = |tap: &&taps::Tap| !tap.route.ends_with("/interrupt");
+    // The repair needs a real review service in review-loop's
+    // leaving_a_repair_offers_the_earlier_result_for_an_owner_decision.
+    // Interrupts are in an_interrupt_is_for_the_screen_it_was_made_on.
+    let others =
+        |tap: &&taps::Tap| !tap.route.ends_with("/interrupt") && tap.route != taps::LEAVE_REPAIR;
     let left: Vec<_> = taps
         .left
         .iter()

@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modulesOf, TEST } from "./rust-files.mjs";
 
-export const GROUPS = ["rights", "room", "accounts", "start", "data", "outside", "kinds"];
+export const GROUPS = ["rights", "room", "accounts", "start", "data", "outside", "artifact-types"];
 export const GROUPS_OF = { data: ["data"], rights: ["rights", "outside"], start: ["start", "room", "accounts"] };
 const areas = Object.keys(GROUPS_OF);
 

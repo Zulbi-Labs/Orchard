@@ -58,6 +58,95 @@
         "taskId": "t-1",
         "title": "Quiet hours"
       }
+    ],
+    "stoppedRepairs": [
+      {
+        "taskId": "t-1",
+        "title": "Quiet hours",
+        "why": "Pausing the project ended the repair permission."
+      }
+    ]
+  },
+  {
+    "actions": [
+      {
+        "about": "result-1",
+        "id": "line-1",
+        "says": "Orchard can open a pull request from menu in cafe/shop.",
+        "taskId": "t-1",
+        "title": "New menu"
+      }
+    ],
+    "goesOn": [
+      {
+        "accountId": "codex",
+        "generation": 3,
+        "name": "Build",
+        "phaseId": "p-2",
+        "taskId": "t-2",
+        "title": "Alarms on the watch"
+      },
+      {
+        "accountId": "codex",
+        "afterLimit": true,
+        "detail": "Codex did not answer.",
+        "generation": 3,
+        "name": "Build",
+        "phaseId": "p-2",
+        "taskId": "t-2",
+        "title": "Alarms on the watch"
+      }
+    ],
+    "newest": 2,
+    "running": [
+      {
+        "generation": 3,
+        "name": "Build",
+        "phaseId": "p-1",
+        "projectId": "pr-1",
+        "taskId": "t-1",
+        "title": "Quiet hours"
+      },
+      {
+        "generation": 3,
+        "name": "Lead",
+        "phaseId": "p-1",
+        "projectId": "pr-1",
+        "waits": true
+      }
+    ],
+    "sendings": [
+      {
+        "branch": "menu",
+        "repository": "cafe/shop",
+        "shown": {
+          "id": "s-1",
+          "tries": 1
+        },
+        "taskId": "t-1",
+        "title": "New menu"
+      }
+    ],
+    "starts": [
+      {
+        "accountId": "codex",
+        "approval": 4,
+        "at": "2026-12-21T22:20:00Z",
+        "name": "Build",
+        "phaseId": "p-1",
+        "taskId": "t-1",
+        "title": "Quiet hours"
+      },
+      {
+        "accountId": "codex",
+        "approval": 4,
+        "at": "2026-12-21T22:20:00Z",
+        "detail": "Codex has reached its limit for now.",
+        "name": "Build",
+        "phaseId": "p-1",
+        "taskId": "t-1",
+        "title": "Quiet hours"
+      }
     ]
   }
 ]

@@ -27,6 +27,10 @@
     "select": "Why does a restart sometimes lose this notification?",
     "avoid": "The missing transaction is confirmed. Implement the agreed fix."
   },
+  "orchestrate": {
+    "select": "Coordinate three parallel agent branches across this release, sequence their PRs and handle escalations.",
+    "avoid": "Implement this single approved retry fix yourself and open a PR."
+  },
   "plan": {
     "select": "Map this accepted feature into phases with proof and rollback.",
     "avoid": "Choose between these two navigation designs."

@@ -94,9 +94,13 @@ pub fn reviewed_with(check: &[&str]) -> (Desk, Orchard, String, String, Hold) {
 }
 
 pub fn reviewing(desk: &Desk) -> (Orchard, Hold) {
-    let folder = desk.place.data().join("kinds/pull");
+    reviewing_held_at(desk, "a merge asks to send")
+}
+
+pub fn reviewing_held_at(desk: &Desk, points: &str) -> (Orchard, Hold) {
+    let folder = desk.place.data().join("artifact-types/pull");
     let name = "orchard/pull-request";
-    let manifest = folder.join("kind.json");
+    let manifest = folder.join("artifact-type.json");
     let mut kind: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
     kind["name"] = name.into();
     kind["comparison"] = true.into();
@@ -169,10 +173,10 @@ pub fn reviewing(desk: &Desk) -> (Orchard, Hold) {
     say({ did: { says: asked.action"#);
     fs::write(file, source).unwrap();
     // The built-in pull request program comes from beside the executable.
-    // A kind added under the data folder cannot replace it.
+    // An artifact type added under the data folder cannot replace it.
     let home = desk.place.path("build");
     let program = home.join("orchard");
-    fs::create_dir_all(home.join("kinds")).unwrap();
+    fs::create_dir_all(home.join("artifact-types")).unwrap();
     written_program::copy_program(&own(env!("CARGO_BIN_EXE_orchard")), &program);
     let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     for part in ["packs", "extensions"] {
@@ -184,8 +188,19 @@ pub fn reviewing(desk: &Desk) -> (Orchard, Hold) {
             .unwrap();
         assert!(status.success());
     }
-    fs::rename(folder, home.join("kinds/pull-request")).unwrap();
-    let (at, stop) = Hold::at(&desk.place, "a merge asks to send");
+    fs::rename(folder, home.join("artifact-types/pull-request")).unwrap();
+    if desk.place.path("flags.json").exists() {
+        assert!(
+            std::process::Command::new("cp")
+                .arg("-R")
+                .arg(built.join("artifact-types/flag-file"))
+                .arg(home.join("artifact-types"))
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    let (at, stop) = Hold::at(&desk.place, points);
     let host = Orchard::start_with(&program, &desk.place, &[("ORCHARD_HOLD_AT", &at)]);
     agree_to(&host, name);
     (host, stop)

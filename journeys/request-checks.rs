@@ -31,6 +31,7 @@ use sqlx::Result;
 
 const KIND: &str = "letter";
 const ADDRESS: &str = "https://github.com/tide/timer/pull/7";
+const PLACE: &str = "tide/timer";
 const MINUTE: i64 = 60 * 1000;
 const NOT_SENT: &str =
     "The pull request does not have this commit, so its checks say nothing about it.";
@@ -42,6 +43,13 @@ const PASSED: At = (0.0, ["", "", ""]);
 const RUNNING: At = (1.0, ["", "", ""]);
 const FAILED: At = (0.0, ["unit", "", ""]);
 const NOT_RUN: At = (0.0, ["", "", "Linux"]);
+
+fn request_at(commit: &str) -> Look {
+    let mut look = outside::Letter::default().look();
+    look.place = Some(PLACE.into());
+    (look.link, look.reading.version) = (Some(ADDRESS.into()), commit.into());
+    look
+}
 
 fn kind() -> OfKind {
     let [field, none, running, failed, stopped, not_run] =
@@ -351,7 +359,7 @@ impl Trial {
             let found = FoundSending {
                 kind: KIND,
                 theirs: "7",
-                place: Some("tide/timer"),
+                place: Some(PLACE),
                 title: "Louder",
                 link: Some(ADDRESS),
             };
@@ -382,8 +390,7 @@ impl Trial {
         kind: &OfKind,
     ) -> Result<()> {
         self.now += later;
-        let mut look: Look = outside::Letter::default().look();
-        (look.link, look.reading.version) = (Some(ADDRESS.into()), commit.into());
+        let mut look = request_at(commit);
         look.reading.fields.extend(
             [
                 ("checks", Value::Text("some".into())),
@@ -535,8 +542,7 @@ async fn only_a_quiet_list_of_checks_can_be_left_to_the_project() -> Result<()> 
     ] {
         let (mut trial, task) = sent(0).await?;
         let id = trial.artifact().await?;
-        let mut look = outside::Letter::default().look();
-        (look.link, look.reading.version) = (Some(ADDRESS.into()), "sent one".into());
+        let mut look = request_at("sent one");
         look.reading.fields.extend(
             [
                 ("checks", Value::Text(stand.into())),
@@ -918,7 +924,7 @@ async fn what_nobody_can_read_waits_and_then_asks() -> Result<()> {
     Ok(())
 }
 
-/// A kind that says nothing about checks, and one that nobody can read at all.
+/// An artifact type that says nothing about checks, and one that nobody can read at all.
 #[tokio::test]
 async fn where_nothing_can_tell_the_owner_is_asked() -> Result<()> {
     let why = "Nothing tells Orchard how the checks of the pull request stand.";
@@ -952,7 +958,7 @@ async fn where_nothing_can_tell_the_owner_is_asked() -> Result<()> {
     Ok(())
 }
 
-/// Such as one whose kind may not run any more.
+/// Such as one whose artifact type may not run any more.
 #[tokio::test]
 async fn one_that_failed_goes_back_also_if_nobody_ever_reads_its_words() -> Result<()> {
     let (mut trial, task) = sent(3).await?;
@@ -1420,5 +1426,60 @@ async fn data_from_before_has_a_yes_that_does_not_count_them() -> Result<()> {
     trial.desk.restart().await?;
     trial.does("Implement", "one").await?;
     assert_eq!(trial.looks(&task, 0).await?, None, "as that yes says");
+    Ok(())
+}
+
+#[tokio::test]
+async fn accepting_or_retrying_by_request_checks_waits_for_the_place() -> Result<()> {
+    for passed in [true, false] {
+        let (mut trial, task) = sent(2).await?;
+        let set = |moved: bool| {
+            sqlx::query("UPDATE artifacts SET place_before=?").bind(moved.then_some("tide/old"))
+        };
+        let of = if passed {
+            trial.sees("sent one", PASSED, MINUTE).await?;
+            trial.sees("sent one", PASSED, SETTLES).await?;
+            Some(trial.store().results_for_checks("home").await?.remove(0))
+        } else {
+            trial
+                .sees_with("sent one", FAILED, MINUTE, Some("the test"), &kind())
+                .await?;
+            None
+        };
+        set(true).execute(&trial.desk.raw).await?;
+        let checks = trial
+            .store()
+            .checks_after_move("home", &trial.artifact().await?)
+            .await?;
+        assert_eq!(checks.len(), 1);
+        assert!(checks[0].2 && checks[0].3);
+        assert_eq!(
+            trial.step(&task, 0).await?.request_place_rest,
+            Some("Confirm where it is first.")
+        );
+        if let Some(ref of) = of {
+            assert!(
+                !trial
+                    .store()
+                    .accept_by_checks("home", of, Some(&Touched::default()))
+                    .await?
+            );
+        }
+        trial.waits("the owner has not confirmed the place").await?;
+        set(false).execute(&trial.desk.raw).await?;
+        if passed {
+            assert_eq!(trial.looks(&task, 0).await?, None);
+        } else {
+            let (_, again, repair) = trial.starts().await?;
+            assert!(again);
+            trial.hands_in(&repair, "two", None).await?;
+            trial.check(CheckState::Pass).await?;
+            set(true).execute(&trial.desk.raw).await?;
+            trial.waits("the draft cannot be updated yet").await?;
+            assert!(trial.store().to_create("home").await?.is_empty());
+            set(false).execute(&trial.desk.raw).await?;
+            trial.is_sent(&task, "two").await?;
+        }
+    }
     Ok(())
 }

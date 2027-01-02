@@ -859,6 +859,7 @@ async fn data_number_17_gets_a_place_for_what_a_tool_is_asked_for() -> Result<()
     let always = format!(r#"[["start","{phase}","base"],["codex",1,0],[[],[]]]"#);
     assert_eq!(stored, always, "as it was always stored");
     let before = "DROP TRIGGER interrupts_lead_changed; DROP TRIGGER limit_choices_end;
+        DROP TRIGGER limits_account;
         DROP TRIGGER an_answer_is_about_a_finding; DROP TRIGGER an_answer_is_about_a_change;
         DROP TABLE plan_limits;
         ALTER TABLE runs DROP COLUMN asked_model; ALTER TABLE runs DROP COLUMN asked_effort;

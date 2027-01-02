@@ -67,7 +67,7 @@ function StopHere({ here, artifact, kind, action, projectId, taskId }: About & {
   const change = useChange();
   const rules = useRead(paths.read.rules(projectId)).value?.rules;
   const now = rules && counting(rules, { action: action.name, kindId: kind.id, artifactId: artifact.id, taskId });
-  const shown = useShown(rules && { says: here.says, number: now?.scope === "one" ? now.rule.number : 0, files: action.shown }, { says: "the rule", number: "the rule", files: "the action itself, or the files of its kind" });
+  const shown = useShown(rules && { says: here.says, number: now?.scope === "one" ? now.rule.number : 0, files: action.shown }, { says: "the rule", number: "the rule", files: "the action itself, or the files of its artifact type" });
   return (
     <Act change={change} shown={shown} onAct={(was) => void change.send<Rules, SetRule>(`${paths.project(projectId)}/rules`, {
       kindId: kind.id, action: action.name, artifactId: artifact.id, who: "owner", conditions: [], input: [], shown: was.files, number: was.number,
@@ -133,7 +133,7 @@ function Chooser({ artifact, kind, action, projectId, taskId, rules, close }: Ab
   const ready = readyOf(chosen.when);
   const own = rules.find((rule) => rule.kindId === kind.id && rule.action === action.name && (chosen.scope === "one" ? rule.artifactId === artifact.id : chosen.scope === "task" ? rule.taskId === taskId : rule.taskId === undefined && rule.artifactId === undefined));
   const change = useChange();
-  const shown = useShown({ number: own?.number ?? 0, files: action.shown, scope: chosen.scope }, { number: (_, is) => (kept === undefined || is ? "this rule" : undefined), files: "the action itself, or the files of its kind", scope: () => undefined });
+  const shown = useShown({ number: own?.number ?? 0, files: action.shown, scope: chosen.scope }, { number: (_, is) => (kept === undefined || is ? "this rule" : undefined), files: "the action itself, or the files of its artifact type", scope: () => undefined });
   const beyond = chosen.scope === "place" || chosen.scope === "everywhere";
   const where = { kindId: kind.id, action: action.name, ...(chosen.scope === "one" && { artifactId: artifact.id }), ...(chosen.scope === "task" && taskId !== undefined && { taskId }) };
   const { answer, again } = usePreview(artifact, taskId, action, chosen);
@@ -185,7 +185,7 @@ function Chooser({ artifact, kind, action, projectId, taskId, rules, close }: Ab
   );
 }
 
-/** By itself, each input is fixed or a step. What the kind suggests is a start, and the owner sees it. */
+/** By itself, each input is fixed or a step. What the artifact type suggests is a start, and the owner sees it. */
 function startInput(action: KindAction, { fields }: Artifact, before: InputLimit[]): InputLimit[] {
   return action.input.flatMap((one): InputLimit[] => {
     // What one leaves out is no part of a rule before the owner says so, such as a merge in spite of something.
@@ -254,7 +254,7 @@ function NewCondition({ fields, done }: { fields: KindField[]; done: (one: Condi
   const id = useId();
   const { field, how, value } = half ?? { field: fields[0]?.name ?? "", how: "is", value: "" };
   const of = fields.find((one) => one.name === field) ?? fields[0];
-  if (!of) return <p>This kind has no field that can decide.</p>;
+  if (!of) return <p>This artifact type has no field that can decide.</p>;
   const set = (next: Partial<Half>) => setHalf({ field: of.name, how, value, ...next });
   const number = of.type === "number";
   const meant = number ? Number(value) : of.type === "yes_no" ? value === "yes" : value;

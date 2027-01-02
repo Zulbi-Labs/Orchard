@@ -21,19 +21,33 @@ const link = ({ number }) => `https://${place}/pull/${number}`;
 const change = (id) => read("all").find(({ number }) => id === `change-${number}`);
 
 function reading(one, version) {
-  const { checks, approvals, comments, stale, conversations, sums, cut } = read("reviews.json");
+  const { checks, approvals, comments, stale, conversations, sums, cut, repository } = read("reviews.json");
   const entries = comments.filter(({ about }) => !stale || about === stale);
+  // A repair replaces the line it was asked to change. GitHub keeps the
+  // conversation and its author, but no longer points at a current line.
+  for (const thread of conversations ?? []) {
+    const comment = entries.find(({ id }) => id === thread.comments.at(-1));
+    if (comment?.where === "quiet.txt:1" && comment.about !== version) {
+      const first = (commit) => execFileSync("git", ["--git-dir", repository, "show", `${commit}:quiet.txt`], { encoding: "utf8" }).split("\n")[0];
+      if (first(comment.about) !== first(version)) thread.outdated = true;
+    }
+    if (thread.outdated && thread.request) {
+      thread.earlierRequest = thread.request;
+      delete thread.request;
+    }
+  }
   const its = { checks: checks[version] ?? "waiting", approvals: (approvals[version] ?? []).length };
-  const state = one.merged_at ? "merged" : "open";
+  const state = one.merged_at ? "merged" : one.state;
   const merge = state === "open" && !one.draft && its.checks === "passed" && its.approvals > 0 ? "ready" : "not_allowed_yet";
   const commits = execFileSync("git", ["--git-dir", read("reviews.json").repository, "rev-list", "--count", version], { encoding: "utf8" });
   const changedAt = new Date(Number(commits) * 60_000).toISOString();
-  return { title: one.title, link: link(one), place, version, changedAt, fields: { state, draft: one.draft, was_draft: one.was_draft, drafts_again: 0, on_hold: false, held_by: null, against: 0, ...its, merge }, entries, data: { conversations, sums, cut } };
+  return { title: one.title, link: link(one), place, version, changedAt, fields: { state, draft: one.draft, was_draft: one.was_draft, drafts_again: 0, on_hold: false, held_by: null, against: 0, ...its, merge }, entries, data: { conversations, sums, cut, account: "viewer" } };
 }
 
 function act({ artifact, action }) {
   const one = change(artifact.id), now = reading(one, one.head.sha);
   if (artifact.version !== now.version) return { refused: "It has another commit now." };
+  if (action === "answer") return { did: { says: "Answered.", entry: "line-77" } };
   if (action === "make_ready") write("all", JSON.stringify([{ ...one, draft: false }]));
   if (action === "merge") {
     if (now.fields.merge !== "ready") return { refused: "The repository does not allow that yet." };

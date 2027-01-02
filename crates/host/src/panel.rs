@@ -1,4 +1,4 @@
-//! The panel of a kind of artifacts: a stranger's page, shown closed in a frame of Orchard's own.
+//! The panel of an artifact type: a stranger's page, shown closed in a frame of Orchard's own.
 //! `contracts/artifact/README.md` says what it may do, and `web/tests/panel` tries every way out.
 
 use std::collections::BTreeSet;
@@ -33,7 +33,7 @@ impl Panels {
         format!("{PLACE}{name}.{}", self.0.for_run(&name))
     }
 
-    /// The kind whose panel is at this address, without [`PLACE`].
+    /// The artifact type whose panel is at this address, without [`PLACE`].
     pub fn kind_at(&self, address: &str) -> Option<String> {
         let (name, proof) = address.rsplit_once('.')?;
         // Both are hashes under a key that nobody has, so how long this takes tells nothing.
@@ -115,15 +115,21 @@ mod tests {
     #[test]
     fn an_address_leads_to_its_kind_and_nobody_can_make_one() {
         let panels = Panels::default();
-        let address = panels.address("kinds/flag-file", "v1");
+        let address = panels.address("artifact-types/flag-file", "v1");
         let given = address.strip_prefix(PLACE).unwrap();
-        assert_eq!(panels.kind_at(given).as_deref(), Some("kinds/flag-file"));
-        assert_eq!(address, panels.address("kinds/flag-file", "v1"));
-        assert_ne!(address, panels.address("kinds/flag-file", "v2"));
-        assert_ne!(address, Panels::default().address("kinds/flag-file", "v1"));
+        assert_eq!(
+            panels.kind_at(given).as_deref(),
+            Some("artifact-types/flag-file")
+        );
+        assert_eq!(address, panels.address("artifact-types/flag-file", "v1"));
+        assert_ne!(address, panels.address("artifact-types/flag-file", "v2"));
+        assert_ne!(
+            address,
+            Panels::default().address("artifact-types/flag-file", "v1")
+        );
 
         let (name, proof) = given.rsplit_once('.').unwrap();
-        let other = format!("{}.{}.{proof}", hex(b"kinds/other"), hex(b"v1"));
+        let other = format!("{}.{}.{proof}", hex(b"artifact-types/other"), hex(b"v1"));
         for wrong in [
             "",
             ".",

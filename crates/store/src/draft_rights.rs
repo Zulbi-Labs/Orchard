@@ -15,7 +15,7 @@ use crate::{
     wishes::{CreateRule, Gives, Stops, StoredBound, ToCreate},
 };
 
-/// What the owner says yes to beside the design: the place, the kind that opens one there with the digest
+/// What the owner says yes to beside the design: the place, the artifact type that opens one there with the digest
 /// of how, and the whole sentence.
 #[derive(Clone, Copy, Debug)]
 pub struct DraftRight<'a> {
@@ -32,6 +32,7 @@ pub struct DraftRightView {
     pub says: String,
     pub by: String,
     pub at: i64,
+    pub reviews: Option<crate::ReviewPermission>,
 }
 
 /// Those that count, whatever became of them so far. One that is out of this list never comes back,
@@ -86,6 +87,27 @@ pub(crate) async fn give(
     Ok(())
 }
 
+// Retire unstarted reviews with the owner's stop. A trigger on review_rights
+// would run on restore too, including in copies without beforehand_phases.
+pub(crate) async fn stop_rechecks(
+    tx: &mut SqliteConnection,
+    space: &str,
+    task: &str,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE beforehand_phases AS p SET retired=1
+        WHERE p.space=?1 AND EXISTS (
+            SELECT 1 FROM repair_rechecks c JOIN review_questions q ON q.space=c.space AND q.seq=c.seq
+            JOIN review_batches b ON b.space=q.space AND b.id=q.batch
+            JOIN review_rights a ON a.space=b.space AND a.number=b.allowed_by
+            WHERE c.space=p.space AND c.phase=p.phase AND c.follows=p.follows
+              AND a.task=?2 AND a.starts_with=p.number AND (a.ended IS NOT NULL OR EXISTS (
+                SELECT 1 FROM review_repairs f WHERE f.space=c.space AND f.seq=c.seq AND f.taken_over))
+              AND NOT EXISTS (SELECT 1 FROM workers w WHERE w.space=c.space AND w.phase=c.phase AND w.generation>c.follows))")
+        .bind(space).bind(task).execute(tx).await?;
+    Ok(())
+}
+
 /// The owner takes it back, or said no to a pull request of this task.
 pub(crate) async fn end(
     tx: &mut SqliteConnection,
@@ -99,9 +121,9 @@ pub(crate) async fn end(
     .bind(by)
     .bind(space)
     .bind(task)
-    .execute(tx)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    stop_rechecks(tx, space, task).await
 }
 
 pub(crate) async fn disconnect(
@@ -158,7 +180,9 @@ async fn find(
     after_pause: bool,
 ) -> Result<Vec<(ToCreate, String)>> {
     let rows = sqlx::query(&format!(
-        "SELECT p.project, p.task, p.line, r.id AS result, r.files, a.number
+        "SELECT p.project, p.task, p.line, r.id AS result, r.files, a.number, a.kind,
+            (SELECT s.artifact FROM sendings s WHERE s.space=p.space AND s.line=p.line
+                AND s.state<>'set_aside' AND s.later IS NULL) artifact
         FROM draft_rights a
         JOIN phases p ON p.space=a.space AND p.task=a.task AND p.read_only=0
             AND NOT EXISTS (SELECT 1 FROM phases l WHERE l.space=p.space AND l.task=p.task
@@ -185,10 +209,19 @@ async fn find(
     .bind(space)
     .bind(task)
     .bind(after_pause)
-    .fetch_all(tx)
+    .fetch_all(&mut *tx)
     .await?;
-    let one = |row: &sqlx::sqlite::SqliteRow| {
+    let mut due = Vec::new();
+    for row in &rows {
+        if let Some(id) = row.try_get::<Option<&str>, _>("artifact")?
+            && crate::artifacts::place_rest_in(tx, space, id)
+                .await?
+                .is_some()
+        {
+            continue;
+        }
         let one = ToCreate {
+            kind: row.try_get("kind")?,
             project: row.try_get("project")?,
             line: row.try_get("line")?,
             task: row.try_get("task")?,
@@ -200,9 +233,9 @@ async fn find(
             came_back: None,
             needs: None,
         };
-        Ok((one, row.try_get("files")?))
-    };
-    rows.iter().map(one).collect()
+        due.push((one, row.try_get("files")?));
+    }
+    Ok(due)
 }
 
 /// Why this one does nothing now, or `None` if it counts.
@@ -277,9 +310,40 @@ pub(crate) async fn view(
     ))
     .bind(space)
     .bind(task)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((number, says, by, at)) = row else {
+        return Ok(None);
+    };
+    let current = sqlx::query(
+        "SELECT a.builder, coalesce(h.agent,b.account) AS account,
+        a.reviewers, a.starts, a.rounds, a.answer, a.known_as,
+        (SELECT 1 FROM repair_rights WHERE number=a.number) AS repair FROM review_rights a
+        JOIN beforehand b ON b.number=a.starts_with AND b.ended IS NULL
+        JOIN beforehand_phases h ON h.number=b.number AND h.phase=a.builder AND NOT h.retired
+        WHERE a.space=? AND a.task=? AND a.draft=? AND a.ended IS NULL",
+    )
+    .bind(space)
+    .bind(task)
+    .bind(number)
     .fetch_optional(tx)
     .await?;
-    Ok(row.map(|(number, says, by, at)| DraftRightView {
+    let reviews = current
+        .map(|row| -> Result<_> {
+            Ok(crate::ReviewPermission {
+                builder: row.try_get("builder")?,
+                account: row.try_get("account")?,
+                known_as: row.try_get("known_as")?,
+                repair: row.try_get("repair")?,
+                reviewers: from_json(row.try_get("reviewers")?)?,
+                starts: row.try_get("starts")?,
+                rounds: row.try_get("rounds")?,
+                answer: row.try_get("answer")?,
+            })
+        })
+        .transpose()?;
+    Ok(Some(DraftRightView {
+        reviews,
         number,
         says,
         by,
@@ -288,9 +352,58 @@ pub(crate) async fn view(
 }
 
 impl Store {
+    pub async fn drafts_after_move(
+        &self,
+        space: &str,
+        artifact: &str,
+    ) -> Result<Vec<(String, i64)>> {
+        sqlx::query_as(&format!(
+            "SELECT DISTINCT a.task,a.number FROM draft_rights a JOIN sendings s
+            ON s.space=a.space AND s.by_design=a.number AND s.task=a.task
+            WHERE a.space=? AND s.artifact=? AND s.later IS NULL AND NOT s.let_be
+            AND (s.state='opened' AND s.is_draft AND s.stood='open' AND s.as_sent
+                OR s.state IN ('sending','half') AND NOT s.rule_ended) AND {COUNT}"
+        ))
+        .bind(space)
+        .bind(artifact)
+        .fetch_all(&self.0)
+        .await
+    }
+
     /// The one that counts for this task now.
     pub async fn draft_right(&self, space: &str, task: &str) -> Result<Option<DraftRightView>> {
         view(&mut *self.0.begin().await?, space, task).await
+    }
+
+    /// The draft number identifies the one review choice made with that same approval.
+    pub async fn end_review_reads(
+        &self,
+        tap: Tap<'_>,
+        task: &str,
+        draft: i64,
+    ) -> Result<Tapped<()>> {
+        let what = json(&("end review reads", task, draft));
+        let mut tx = self.write().await?;
+        if let Some(earlier) = tap.earlier(&mut tx, &what, Touches::Task(task)).await? {
+            return Ok(earlier.into());
+        }
+        let done = sqlx::query(
+            "UPDATE review_rights SET ended=CAST(unixepoch('subsec')*1000 AS INTEGER)
+            WHERE space=? AND task=? AND draft=? AND ended IS NULL",
+        )
+        .bind(tap.space)
+        .bind(task)
+        .bind(draft)
+        .execute(&mut *tx)
+        .await?;
+        if done.rows_affected() != 1 {
+            return Ok(Refusal::Outdated.into());
+        }
+        stop_rechecks(&mut tx, tap.space, task).await?;
+        let project = project_of(&mut tx, tap.space, task).await?;
+        tap.record(&mut tx, &what, task, project.as_deref()).await?;
+        tx.commit().await?;
+        Ok(Tapped::Done(()))
     }
 
     /// From now on nothing of this task goes to its place without the owner. What is there stays.

@@ -9,7 +9,13 @@ const id = asked.artifact?.id ?? asked.artifacts?.[0].id;
 if (id) appendFileSync(`${dirname(id)}/asked.jsonl`, JSON.stringify(asked) + "\n");
 
 function look({ id, settings }) {
-  const { title, board, column, ready = null, agreed = null, version, comments } = read(id);
+  const ticket = read(id);
+  const { title, board, column, ready = null, agreed = null, version, comments } = ticket;
+  if ("nextBoard" in ticket) {
+    ticket.board = ticket.nextBoard;
+    delete ticket.nextBoard;
+    writeFileSync(id, JSON.stringify(ticket));
+  }
   const state = { [settings.column_in_review]: "in_review", [settings.column_done]: "done", Open: "open" }[column] ?? null;
   return { id, reading: { title, version: String(version), fields: { state, ready, agreed }, entries: comments, data: {}, ...(board && { place: board }) } };
 }

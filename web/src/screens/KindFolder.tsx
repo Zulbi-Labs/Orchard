@@ -8,10 +8,10 @@ import { go, href } from "../ui/route.ts";
 import { useNothingShown, useShown } from "../ui/shown.ts";
 import { useChange, useDraft } from "../ui/use.ts";
 
-// How the folder of a kind comes in, and goes out again. Orchard keeps a copy of its own, so what somebody writes in
+// How the folder of an artifact type comes in, and goes out again. Orchard keeps a copy of its own, so what somebody writes in
 // that folder later changes nothing here before the owner copies it again and agrees again.
 
-/** What came of a copy, and at which kind to look. The same folder can hold what is here already. */
+/** What came of a copy, and at which artifact type to look. The same folder can hold what is here already. */
 function cameOf({ attached }: Kinds, folder: string): [says: string, id: string | undefined] {
   const newer = attached.find((one) => one.newer?.copiedFrom === folder);
   if (newer) return [`Copied. “${newer.title}” ${newer.newer!.version} waits for your yes. Until then the one you agreed to goes on.`, newer.id];
@@ -41,11 +41,11 @@ export function BringIn() {
   const folder = text.trim();
   const { change, copy, came } = useCopy(folder, DRAFT);
   const shown = useNothingShown();
-  const off = !folder ? "Enter the folder of the kind." : !folder.startsWith("/") ? "Enter the full path of the folder, starting with “/”." : undefined;
+  const off = !folder ? "Enter the folder of the artifact type." : !folder.startsWith("/") ? "Enter the full path of the folder, starting with “/”." : undefined;
   return (
     <>
-      <Field label="Folder of the kind" hint="The full path on the computer where Orchard runs. Orchard copies it and runs nothing of it before your yes. If you have this kind already, that is an update.">
-        {(ids) => <Input {...ids} className="font-mono" value={text} placeholder="/Users/you/code/my-kind" spellCheck={false} autoCapitalize="off" onChange={(e) => set(e.target.value || undefined)} />}
+      <Field label="Folder of the artifact type" hint="The full path on the computer where Orchard runs. Orchard copies it and runs nothing of it before your yes. If you have this artifact type already, that is an update.">
+        {(ids) => <Input {...ids} className="font-mono" value={text} placeholder="/Users/you/code/my-artifact-type" spellCheck={false} autoCapitalize="off" onChange={(e) => set(e.target.value || undefined)} />}
       </Field>
       <Act look="go" change={change} shown={shown} off={off} onAct={copy} sending="Copying…">Copy this folder</Act>
       {came}
@@ -53,7 +53,7 @@ export function BringIn() {
   );
 }
 
-/** For whoever works on a kind: the same folder once more, with one tap. */
+/** For whoever works on an artifact type: the same folder once more, with one tap. */
 export function CopyAgain({ from }: { from: string }) {
   const { change, copy, came } = useCopy(from);
   const shown = useShown({ from }, { from: "the folder" });
@@ -79,11 +79,11 @@ export function TakeOut({ kind: { id, title, shown: files, uses } }: { kind: Kin
           <ul aria-labelledby={name} className="grid list-disc gap-1 pl-5">
             {uses.map((one) => <li key={one.id}>{one.artifactId === undefined ? <>Your rule: <Inert text={one.says} /></> : <a className="link" href={href(["artifacts", one.artifactId])}><Inert text={one.says} /></a>}</li>)}
           </ul>
-          <p>Artifacts stay as Orchard read them last, and rules do nothing. Bring the kind in again and agree to it, and they go on.</p>
+          <p>Artifacts stay as Orchard read them last, and rules do nothing. Bring the artifact type in again and agree to it, and they go on.</p>
         </>
       )}
       <p>Orchard deletes its copy and never touches your folder. Your yes to it ends.</p>
-      <Act look="stop" change={change} shown={shown} onAct={(was) => void change.send<Kinds, TakeOutKind>(`${paths.kind(id)}/take-out`, { shown: was.files, uses: was.uses }, { say: `“${title}” is not in Orchard any more`, shows: paths.read.kinds, next: () => go(href(["kinds"])) })}>Take it out</Act>
+      <Act look="stop" change={change} shown={shown} onAct={(was) => void change.send<Kinds, TakeOutKind>(`${paths.kind(id)}/take-out`, { shown: was.files, uses: was.uses }, { say: `“${title}” is not in Orchard any more`, shows: paths.read.kinds, next: () => go(href(["artifact-types"])) })}>Take it out</Act>
     </>
   );
 }

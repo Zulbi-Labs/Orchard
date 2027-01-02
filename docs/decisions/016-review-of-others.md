@@ -67,7 +67,7 @@ The project lead made them.
 
 | | Choice | Instead of |
 |---|---|---|
-| Who reads GitHub | Orchard with `gh`, only at the project's own place | The [kind for pull requests](018-artifacts.md), which came later and needs the owner's yes first |
+| Who reads GitHub | Orchard with `gh`, only at the project's own place | The [artifact type for pull requests](018-artifacts.md), which came later and needs the owner's yes first |
 | Files that steer a tool | As they were before the pull request | The exact commit, with a reviewer that follows its author |
 | Approving | One tap for a text that Orchard wrote | Writing and approving a design for each review |
 | A newer commit | A new task | The same task again, with results about two commits |

@@ -12,7 +12,7 @@ pub struct Own {
     pub version: String,
     pub after: Option<String>,
     pub input: Values,
-    /// The fields that its kind says it changes.
+    /// The fields that its artifact type says it changes.
     pub sets: Vec<String>,
 }
 
@@ -133,7 +133,7 @@ mod tests {
             // These are the words that the action was given.
             assert_eq!(of("default", "tea", false, versions, &own), Some("x1"));
         }
-        // The kind says nothing about this one.
+        // The artifact type says nothing about this one.
         assert_eq!(of("owner", "tea", false, ("1", "2"), &own), None);
     }
 

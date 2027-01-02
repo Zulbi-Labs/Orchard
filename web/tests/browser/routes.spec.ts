@@ -30,8 +30,10 @@ const ADDRESSES: Record<string, Address[]> = {
   ],
   "from when artifacts came": [
     ["#/kinds", "Artifact types", "Settings"],
-    ["#/settings/kinds", "Artifact types", "Settings"],
     ["#/kinds/orchard%2Fpull-request", "Pull request", "Settings"],
+    ["#/artifact-types", "Artifact types", "Settings"],
+    ["#/settings/kinds", "Artifact types", "Settings"],
+    ["#/artifact-types/orchard%2Fpull-request", "Pull request", "Settings"],
     ["#/packs/flow-build", "Build and review", "Settings"],
     ["#/packs/example-tools-incidents%2Flook-back", "Look back at an incident", "Settings"],
   ],

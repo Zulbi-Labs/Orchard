@@ -1,5 +1,7 @@
 //! The table in `docs/decisions/005-join.md`: what each tap of the owner is compared with.
 
+pub const LEAVE_REPAIR: &str = "POST /api/tasks/:id/leave-repair";
+
 pub struct Tap {
     /// Such as `POST /api/tasks/:id/design`.
     pub route: String,

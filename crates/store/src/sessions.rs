@@ -22,6 +22,7 @@ pub enum Role {
     Thread,
     /// It reads the logs of a flag before a step, and has one answer to give.
     Logs,
+    ReviewRequest,
 }
 
 impl Store {
@@ -50,7 +51,7 @@ impl Store {
     /// The worker behind a token. `None` once that worker is fenced.
     pub async fn admitted(&self, hash: &str) -> Result<Option<(Worker, Role)>> {
         let found: Option<Admitted> = sqlx::query_as(
-            "SELECT s.space, s.phase, s.generation, p.project, p.task, p.designs, p.review, p.rollout
+            "SELECT s.space, s.phase, s.generation, p.project, p.task, p.designs, p.review, p.rollout, p.review_task
             FROM worker_sessions s
             JOIN workers w USING(space,phase,generation)
             JOIN phases p ON p.space=s.space AND p.id=s.phase
@@ -73,16 +74,17 @@ pub(crate) type Admitted = (
     bool,
     bool,
     Option<String>,
+    Option<String>,
 );
 
 pub(crate) fn admitted(row: Admitted) -> (Worker, Role) {
-    let (space, phase, generation, project, task, designs, review, rollout) = row;
+    let (space, phase, generation, project, task, designs, review, rollout, review_task) = row;
     let worker = Worker {
         space,
         phase,
         generation,
     };
-    let role = match is_for((project, task, rollout)) {
+    let role = match is_for((project, task, rollout, review_task)) {
         RunFor::Task { .. } => match (designs, review) {
             (false, _) => Role::Phase,
             (true, false) => Role::Design,
@@ -91,6 +93,7 @@ pub(crate) fn admitted(row: Admitted) -> (Worker, Role) {
         RunFor::Lead { .. } => Role::Lead,
         RunFor::Thread => Role::Thread,
         RunFor::Logs { .. } => Role::Logs,
+        RunFor::ReviewRequest { .. } => Role::ReviewRequest,
     };
     (worker, role)
 }

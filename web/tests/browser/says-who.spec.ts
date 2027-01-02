@@ -40,7 +40,7 @@ function accepted({ mock }: Orchard) {
 function opened(task: ReturnType<typeof accepted>) {
   const delivered = task.phaseDetails.at(-1)!.result!.id;
   task.pullRequest = {
-    shown: { id: "s1", tries: 1 }, state: "opened", stands: "open", number: 7, resultId: delivered, host: "github.com", repository: "drew/orchard", base: "main", branch: "orchard/late",
+    shown: { id: "s1", tries: 1 }, state: "opened", stands: "open", holdsAccepted: true, number: 7, resultId: delivered, host: "github.com", repository: "drew/orchard", base: "main", branch: "orchard/late",
     commit: "0123456789ab", title: task.title, sentAt: "2026-12-21T09:00:00Z", letBe: false, left: [], changed: false, onto: false, draft: false, notLinked: false,
   } as never;
 }
@@ -159,7 +159,7 @@ const filled = (page: Parameters<typeof standing>[0], name: string) => dock(page
 test("a result that came after its pull request was closed or merged needs the owner, on Home and with a filled button", async ({ page, orchard }) => {
   const task = accepted(orchard);
   opened(task);
-  Object.assign(task.pullRequest!, { stands: "closed", resultId: "an earlier one" });
+  Object.assign(task.pullRequest!, { stands: "closed", resultId: "an earlier one", holdsAccepted: false });
   for (const stands of ["closed", "merged"] as const) {
     task.pullRequest!.stands = stands;
     orchard.mock.changed([task.id], [task.projectId]);

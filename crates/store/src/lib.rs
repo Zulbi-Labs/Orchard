@@ -1,4 +1,5 @@
 mod action_rules;
+mod approval;
 mod archives;
 mod artifact_access;
 mod artifact_actions;
@@ -7,6 +8,7 @@ mod artifact_moments;
 mod artifacts;
 mod beforehand;
 mod begin;
+mod behind;
 mod board;
 mod briefs;
 mod came_back;
@@ -58,18 +60,21 @@ mod request_checks;
 mod requests;
 mod requests_outside;
 mod results;
+mod review_requests;
 mod reviews;
 mod rollouts;
 mod runs;
 mod sendings;
 mod sessions;
 mod talk;
+mod task_limits;
 mod tasks;
 mod threads;
 mod tries;
 mod values;
 mod waits;
 mod who_accepts;
+pub use task_limits::TaskLimits;
 mod workflow_versions;
 pub use workflow_versions::{NewWorkflowVersion, WorkflowVersion};
 mod wishes;
@@ -80,6 +85,10 @@ mod workers;
 pub use action_rules::{
     Allowed, AskedByRule, ByRule, Draft, MergeWhen, NewRule, NotNow, PreparedAction, RuleHere,
     RulePlace, RuleQuestions, RuleView, RulesFor, ToActFor,
+};
+use approval::ApprovalState;
+pub use approval::{
+    ApprovalEffects, ApprovalRules, AtApproval, ReviewAction, ReviewRule, RuleOutcome, StoredRule,
 };
 pub use archives::{
     ArchivedProject, Archiving, Deleted, Deleting, OpenPullRequest, SeenArchiving,
@@ -99,13 +108,14 @@ pub use artifact_links::{
 pub use artifact_moments::{KindProposes, MomentView};
 pub use artifacts::{
     ArtifactNewsView, ArtifactView, CanAct, ChosenOver, EntryView, Kept, OLDER, OfEvent, OfKind,
-    OwnAction, Seen, ToLook, WholeArtifact,
+    OwnAction, Seen, ToLook, WholeArtifact, place_rest,
 };
 pub use beforehand::{
     ByItself, CheckSignIn, GoesOnView, LaunchTerms, SignIn, StartsByItself, StartsShown,
     StartsView, StepAgent, ToStart,
 };
 pub use begin::{Begin, BegunWithLead, In};
+pub use behind::{Binding, Exposure};
 pub use board::{ChangeLine, Dropped, NewsView, PlanView, Speaker, WaitView, WordView};
 pub use briefs::{AcceptBrief, Designed};
 pub use came_back::{CameBack, LetAct, RestView, RestsAt, Would};
@@ -159,7 +169,10 @@ pub use needs_person::{GoesOnThen, NeedsAt, NeedsPerson, NeedsView, ThenShown};
 pub use optional::{Advice, Choice as Chosen, Fixed, OffStep, Optional, OptionalView, Part, is_on};
 pub use overrides::OverrideView;
 pub use own_words::{Fate, FateState, NewWords, OwnWords, WaitingWords};
-pub use pauses::{ENDED_BY_PAUSE, PauseShown, PauseView, Paused, Running};
+pub use pauses::{
+    AfterPause, ENDED_BY_PAUSE, PauseArtifact, PauseShown, PauseView, Paused, Running,
+    StartAfterPause, UncheckedRule,
+};
 pub use plugins::{LeftRun, Named, OfPlugin, PluginRun, Steered, Wrote};
 pub use project_limits::{ProjectLimit, ProjectUsage, RunReading};
 pub use projects::{Agent, Allows, LeadSetting, NewProject, Settings};
@@ -176,15 +189,20 @@ pub use results::{
     Attached, CheckShown, Decide, FileShown, Finding, Finished, MOST_EVIDENCE, MOST_SHOWN,
     NewEvidence, Receiver, Undoes, Verdict, Weight,
 };
+pub use review_requests::{
+    PendingReview, RepairHistory, ReviewAnswer, ReviewNote, ReviewPermission, ReviewReading,
+    ReviewToAssess,
+};
 pub use reviews::{CopyOf, EarlierReview, NewReview, ReviewView, Whose, can_run_on_others};
 pub use rollouts::{
-    AtPlace, FlagBefore, FlagMove, Looked, MayMove, MoveView, RolloutEnd, RolloutTap, RolloutView,
-    RolloutsOf, WaitingFlag, WatchedFlag, Way, asks,
+    AtPlace, ChangedFlag, FlagAfterPause, FlagBefore, FlagMove, FlagPass, Looked, MayMove,
+    MoveView, PauseFlag, RolloutEnd, RolloutTap, RolloutView, RolloutsOf, WaitingFlag, WatchedFlag,
+    Way, asks,
 };
 pub use runs::{AtWork, Ending, LogKind, NO_RESET, NewLine, Process, Reason, SetAside};
 pub use sendings::{
     AllowedBy, Arrived, Before, FoundSending, LeftBranch, LinkedSending, NewSending, SendingState,
-    SendingView, Stood, There, Unlinked,
+    SendingView, Sendings, Stood, There, Unlinked,
 };
 pub use sessions::Role;
 pub use sqlx::Error;
@@ -192,7 +210,7 @@ pub use talk::{
     AboutKind, MessageAbout, Ran as LeadRan, Said as LeadSaid, TalkForLead, TalkShown, TalkState,
     TalkView, ThreadForLead, UpTo, WishedIn, WithThread, Word,
 };
-pub use tasks::{Approve, Began, NewPhase, NewTask, Published, Reviewed};
+pub use tasks::{ApprovalPreview, Approve, Began, NewPhase, NewTask, Published, Reviewed};
 pub use threads::{
     Away, Became, CameFrom, FOR_LEAD as LONGEST_FOR_LEAD, Finds, Folder, FolderRead, FolderUsed,
     HandedTo, NewFolder, Place as ThreadPlace, ReadAt, ThreadView,
@@ -269,7 +287,7 @@ const FOR_OTHERS: Duration = Duration::from_secs(30);
 /// `CREATE … IF NOT EXISTS` cannot do, such as another column, is a step in [`upgrade`]. The name of
 /// the change stands behind the number, so that two with the same one conflict in Git. Then whoever
 /// is merged second takes the next free number.
-pub const VERSION: i64 = 130; // project task and token limits
+pub const VERSION: i64 = 119; // project task and token limits
 
 /// The version from which on no plugin starts agents any more.
 const WITHOUT_PLUGINS: i64 = 76;
@@ -936,6 +954,8 @@ async fn upgrade(options: &SqliteConnectOptions) -> Result<()> {
         ("create_wishes", "line", "TEXT"),
         // A task from before has one line, which no design named.
         ("phases", "place", "INTEGER CHECK (place > 0)"),
+        ("review_referrals", "waiting", "TEXT CHECK (waiting IN ('tries','spent','not_set'))"),
+        ("phases", "review_task", "TEXT CHECK (review_task IS NULL OR (project IS NULL AND task IS NULL AND rollout IS NULL AND read_only=1))"),
         ("lines", "name", "TEXT"),
         ("lines", "title", "TEXT"),
         ("lines", "stands_on", "TEXT"),
@@ -954,6 +974,7 @@ async fn upgrade(options: &SqliteConnectOptions) -> Result<()> {
         ),
         ("rollouts", "seen_look", "INTEGER"),
         ("rollouts", "expects", "TEXT"),
+        ("rollouts", "required_lines", "TEXT CHECK (json_valid(required_lines) OR required_lines IS NULL)"),
         ("artifact_links", "deploy_after", "INTEGER NOT NULL DEFAULT 0"),
         ("flag_ends", "noes", "INTEGER NOT NULL DEFAULT 0"),
         ("flag_ends", "gone_look", "INTEGER"),
@@ -1061,7 +1082,7 @@ async fn upgrade(options: &SqliteConnectOptions) -> Result<()> {
             .await?;
     }
     if version < CREATING {
-        // An action of a kind can have the name of the right to open something.
+        // An action of an artifact type can have the name of the right to open something.
         tx.execute("DROP INDEX IF EXISTS one_action_rule").await?;
     }
     if version < REVIEWS {

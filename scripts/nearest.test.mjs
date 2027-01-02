@@ -79,7 +79,7 @@ test("a file for which no test runs is named, also if its types are checked", ()
 test("it ends with 0 only if something was checked and nothing of that is broken", () => {
   for (const name of ["near", "nearest", "first-wrong", "rust-files", "trunk", "what-to-check"]) cpSync(fileURLToPath(new URL(name + ".mjs", import.meta.url)), join(root, "scripts", name + ".mjs"));
   write("web/tests/browser/a.spec.ts", "");
-  write("kinds/README.md", "");
+  write("artifact-types/README.md", "");
   write("bin/cargo", "#!/bin/sh\necho '{\"packages\": []}'\n");
   chmodSync(join(root, "bin/cargo"), 0o755);
   git("add", ".");
@@ -98,4 +98,15 @@ test("it ends with 0 only if something was checked and nothing of that is broken
   const [broken, why] = near("scripts/a.test.mjs", "throw new Error('here');\n");
   assert.equal(broken, 1, why);
   assert.match(why, /^BROKEN/m);
+});
+
+test("a Host edit runs the store scan even for a removed file, and the contract reaches the page", () => {
+  const scan = "review_requests::repair::tests::every_use_of_a_repair_names_its_authority";
+  for (const file of ["crates/host/src/gone.rs", "crates/host/src/sub/query.sql", "crates/host/src/types.rs"]) {
+    const step = nearest(root, packages, [file]).steps.find(one => one.name.includes(scan));
+    assert.equal(step.only, "crates/store/src/lib.rs " + scan);
+    assert.deepEqual(step.command.slice(-3), [scan, "--", "--exact"]);
+  }
+  assert(commands("crates/host/src/types.rs").some(command => command.endsWith("web/scripts/typecheck.mjs")));
+  assert(!commands("crates/host/src/gone.rs").some(command => command.endsWith("web/scripts/typecheck.mjs")));
 });

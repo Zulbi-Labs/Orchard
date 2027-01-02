@@ -38,7 +38,7 @@ export function Permission({ artifact, link, action }: { artifact: Artifact; lin
 export function TaskPermissions({ artifact, link }: { artifact: Artifact; link: ArtifactLink }) {
   return (
     <section aria-label="Access for this task" className="flex flex-wrap items-center gap-x-4">
-      <h3 className="basis-full text-sm font-semibold sm:basis-auto">May do here by itself</h3>
+      <h3 className="basis-full text-sm font-semibold sm:basis-auto">For this task</h3>
       <Permission artifact={artifact} link={link} action="comment" />
       <Permission artifact={artifact} link={link} action="change" />
     </section>

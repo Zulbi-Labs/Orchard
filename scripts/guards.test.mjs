@@ -43,7 +43,7 @@ test("a mark above one test counts for that one, and only adds something", () =>
 });
 
 test("a file that says nothing counts as all, so nobody can forget it", () => {
-  assert.deepEqual(["", "a();\n"].map(text => hasTests("kinds/a/check.mjs", text)), [false, true], "one that was not there had no tests");
+  assert.deepEqual(["", "a();\n"].map(text => hasTests("artifact-types/a/check.mjs", text)), [false, true], "one that was not there had no tests");
   assert.deepEqual(whatGuards(rust, TESTS[rust], "a_tap"), { words: WORDS, why: "nobody has said yet what it guards" });
   assert.equal(whatGuards(rust, `// ${mark} nothing\n${TESTS[rust]}`, "a_tap"), undefined);
 });
@@ -61,7 +61,7 @@ test("a mark that nobody would heed is refused", () => {
   try {
     const files = { [rust]: `// ${mark} rigths: x\n${TESTS[rust]}`, [page]: TESTS[page], "journeys/helper.rs": "fn a() {}\n", "crates/core/src/a.rs": `// ${mark} data: x\n${TESTS[rust]}`, "crates/core/src/b.rs": TESTS[rust], "web/tests/unit/a.test.ts": `// ${mark} nothing\n${TESTS[page]}`,
       "crates/runner/tests/room/way.rs": TESTS[rust], "web/tests/unit/b.test.ts": "for (const one of all) test(`a ${one}`, () => {});\n", "extensions/a/tests/a.rs": TESTS[rust], "web/src/a.test.ts": TESTS[page], "extensions/a/b.py": TESTS[python],
-      "kinds/a/check.mjs": "assert(a);\n", "kinds/b/check.py": `# ${mark} data: x\nassert a\n`, "kinds/a/main.mjs": "a();\n", "web/src/b.test.js": TESTS[page], "crates/host/demo/a/tests/a.test.js": TESTS[page], "web/src/c.test.mts": TESTS[page] };
+      "artifact-types/a/check.mjs": "assert(a);\n", "artifact-types/b/check.py": `# ${mark} data: x\nassert a\n`, "artifact-types/a/main.mjs": "a();\n", "web/src/b.test.js": TESTS[page], "crates/host/demo/a/tests/a.test.js": TESTS[page], "web/src/c.test.mts": TESTS[page] };
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(dirname(join(folder, file)), { recursive: true });
       writeFileSync(join(folder, file), text);
@@ -69,7 +69,7 @@ test("a mark that nobody would heed is refused", () => {
     const wrong = wrongGuards(folder, Object.keys(files));
     assert.equal(wrong.length, 12, wrong.join("\n"));
     for (const why of [/^journeys\/a\.rs, line 1 is no mark/, /^journeys\/a\.rs does not say what it guards/, /^web\/tests\/browser\/a\.spec\.ts does not say what it guards\. At its top: \/\/ /, /^crates\/core\/src\/a\.rs has a mark that nobody reads there/,
-      /^crates\/runner\/tests\/room\/way\.rs does not say/, /^web\/tests\/unit\/b\.test\.ts does not say/, /^extensions\/a\/tests\/a\.rs has tests, and scripts\/guards\.mjs does not know its place/, /^web\/src\/a\.test\.ts has tests, and/, /^extensions\/a\/b\.py has tests, and/, /^kinds\/a\/check\.mjs does not say/, /^web\/src\/b\.test\.js has tests, and/, /^web\/src\/c\.test\.mts has tests, and/]) assert(wrong.some(one => why.test(one)), `${why}`);
+      /^crates\/runner\/tests\/room\/way\.rs does not say/, /^web\/tests\/unit\/b\.test\.ts does not say/, /^extensions\/a\/tests\/a\.rs has tests, and scripts\/guards\.mjs does not know its place/, /^web\/src\/a\.test\.ts has tests, and/, /^extensions\/a\/b\.py has tests, and/, /^artifact-types\/a\/check\.mjs does not say/, /^web\/src\/b\.test\.js has tests, and/, /^web\/src\/c\.test\.mts has tests, and/]) assert(wrong.some(one => why.test(one)), `${why}`);
   } finally {
     rmSync(folder, { recursive: true });
   }

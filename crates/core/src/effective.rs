@@ -20,7 +20,7 @@ pub enum Effect {
     Change,
 }
 
-/// An action as its kind describes it.
+/// An action as its artifact type describes it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Action {
     pub effect: Option<Effect>,
@@ -46,11 +46,11 @@ pub struct Action {
     pub choices: Vec<Ready>,
     /// Somebody else can do something because of it, such as a bot that reads a comment.
     pub can_ask: bool,
-    /// How a part can end, if its kind can follow one by its name.
+    /// How a part can end, if its artifact type can follow one by its name.
     pub parts: Option<BTreeSet<String>>,
 }
 
-/// What is different for the owner, for one kind.
+/// What is different for the owner, for one artifact type.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Override {
     pub defaults: Overlay,
@@ -80,11 +80,11 @@ pub struct OfAction {
     pub with: Values,
     pub starts: Values,
     pub later: OfLater,
-    /// Without what the kind always asks for, and without the inputs that an agent may choose freely.
+    /// Without what the artifact type always asks for, and without the inputs that an agent may choose freely.
     pub who: Option<Choice>,
 }
 
-/// What stands in it counts instead of what a wider layer or the kind says, each on its own.
+/// What stands in it counts instead of what a wider layer or the artifact type says, each on its own.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OfLater {
     pub part: Option<String>,
@@ -144,7 +144,7 @@ impl Override {
             .map(|(_, overlay)| overlay)
     }
 
-    /// Whether the owner hid an action of this name there, also if its kind has none any more.
+    /// Whether the owner hid an action of this name there, also if its artifact type has none any more.
     pub fn hides(&self, name: &str, place: &str) -> bool {
         let layers = self.layers(Place::At(place)).into_iter().rev();
         let mut said = layers.filter_map(|(_, overlay)| overlay.actions.get(name)?.hide);
@@ -213,9 +213,9 @@ impl Where {
 pub struct Effective {
     /// What the owner, rules and agents call it.
     pub name: String,
-    /// The action of the kind that its program gets.
+    /// The action of the artifact type that its program gets.
     pub runs: String,
-    /// The action of the kind that nobody can reach here any more, because this one took its place.
+    /// The action of the artifact type that nobody can reach here any more, because this one took its place.
     pub stands_in_for: Option<String>,
     pub title: String,
     pub says: String,
@@ -236,19 +236,19 @@ pub struct Effective {
     pub sets: Vec<String>,
     /// Its outcome comes later, and this says how to tell.
     pub later: Option<Later>,
-    /// Its program tells asked from done, because the kind has an outcome to come for what it runs.
+    /// Its program tells asked from done, because the artifact type has an outcome to come for what it runs.
     pub tells_asked: bool,
     pub choices: Vec<Ready>,
     pub can_ask: bool,
-    /// Its kind can follow a part by its name.
+    /// Its artifact type can follow a part by its name.
     pub has_parts: bool,
     /// What nobody can compare any more once this one, which only asks for something, was sent.
     pub unprotected: Option<String>,
     /// What the owner chose for everywhere or for this place.
     pub who: Option<Choice>,
-    /// Where each of its values comes from. One that is not here is the kind's.
+    /// Where each of its values comes from. One that is not here is the artifact type's.
     pub from: BTreeMap<String, Layer>,
-    /// The settings of the kind that are other ones here. Its program gets them too, so a yes is also for
+    /// The settings of the artifact type that are other ones here. Its program gets them too, so a yes is also for
     /// them.
     pub settings: Values,
     /// The owner changed something about it here, besides who may trigger it.
@@ -256,18 +256,18 @@ pub struct Effective {
     /// Nobody knows for sure where this is, and at some place it is another one, or there is none. So only
     /// the owner can do it.
     pub may_differ: bool,
-    /// Why nobody can do it any more, such as that the kind lost what it needs.
+    /// Why nobody can do it any more, such as that the artifact type lost what it needs.
     pub rests: Option<String>,
 }
 
 /// Where somebody wants to know what an action is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place<'a> {
-    /// Nowhere in particular, such as in the settings, or the kind has no places.
+    /// Nowhere in particular, such as in the settings, or the artifact type has no places.
     Everywhere,
-    /// As the kind says it, such as `github.com/acme/site`.
+    /// As the artifact type says it, such as `github.com/acme/site`.
     At(&'a str),
-    /// The kind has places, and nobody knows this one for sure.
+    /// The artifact type has places, and nobody knows this one for sure.
     Unknown,
 }
 
@@ -292,7 +292,7 @@ pub struct Later {
     pub failed: Vec<Condition>,
     /// After that long without an outcome there was no answer.
     pub minutes: u32,
-    /// Outcomes of the kind, or names in `also`.
+    /// Outcomes of the artifact type, or names in `also`.
     pub flaky: Vec<String>,
     pub real: Vec<String>,
 }
@@ -300,7 +300,7 @@ pub struct Later {
 /// So long nobody says that there was no answer, if nothing else is said.
 pub const MINUTES: u32 = 60;
 
-/// A whole choice under one name, which a kind offers for "by itself".
+/// A whole choice under one name, which an artifact type offers for "by itself".
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ready {
     pub name: String,
@@ -396,7 +396,7 @@ impl PartState {
     }
 }
 
-/// What the maker of a kind says.
+/// What the maker of an artifact type says.
 #[derive(Clone, Copy, Debug)]
 pub struct OfKind<'a> {
     pub actions: &'a [Action],
@@ -411,7 +411,7 @@ pub struct OfKind<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
     pub actions: Vec<Effective>,
-    /// How the kind opens a new one here, if it can and the owner did not hide it.
+    /// How the artifact type opens a new one here, if it can and the owner did not hide it.
     pub creates: Option<Effective>,
     /// What they would be, but nobody can reach them there.
     pub hidden: Vec<Effective>,
@@ -432,7 +432,7 @@ impl Resolved {
     }
 }
 
-/// The only way to an action of a kind. What checks an override, what tells the owner about it and what
+/// The only way to an action of an artifact type. What checks an override, what tells the owner about it and what
 /// runs an action all take it from here.
 pub fn resolve(kind: OfKind<'_>, over: Option<&Override>, place: Place<'_>) -> Resolved {
     let layers = over.map_or_else(Vec::new, |over| over.layers(place));
@@ -618,7 +618,7 @@ impl<'a> Said<'a> {
         if runs.is_none() {
             one.rests = Some(match self.does == self.name {
                 true => no_such_action(self.name),
-                false => format!("The kind has no action `{}`.", self.does),
+                false => format!("The artifact type has no action `{}`.", self.does),
             });
             return one;
         }
@@ -713,7 +713,7 @@ impl<'a> Said<'a> {
             .find(|one| !known(one))
         {
             return Err(format!(
-                "`{word}` is no way that a part of this kind can end, and is not in `also`."
+                "`{word}` is no way that a part of this artifact type can end, and is not in `also`."
             ));
         }
         one.later = Some(later);
@@ -806,7 +806,7 @@ impl Effective {
         .is_like(other)
     }
 
-    /// A choice of the owner with everything that the kind asks for besides. What an agent may say is
+    /// A choice of the owner with everything that the artifact type asks for besides. What an agent may say is
     /// open where the owner said nothing. By itself nobody says anything, so there it is an error.
     pub fn choice(&self, mut choice: Choice, fields: &[Titled]) -> Result<Choice, String> {
         if choice.who == Who::Owner {
@@ -1168,13 +1168,15 @@ fn of_kind(action: &Action) -> Effective {
     }
 }
 
-const NO_PARTS: &str = "The kind can tell nothing about one part, such as a job.";
+const NO_PARTS: &str = "The artifact type can tell nothing about one part, such as a job.";
 
 fn no_such_action(name: &str) -> String {
-    format!("The kind has no action `{name}`. For one of your own, say in `does` what runs.")
+    format!(
+        "The artifact type has no action `{name}`. For one of your own, say in `does` what runs."
+    )
 }
 
-/// Something in an override that does not fit its kind.
+/// Something in an override that does not fit its artifact type.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Misfit {
     /// Its keys from the outside to the inside, such as `defaults`, `actions`, `merge`.
@@ -1208,7 +1210,7 @@ pub fn misfits(kind: OfKind<'_>, over: &Override) -> Vec<Misfit> {
             match setting {
                 None => add(
                     &["settings", name],
-                    format!("The kind has no setting `{name}`."),
+                    format!("The artifact type has no setting `{name}`."),
                 ),
                 Some((input, _)) if !input.takes(value) => {
                     let why = format!("`{name}` cannot be this value.");
@@ -1222,7 +1224,7 @@ pub fn misfits(kind: OfKind<'_>, over: &Override) -> Vec<Misfit> {
             let Some(field) = field else {
                 add(
                     &["fields", name],
-                    format!("The kind has no field `{name}`."),
+                    format!("The artifact type has no field `{name}`."),
                 );
                 continue;
             };
@@ -1513,7 +1515,7 @@ mod tests {
         }
     }
 
-    /// The same kind, which knows how a part can end and what a merge in line is.
+    /// The same artifact type, which knows how a part can end and what a merge in line is.
     fn asking() -> [Action; 3] {
         let mut kind = kind();
         for one in &mut kind {
@@ -1581,7 +1583,7 @@ mod tests {
         assert!(says.contains("“acme/e2e” is “passed”"), "{says}");
         assert!(says.contains("3 times in all"), "{says}");
 
-        // What the kind asks for itself is only a request if its program says so.
+        // What the artifact type asks for itself is only a request if its program says so.
         assert!(!there(&asking(), None, Place::Everywhere)[0].only_asks());
     }
 
@@ -1897,7 +1899,7 @@ mod tests {
         let without = [merge, close];
         let all = there(&without, Some(&acme()), Place::Everywhere);
         let rests: Vec<_> = all.iter().map(|one| (&*one.name, &one.rests)).collect();
-        let gone = Some("The kind has no action `comment`.".to_owned());
+        let gone = Some("The artifact type has no action `comment`.".to_owned());
         assert_eq!(rests, [("merge", &gone), ("run_ci", &gone)]);
         assert!(all.iter().all(|one| one.who.is_none()));
         let handbook = Place::At("github.com/acme/handbook");
@@ -1924,11 +1926,15 @@ mod tests {
             ..runs("comment", &[])
         };
         let refused = [
-            ("ship", runs("bot", &[]), "The kind has no action `bot`."),
+            (
+                "ship",
+                runs("bot", &[]),
+                "The artifact type has no action `bot`.",
+            ),
             (
                 "ship",
                 OfAction::default(),
-                "The kind has no action `ship`. For one of your own, say in `does` what runs.",
+                "The artifact type has no action `ship`. For one of your own, say in `does` what runs.",
             ),
             (
                 "ci",

@@ -12,12 +12,15 @@ export const EVERY_SPEC = [
   "panel",
 ];
 
-/** The kinds that have tests of their own, in `check.mjs` of their folder. */
-export const EVERY_KIND = readdirSync(new URL("../kinds", import.meta.url))
-  .filter(name => existsSync(new URL(`../kinds/${name}/check.mjs`, import.meta.url)));
+/** The artifact types that have tests of their own, in `check.mjs` of their folder. */
+export const EVERY_KIND = readdirSync(new URL("../artifact-types", import.meta.url))
+  .filter(name => existsSync(new URL(`../artifact-types/${name}/check.mjs`, import.meta.url)));
 
 /** The Rust tests that read files of the page. Nothing else in Rust can break when only those change. */
 export const READS_THE_PAGE = ["-p", "orchard-host", "-p", "orchard-packs", "--lib", "--test", "contract", "--test", "sign-in"];
+
+export const hostSource = file => /^crates\/host\/src\/.*\.(rs|sql)$/.test(file);
+export const pageSource = file => /^crates\/(host\/src\/types(\.rs$|\/)|store\/src\/threads\/limit\.rs$|page\/)/.test(file);
 
 /**
  * `rust` names crates. Those that depend on them are added. `browser` names files of web/tests.
@@ -31,14 +34,14 @@ const TABLE = [
   [/^docs\/(decisions\/005-join\.md|orchard\.service)$/, { rust: ["orchard-host"] }],
   // A unit test of the page compares its commands with this one.
   [/^docs\/first-tasks\/README\.md$/, { web: true }],
-  [/^contracts\//, { contracts: true, web: true, rust: ["orchard-core", "orchard-runner"] }],
+  [/^contracts\//, { contracts: true, web: true, rust: ["orchard-core", "orchard-runner", "orchard-page"] }],
   [/^packs\//, { contracts: true, pack: true, rust: ["orchard-packs"] }],
   [/^extensions\/.*\//, { contracts: true, killed: true, rust: ["orchard-packs", "orchard-runner"] }],
   // `check-repo.mjs` looks at every page, and it always runs.
   [/^docs\/|^([^/]+\/)?[^/]+\.md$|^crates\/[^/]+\/[^/]+\.md$/, {}],
 
-  // The page's mock reads the kinds as they are, in every test.
-  [/^kinds\/([^/]+)/, ([, name]) => ({ contracts: true, web: true, kinds: [name], rust: ["orchard-packs"], browser: EVERY_SPEC })],
+  // The page's mock reads the artifact types as they are, in every test.
+  [/^(?:artifact-types|kinds)\/([^/]+)/, ([, name]) => ({ contracts: true, web: true, kinds: [name], rust: ["orchard-packs"], browser: EVERY_SPEC })],
 
   // The policy of the frame and Orchard's own lines in it, which the mock sends too.
   [/^crates\/host\/src\/panel/, { killed: true, web: true, rust: ["orchard-host"], browser: EVERY_SPEC }],
@@ -97,6 +100,14 @@ export const runsAnyway = (need, { crate, target }) =>
 export function whatToCheck(files, uses, testsWith = () => [], needsAMac = () => false) {
   const need = { mac: files.filter(file => needsAMac(file)), unknown: [], tests: [], contracts: false, pack: false, callers: false, join: false, tidy: false, web: false, page: false, killed: false, kinds: new Set(), rust: new Set(), browser: new Set() };
   for (const file of files) {
+    // The store's repair test scans both source trees, including files outside Rust's module graph.
+    if (hostSource(file)) need.rust.add("orchard-store");
+    if (pageSource(file)) {
+      need.killed = need.web = need.page = true;
+      for (const name of ["orchard-host", "orchard-page", "orchard-store"]) need.rust.add(name);
+      for (const spec of EVERY_SPEC) need.browser.add(spec);
+      continue;
+    }
     // Only the programs that it is part of can break.
     const tests = file.startsWith("journeys/") && file.endsWith(".rs") ? testsWith(file) : [];
     if (tests.length > 0) {

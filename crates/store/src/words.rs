@@ -45,13 +45,51 @@ pub struct AcceptedCommit {
     pub merged_by: Option<i64>,
 }
 
-fn accepted_commit(row: (String, String, String, Option<i64>)) -> AcceptedCommit {
-    let (task, result, commit, merged_by) = row;
+// A second acceptance on unchanged files need not make another commit. Its
+// record belongs only to that sending at that head. Older sendings have no history.
+pub(crate) const SENT_FOR: &str = "s.space=a.space AND s.task=a.task AND s.line=a.line AND
+    (s.result=a.result OR (s.files=a.files AND s.commit_id<>'' AND EXISTS (
+        SELECT 1 FROM sending_results h WHERE h.space=s.space AND h.sending=s.id
+            AND h.commit_id=s.commit_id AND h.result=a.result)))";
+const MERGED_AS_SENT: &str = "as_sent AND stood='merged' AND merged_as IS NOT NULL";
+
+fn commits(results: &str) -> String {
+    format!("WITH accepted AS ({results}), sent AS (
+        SELECT a.task, a.result, a.is_out, a.turn, s.commit_id, s.merged_as, s.number, s.as_sent, s.stood
+        FROM accepted a JOIN sendings s ON {SENT_FOR})
+        SELECT task, result, files, is_out, number FROM (
+            SELECT task, result, files, is_out, NULL AS number, turn FROM accepted
+            UNION SELECT task, result, commit_id, is_out, NULL, turn FROM sent
+            UNION SELECT task, result, merged_as, is_out, number, turn FROM sent
+                WHERE {MERGED_AS_SENT})
+        ORDER BY turn")
+}
+
+/// The exact commit to ask a place about after a repeated review. The caller
+/// must have confirmation that the new result itself is merged.
+pub(crate) async fn reviewed_merge(
+    tx: &mut SqliteConnection,
+    space: &str,
+    result: &str,
+) -> Result<Option<String>> {
+    sqlx::query_scalar(&format!(
+        "SELECT s.merged_as FROM task_results a JOIN sendings s ON {SENT_FOR}
+        WHERE a.space=? AND a.result=? AND s.result<>a.result AND {MERGED_AS_SENT}
+        ORDER BY s.merge DESC, s.rowid DESC LIMIT 1"
+    ))
+    .bind(space)
+    .bind(result)
+    .fetch_optional(tx)
+    .await
+}
+
+fn accepted_commit(row: (String, String, String, bool, Option<i64>)) -> AcceptedCommit {
+    let (task, result, commit, is_out, merged_by) = row;
     AcceptedCommit {
         task,
         result,
         commit,
-        is_out: false,
+        is_out,
         merged_by,
     }
 }
@@ -179,10 +217,12 @@ pub(crate) async fn cannot_read(
     space: &str,
     source: Source<'_>,
     (project, task): (&str, Option<&str>),
+    point: Option<Point>,
 ) -> Result<()> {
     let (source, name) = named(source);
     sqlx::query(
         "UPDATE words SET fresh=0 WHERE space=?1 AND source=?2 AND name=?3 AND fresh=1
+        AND (?6 IS NULL OR point=?6)
         AND source<>'owner' AND task IN (SELECT id FROM tasks
             WHERE space=?1 AND project=?4 AND (?5 IS NULL OR id=?5))",
     )
@@ -191,6 +231,7 @@ pub(crate) async fn cannot_read(
     .bind(name)
     .bind(project)
     .bind(task)
+    .bind(point.map(point_name))
     .execute(tx)
     .await?;
     Ok(())
@@ -265,33 +306,17 @@ impl Store {
         space: &str,
         project: &str,
     ) -> Result<Vec<AcceptedCommit>> {
-        let rows: Vec<(String, String, String, bool, Option<i64>)> = sqlx::query_as(
-            "WITH accepted AS (SELECT space, task, result AS id, files, turn, is_out
+        let query = commits(
+            "SELECT space, task, line, result, files, turn, is_out
                 FROM task_results a WHERE space=? AND project=? AND NOT EXISTS (
-                    SELECT 1 FROM reviews v WHERE v.space=a.space AND v.task=a.task))
-            SELECT task, id, files, is_out, number FROM (
-                SELECT task, id, files, is_out, NULL AS number, turn FROM accepted
-                UNION SELECT a.task, a.id, s.commit_id, is_out, NULL, a.turn FROM accepted a
-                    JOIN sendings s ON s.space=a.space AND s.result=a.id
-                UNION SELECT a.task, a.id, s.merged_as, is_out, s.number, a.turn FROM accepted a
-                    JOIN sendings s ON s.space=a.space AND s.result=a.id
-                    WHERE s.merged_as IS NOT NULL)
-            ORDER BY turn",
-        )
-        .bind(space)
-        .bind(project)
-        .fetch_all(&self.0)
-        .await?;
-        let rows = rows
-            .into_iter()
-            .map(|(task, result, commit, is_out, merged_by)| AcceptedCommit {
-                task,
-                result,
-                commit,
-                is_out,
-                merged_by,
-            });
-        Ok(rows.collect())
+                    SELECT 1 FROM reviews v WHERE v.space=a.space AND v.task=a.task)",
+        );
+        let rows = sqlx::query_as(&query)
+            .bind(space)
+            .bind(project)
+            .fetch_all(&self.0)
+            .await?;
+        Ok(rows.into_iter().map(accepted_commit).collect())
     }
 
     /// The commits that whoever waited for a merge needs, as in [`Store::accepted_commits`]. Of a task that
@@ -300,25 +325,15 @@ impl Store {
         let mut tx = self.0.begin().await?;
         let board = Board::read(&mut tx, space).await?;
         let of = board.counted_of(project);
-        let rows: Vec<(String, String, String, Option<i64>)> = sqlx::query_as(
-            "WITH counted AS (SELECT r.space, json_extract(j.value,'$[0]') AS task, r.id, r.files,
-                    r.rowid AS turn FROM json_each(?2) j
-                JOIN results r ON r.space=?1 AND r.id=json_extract(j.value,'$[1]')
-                WHERE NOT EXISTS (SELECT 1 FROM reviews v WHERE v.space=r.space
-                    AND v.task=json_extract(j.value,'$[0]')))
-            SELECT task, id, files, number FROM (
-                SELECT task, id, files, NULL AS number, turn FROM counted
-                UNION SELECT c.task, c.id, s.commit_id, NULL, c.turn FROM counted c
-                    JOIN sendings s ON s.space=c.space AND s.result=c.id
-                UNION SELECT c.task, c.id, s.merged_as, s.number, c.turn FROM counted c
-                    JOIN sendings s ON s.space=c.space AND s.result=c.id
-                    WHERE s.merged_as IS NOT NULL)
-            ORDER BY turn",
-        )
-        .bind(space)
-        .bind(json(&of))
-        .fetch_all(&mut *tx)
-        .await?;
+        let query = commits("SELECT r.space, p.task, p.line, r.id AS result, r.files, r.rowid AS turn, 0 AS is_out
+                FROM json_each(?2) j JOIN results r ON r.space=?1 AND r.id=json_extract(j.value,'$[1]')
+                JOIN phases p ON p.space=r.space AND p.id=r.phase AND p.task=json_extract(j.value,'$[0]')
+                WHERE NOT EXISTS (SELECT 1 FROM reviews v WHERE v.space=r.space AND v.task=p.task)");
+        let rows = sqlx::query_as(&query)
+            .bind(space)
+            .bind(json(&of))
+            .fetch_all(&mut *tx)
+            .await?;
         Ok(rows.into_iter().map(accepted_commit).collect())
     }
 

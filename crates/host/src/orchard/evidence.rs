@@ -18,7 +18,7 @@ use crate::{
     types::{Evidence, EvidenceFile, EvidenceSort, Problem, Refusal},
 };
 
-/// No kind has a name with this sign.
+/// No artifact type has a name with this sign.
 const PAGE: &str = "evidence:";
 
 pub(super) fn page_named(name: &str) -> Option<i64> {

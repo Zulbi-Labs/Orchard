@@ -6,7 +6,7 @@ These are portable, uninstalled skills. Keep runtime instructions and provider p
 
 Load the method that answers the current question. Use the handoffs in each skill only when the named condition arises and the work is in scope. A handoff carries the relevant evidence and next question. It neither launches an agent nor grants permission. If the other skill is absent, state the next question directly.
 
-- Unclear outcome → brainstorm. Concrete interaction choice → design. Accepted behavior with dependencies → plan. Direct approved change → implement.
+- Unclear outcome → brainstorm. Concrete interaction choice → design. Accepted behavior with dependencies → plan. Direct approved change → implement. Multiple agents or parallel tasks across an outcome → orchestrate.
 - Many signals → triage. One unexplained failure → investigate. Reproducible acceptance → verify. Independent critique → review. Explicit request for multiple independent reviewers → council.
 - Fixed comparison → benchmark. Iterative optimization with a budget → hillclimb. Preserve behavior while restructuring → refactor.
 - Decide exposure → rollout. Find what can go, or prove that an old path can → cleanup.

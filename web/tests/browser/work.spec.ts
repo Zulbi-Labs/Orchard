@@ -695,7 +695,7 @@ test("what is accepted but not merged is on its way, and never called done or op
   phaseDetails.at(-1)!.result = { ...phaseDetails[0]!.result!, id: "res-late-r" };
   // Its pull request is open, so somebody is at it.
   mock.task("t-late").pullRequest = {
-    shown: { id: "s1", tries: 1 }, state: "opened", stands: "open", number: 7, resultId: "res-late-r", host: "github.com", repository: "drew/orchard", base: "main", branch: "orchard/late",
+    shown: { id: "s1", tries: 1 }, state: "opened", stands: "open", holdsAccepted: true, number: 7, resultId: "res-late-r", host: "github.com", repository: "drew/orchard", base: "main", branch: "orchard/late",
     commit: "0123456789ab", title: "Refuse late saves from a stopped worker", sentAt: "2026-12-21T09:00:00Z", letBe: false, left: [], changed: false, onto: false, draft: false, notLinked: false,
   } as never;
   mock.changed(["t-late"], ["prj-orchard"]);

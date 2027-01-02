@@ -820,7 +820,10 @@ fn stack_with(count: usize, reviewable: bool) -> (opening::Desk, Orchard, String
     let orchard = if reviewable {
         reviewed::reviewing(&desk).0
     } else {
-        let path = desk.place.data().join("kinds/pull/kind.json");
+        let path = desk
+            .place
+            .data()
+            .join("artifact-types/pull/artifact-type.json");
         let mut kind: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         kind["icon"] = "pull_request".into();
         std::fs::write(path, kind.to_string()).unwrap();

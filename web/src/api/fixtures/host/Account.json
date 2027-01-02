@@ -447,5 +447,22 @@
     "runsAs": "It runs as whoever is signed in then.",
     "starts": "ask",
     "why": "Codex was not found."
+  },
+  {
+    "available": false,
+    "billed": "plan",
+    "budget": "left",
+    "cannot": {
+      "interrupt": "Orchard cannot let this tool go on yet.",
+      "steer": "It takes no words while it works."
+    },
+    "commandWarning": "this version",
+    "id": "claude",
+    "kind": "claude",
+    "name": "Claude Code",
+    "pays": "Your plan",
+    "reach": "Its worktree",
+    "starts": "ask",
+    "why": "Claude Code can't run commands on this computer. Choose another tool."
   }
 ]

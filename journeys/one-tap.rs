@@ -278,6 +278,28 @@ fn needs(orchard: &Orchard, tasks: &[&str; 3]) -> Vec<(&'static str, String)> {
     needs
 }
 
+fn approve_draft(orchard: &Orchard, draft: &str, starts: Option<&str>) {
+    let path = format!("/api/tasks/{draft}/approve");
+    let mut design = approval(&orchard.task(draft));
+    let plan = approval_preview(orchard, draft, &design);
+    let effects = &plan["effects"];
+    if let Some(held) = starts {
+        let task = orchard.task(held);
+        let step = id(phase(&task, "Implement"));
+        assert_eq!(effects.as_array().unwrap().len(), 1, "{plan}");
+        assert_eq!(effects[0]["says"], "“held” may start Implement.");
+        let fact = &effects[0]["fact"];
+        assert_eq!(fact["kind"], "start");
+        assert!(text(&fact["target"]).starts_with(&format!("{step}@")));
+        assert_eq!(orchard.refused(&path, &design).0, 409);
+        assert_eq!(ran(&orchard.task(held), "Implement"), 0);
+        design["effects"] = json!([fact]);
+    } else {
+        assert_eq!(effects, &json!([]), "{plan}");
+    }
+    orchard.tap(&path, &design);
+}
+
 /// The tap on a list approves designs, so it can let their work start too, also where the Lead said
 /// nothing about it. Whatever starts later waits under Needs you as soon as it can start, and no sooner.
 #[test]
@@ -299,8 +321,7 @@ fn a_list_starts_what_its_tap_approved_or_waits_until_it_is_ready() {
     let names = [free, held, draft];
     let first = [row("draft", "approve_design"), row("free", "start")];
     assert_eq!(needs(&orchard, &names), first, "the held one still waits");
-    let design = approval(&orchard.task(draft));
-    orchard.tap(&format!("/api/tasks/{draft}/approve"), &design);
+    approve_draft(&orchard, draft, None);
     let ready = ["draft", "free", "held"].map(|name| row(name, "start"));
     assert_eq!(needs(&orchard, &names), ready);
     stays_with(&orchard, &project, free, 0);
@@ -339,8 +360,7 @@ fn a_list_starts_what_its_tap_approved_or_waits_until_it_is_ready() {
     assert_eq!(needs(&orchard, &names), [row("draft", "approve_design")]);
     assert_eq!(ran(&orchard.task(held), "Implement"), 0);
     // Its design was all that the second one waited for. The third one asks first, as nobody let it start.
-    let design = approval(&orchard.task(draft));
-    orchard.tap(&format!("/api/tasks/{draft}/approve"), &design);
+    approve_draft(&orchard, draft, Some(held));
     orchard.until_status(held, "Implement", "result");
     let rows = [row("draft", "start"), row("held", "result")];
     assert_eq!(needs(&orchard, &names), rows);
@@ -433,8 +453,7 @@ fn what_a_list_lets_start_ends_with_the_budget_of_its_account() {
     assert_eq!(holds(), false);
     // Giving it again is no yes to this task, also when nothing else is in its way.
     budget("no_limit", "not_set");
-    let design = approval(&orchard.task(draft));
-    orchard.tap(&format!("/api/tasks/{draft}/approve"), &design);
+    approve_draft(&orchard, draft, None);
     stays_with(&orchard, &project, held, 0);
     orchard.stop();
 }

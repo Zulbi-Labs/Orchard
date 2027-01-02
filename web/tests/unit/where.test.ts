@@ -13,7 +13,7 @@ test("the bar on top names the way to each page, and only somebody's own words a
   for (const [path, way] of [
     ["", "Home"], ["answers", "Home / The Lead’s answers"], ["tasks/t", "Tide / Bells"], ["tasks/alone", "Tide"], ["initiatives/i", "Tide / Bells"], ["initiatives/i/change", "Tide / Bells / Change"],
     ["projects/p", "Tide"], ["projects/p/new", "Tide / New task"], ["new", "New task"], ["projects/new", "Projects / New project"], ["threads/h", "Why?"], ["threads", "New thread"], ["threads/new", "New thread"], ["packs", "Settings / Workflows"],
-    ["kinds", "Settings / Artifact types"],
+    ["artifact-types", "Settings / Artifact types"], ["kinds", "Settings / Artifact types"],
     // An address that leads nowhere, or whose name has not loaded, promises no way.
     ["tasks", ""], ["tasks/gone", ""], ["projects/gone/lead", ""], ["projects/p/constructor", "Tide"], ["constructor", ""], ["nowhere", ""],
   ] as const) assert.equal(names(path), way, path);
@@ -21,9 +21,12 @@ test("the bar on top names the way to each page, and only somebody's own words a
   // A task says itself what it is, right below.
   assert.deepEqual(whereIs(["tasks", "t"], work).map(({ above }) => above), [true, true]);
   assert.deepEqual(whereIs(["projects", "p", "new"], work).map(({ own }) => own ?? false), [false, true]);
-  const kindSteps = whereIs(["kinds", "orchard/pull-request"], work, [{ id: "orchard/pull-request", title: "Pull request" }] as never);
-  assert.equal(kindSteps.map(({ name }) => name).join(" / "), "Settings / Artifact types / Pull request");
-  assert.deepEqual(kindSteps.map(({ own }) => own ?? false), [true, true, false]);
+  for (const address of ["artifact-types", "kinds"]) {
+    const steps = whereIs([address, "orchard/pull-request"], work, [{ id: "orchard/pull-request", title: "Pull request" }] as never);
+    assert.equal(steps.map(({ name }) => name).join(" / "), "Settings / Artifact types / Pull request");
+    assert.deepEqual(steps.map(({ own }) => own ?? false), [true, true, false]);
+    assert.deepEqual(steps.slice(1).map(({ to }) => to), ["#/artifact-types", "#/artifact-types/orchard%2Fpull-request"]);
+  }
   const flows = [{ id: "own/ship", name: "Ship it" }] as never;
   assert.deepEqual(whereIs(["packs", "own/ship"], work, undefined, flows).map(({ name, own }) => [name, own ?? false]), [["Settings", true], ["Workflows", true], ["Ship it", false]]);
   assert.equal(names("packs/gone"), "Settings / Workflows");

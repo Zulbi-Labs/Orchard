@@ -171,6 +171,22 @@ impl Orchard {
     }
 
     pub(super) async fn with_named_changes(&self, mut task: Task, view: &TaskView) -> Reply<Task> {
+        // A brief that an agent designs from names nothing, whatever it says.
+        let design = match &task.designing {
+            Some(designing) => designing.design.as_ref(),
+            None => Some(&task.design.latest),
+        };
+        let Some(design) = design else {
+            return Ok(task);
+        };
+        if task
+            .design
+            .publication
+            .as_ref()
+            .is_none_or(|p| p.revision != design.number)
+        {
+            task.behind = self.behind(&view.summary.id, design).await?;
+        }
         if let Some(named) = self.changes_for_approval(view).await? {
             task.names_changes = shown(view, named);
         }
@@ -236,11 +252,19 @@ pub(super) fn approval_plan(
             }
         }
     }
+    let mut returning = Vec::new();
     let mut copies = Vec::new();
     let mut all: Vec<_> = groups.into_values().collect();
     if let Some(named) = named {
         for (change, line) in named.changes.iter().zip(&named.lines) {
             if !named.starts_anew(line.as_ref()) {
+                // A merge keeps the steps closed, but restoring the result can still have effects.
+                if let Some(id) = line
+                    && named.merged.contains(id)
+                    && view.line(id).is_some_and(|one| one.is_out)
+                {
+                    returning.push(id.clone());
+                }
                 continue;
             }
             let accepted = line.as_ref().and_then(|id| named.accepted.get(id));
@@ -264,6 +288,8 @@ pub(super) fn approval_plan(
                     steps,
                 });
                 all.push(names);
+            } else if let Some(id) = line {
+                returning.push(id.clone());
             }
         }
     }
@@ -290,9 +316,12 @@ pub(super) fn approval_plan(
         }
     }
     ApprovalPlan {
+        busy: None,
+        effects: None,
         available,
         open,
         copies,
+        returning: (!returning.is_empty()).then_some(returning),
         runs,
         reviewers,
         review_runs,

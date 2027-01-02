@@ -3,12 +3,18 @@
 // In Orchard: no, A local port, and to start a sandbox for a project's checks
 //! Nothing begins on somebody's Claude plan unless they said yes to that task or action, now or before.
 //! Decision 003 says why. The functions that can lead to a start are read from the code, so that a new one
-//! fails here until somebody says which kind it is. Another call inside one of them is not seen. Each way
+//! fails here until somebody says which artifact type it is. Another call inside one of them is not seen. Each way
 //! without a tap is played twice with the same steps: on a stand-in, where it starts, and on a plan with a
 //! played Claude Code, which writes down that it began.
 
+#[allow(dead_code)]
+mod opening;
 mod places;
 mod program;
+#[allow(dead_code)]
+mod reviewed;
+#[allow(dead_code)]
+mod sending;
 mod shop;
 #[allow(dead_code)] // Each journey uses its own part of it.
 mod switch;
@@ -34,121 +40,8 @@ const PLENTY: u64 = 200_000;
 /// Too little for a start.
 const LITTLE: u64 = 5_000;
 
-/// Who said yes to what begins there.
-enum Way {
-    /// The owner taps, and the page names what it starts.
-    Tap,
-    /// The owner said yes before, to exactly this task.
-    Before,
-    /// Nobody did. The case here with this name shows that nothing begins on a Claude plan.
-    ByItself(&'static str),
-    /// It goes on with the run or the agent that has its yes. The case with this name shows that it is
-    /// that one.
-    Same(&'static str),
-    /// It begins nothing. It asks what may start, or does it for those here that call it.
-    Helps,
-    /// The demo plays the owner. Every agent there is a script, also on its Claude plan.
-    Demo,
-    /// Something else has the same name, and no agent starts there.
-    Unrelated,
-}
-use Way::*;
-
-const NEWS: Way = ByItself("news_that_an_agent_waited_for_starts_nothing");
-const LOGS: Way = ByItself("allowing_a_provider_to_read_logs_does_not_start_a_claude_plan");
-const LIMIT: Way = ByItself("the_end_of_a_limit_starts_nothing");
-const LEAD: Way = ByItself("a_question_starts_no_lead");
-const INTERRUPT: Way = Same("an_interrupt_lets_the_agent_that_the_owner_named_go_on_once");
-
-/// **Whoever adds a way to start says here who said yes to it.** One without a yes gets a case below.
-/// In the Host these begin a run or call what a tap of the owner calls, and in the store they make one or
-/// name who asks. The core refuses a Claude plan to everybody but the owner, so nothing else may call in
-/// their name.
-const WAYS: &[(&str, Way)] = &[
-    ("host/orchard/begin::begin_with_lead", Tap),
-    ("host/owner::routes", Tap),
-    ("host/orchard/owner::begin_with_lead", Tap),
-    ("host/orchard/owner::start_review", Tap),
-    ("host/orchard/owner::start_thread", Tap),
-    ("host/orchard/owner::write_in_thread", Tap),
-    ("host/orchard/owner::write_to_lead", Tap),
-    ("host/orchard/owner::start", Tap),
-    ("host/orchard/owner::resume", Tap),
-    ("host/orchard/owner::ask_lead", Tap),
-    ("host/orchard/owner::add_note", Tap),
-    ("host/orchard/reviews::begin_review", Tap),
-    ("host/orchard/threads::begin_thread", Tap),
-    ("host/orchard/threads::write_there", Tap),
-    ("host/orchard/threads::interrupt_there", Tap),
-    ("host/orchard/beforehand::hand_to", Before),
-    ("host/orchard/beforehand::continue_one", NEWS),
-    ("host/orchard/limits::go_on_one", LIMIT),
-    ("host/orchard/log_readers::begin_to_read", LOGS),
-    ("host/orchard/lead::try_wake_lead", LEAD),
-    ("host/orchard/interrupts::go_on", INTERRUPT),
-    (
-        "host/orchard/disk_room::goes_on_waiting",
-        Same("a_start_that_waits_for_room_is_the_one_that_the_owner_tapped"),
-    ),
-    ("host/orchard/runs::launch", Helps),
-    ("host/orchard/beforehand::start_what_is_approved", Helps),
-    ("host/orchard/demo/story::ask_lead", Demo),
-    ("host/orchard/demo/story::play_phases", Demo),
-    ("host/orchard/demo/story::go_on", Demo),
-    ("host/orchard/demo/story::start", Demo),
-    ("host/orchard/demo/story::talk", Demo),
-    ("host/orchard/demo/story::tell", Demo),
-    ("host/orchard/previews::hold_preview", Unrelated),
-    (
-        "host/orchard/runs::a_refused_call_still_reached_orchard",
-        Unrelated,
-    ),
-    ("store/begin::begin_with_lead", Tap),
-    ("store/leads::ask_lead", Tap),
-    ("store/reviews::create_review", Tap),
-    ("store/talk::tell_lead", Tap),
-    ("store/threads::may_start", Tap),
-    ("store/threads::start_thread", Tap),
-    ("store/threads::tell_thread", Tap),
-    ("store/workers::resume", Tap),
-    ("store/workers::start_first", Tap),
-    ("store/beforehand::start_approved", Before),
-    ("store/artifact_links::continue_awaited", NEWS),
-    ("store/limits::go_on_after_limit", LIMIT),
-    ("store/log_readers::may_ever", LOGS),
-    ("store/log_readers::may_begin", LOGS),
-    ("store/log_readers::begin", LOGS),
-    ("store/leads::may_take", LEAD),
-    ("store/leads::start_lead", LEAD),
-    ("store/leads::start_or_not", LEAD),
-    ("store/interrupts::give", Tap),
-    ("store/interrupts::begin", INTERRUPT),
-    ("store/artifact_links::held_by_budget", Helps),
-    ("store/artifact_links::continues_when_it_goes_on", Helps),
-    ("store/artifact_links::take_news", Helps),
-    ("store/beforehand::add", Helps),
-    ("store/leads::next_run", Helps),
-    ("store/leads::start", Helps),
-    ("store/leads::start_no_lead", Helps),
-    ("store/leads::withdraw_refused", Helps),
-    ("store/limits::goes_on_after_pause", Helps),
-    ("store/needs_person::goes_on_then", Helps),
-    ("store/projects::dispatch", Helps),
-    ("store/projects::choose_lead", Helps),
-    ("store/read::phases", Helps),
-    ("store/workers::first_worker", Helps),
-    ("store/workers::follow", Helps),
-    ("store/workers::hand_over", Helps),
-    ("store/workers::replace", Helps),
-    // Asker here names the caller of an artifact action. No agent starts.
-    ("store/action_rules::allowed", Unrelated),
-    ("store/action_rules::merge_when_after", Unrelated),
-    ("store/action_rules::rules_here_in", Unrelated),
-    // There `follow` finds the pull request that a later commit goes onto.
-    ("store/sendings::send", Unrelated),
-    ("store/sendings::send_by_rule", Unrelated),
-    ("store/talk::say", Unrelated),
-];
+mod start_paths;
+use start_paths::{WAYS, Way::*};
 
 /// The functions below this folder with such a line, each with the first one. Their names have the whole
 /// path, because several files have the same name.
@@ -215,6 +108,7 @@ fn every_way_to_start_is_known() {
         ".begin_with_lead(",
         ".start_review(",
         ".begin_review(",
+        ".begin_review_repair(",
         ".create_review(",
         ".start_thread(",
         ".begin_thread(",
@@ -509,6 +403,46 @@ echo '{{"type":"result","subtype":"success","is_error":false,"result":"Done"}}'
                 assert_eq!(self.runs(), i64::try_from(so_far.len()).ok(), "{what}");
             }
         }
+    }
+}
+
+#[test]
+fn a_yes_to_build_does_not_let_a_review_start_a_claude_plan() {
+    for (account, starts) in ACCOUNTS {
+        let mut world = World::new();
+        sending::made_up_github(world.place());
+        world.again();
+        let host = world.host();
+        opening::agree_to(host, "orchard/pull-request");
+        host.tap(
+            "/api/kinds/orchard%2Fpull-request/people",
+            &json!({"person":"github.com/102","name":"Sam","choose":true}),
+        );
+        let project = &world.project;
+        host.tap(
+            &format!("/api/projects/{project}/upstream"),
+            &json!({"upstream":{"host":"github.com","repository":"tide/timer","branch":"main"}}),
+        );
+        let task = host.draft_task(project, "Quiet hours", SMALL_CHANGE, DESIGN);
+        let shown = host.task(&task);
+        let mut yes = reviewed::yes(host, &task);
+        yes["startsItself"] = starts_itself(host, &shown, BUILD);
+        host.choose(&mut yes["startsItself"], account);
+        yes["reviews"] = json!({"phaseId":phase(&shown,BUILD)["id"],"accountId":account,
+            "reviewers":["github.com/102"],"starts":1,"rounds":1,"answer":false});
+        let path = reviewed::approve(&task);
+        if starts {
+            host.tap(&path, &yes);
+        } else {
+            host.refused(&path, &yes);
+            assert_eq!(world.runs(), Some(0));
+            yes.as_object_mut().unwrap().remove("reviews");
+            host.tap(&path, &yes);
+        }
+        assert_eq!(
+            world.place().number("SELECT count(*) FROM review_rights"),
+            Some(i64::from(starts))
+        );
     }
 }
 
@@ -1052,6 +986,7 @@ fn work_under_way_at_the_upgrade_keeps_the_recorded_name_behind_opus() {
             "{way}"
         );
         for old in [
+            "TRIGGER limits_account",
             "TRIGGER drafts_accepted",
             "TRIGGER drafts_left_out",
             "TRIGGER drafts_insert",
@@ -1086,6 +1021,12 @@ fn work_under_way_at_the_upgrade_keeps_the_recorded_name_behind_opus() {
         assert_eq!(place.number("PRAGMA user_version"), Some(96));
         world.start();
         let host = world.host();
+        assert_eq!(
+            world.place().number(
+                "SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name='limits_account'"
+            ),
+            Some(1)
+        );
         if way == "answer" {
             let shown = host.until_status(&task, BUILD, "asks");
             let (path, mut body) = answer_and_go_on(host, &shown);
@@ -1380,4 +1321,74 @@ fn a_signed_out_retry_needs_the_owner_while_no_agent_works() {
     world.signs_in("anna");
     world.until_began(&[CLAUDE, CLAUDE]);
     world.ends();
+}
+
+#[test]
+fn a_hand_in_waits_for_the_commands_claude_reported() {
+    let refused = "Exit code 1\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied";
+    let reason = "Claude Code can't run commands on this computer. Choose another tool.";
+    for (failed, delayed) in [(true, false), (true, true), (false, true)] {
+        let mut world = World::new();
+        let file = world.place().path("agent.sh");
+        let original = fs::read_to_string(&file).unwrap();
+        let mut steps = String::new();
+        for id in ["one", "two"] {
+            let began = json!({"type":"assistant","message":{"content":[{
+                "type":"tool_use","id":id,"name":"Bash","input":{"command":"make test"}
+            }]}});
+            let ended = json!({"type":"user","message":{"content":[{
+                "type":"tool_result","tool_use_id":id,"is_error":id=="one" || failed,"content":refused
+            }]}});
+            steps.push_str(&format!("echo '{began}'\n"));
+            if delayed && id == "two" {
+                steps.push_str(&original);
+            }
+            steps.push_str(&format!("printf '%s\\n' '{ended}'\n"));
+        }
+        if delayed {
+            steps.push_str(original.split_once('\n').unwrap().1);
+        } else {
+            steps.push_str(&original);
+        }
+        fs::write(file, steps).unwrap();
+        let task = world.task("Test the change");
+        world.starts(&task, BUILD, CLAUDE);
+        world.until_began(&[CLAUDE]);
+        world.asks(&task, BUILD, "get_brief", &json!({}));
+        let shown = world.host().task(&task);
+        let place = world.place();
+        let result = std::thread::scope(|scope| {
+            let hand_in = scope.spawn(|| {
+                call(
+                    place,
+                    phase(&shown, BUILD),
+                    "finish_phase",
+                    &json!({"summary":"All tests pass","gaps":[]}),
+                )
+            });
+            if delayed {
+                sleep(Duration::from_millis(300));
+                assert!(
+                    !hand_in.is_finished(),
+                    "still waiting for the second command"
+                );
+                world.ends();
+            }
+            hand_in.join().unwrap()
+        });
+        if failed {
+            assert_eq!(result.unwrap_err(), reason);
+            world.host().until_status(&task, BUILD, "stopped");
+            world.again();
+            let after = world.host().task(&task);
+            let one = phase(&after, BUILD);
+            assert_eq!(one["status"], "stopped", "{one}");
+            assert_eq!(one["run"]["ending"], "failed", "{one}");
+            assert_eq!(one["run"]["detail"], reason, "{one}");
+        } else {
+            result.unwrap();
+            world.ends();
+            world.host().until_status(&task, BUILD, "result");
+        }
+    }
 }

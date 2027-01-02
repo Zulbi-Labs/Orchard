@@ -28,8 +28,8 @@ const ROWS = [
   [/^crates\/runner\/src\/(adapter\/|claude_names|stand_in|step|toolbox)/, ["accounts", "room"]],
   [/^crates\/runner\/src\/git\//, ["outside"]],
   [/^crates\/runner\//, ["room", "accounts"]],
-  [/^crates\/packs\//, ["kinds"]],
-  [/^extensions\/.*\//, ["kinds", "room"]],
+  [/^crates\/packs\//, ["artifact-types"]],
+  [/^extensions\/.*\//, ["artifact-types", "room"]],
   [/^crates\/core\/src\/room\.rs$/, ["rights", "room", "start", "outside"]],
   [/^crates\/core\//, ["rights", "start", "outside"]],
   [/^crates\/store\/src\/(artifact_links|needs_person)\.rs$/, ["rights", "outside", "start"]],
@@ -41,13 +41,13 @@ const ROWS = [
   [HOST(["accounts", "by_use"]), ["rights", "accounts", "start"]],
   [HOST(["checks", "downloads", "previews", "programs", "trials"]), ["rights", "room"]],
   [HOST(["fits", "follow", "found", "incoming", "may_create", "merges", "needs_person", "newer", "review_text", "reviews", "sending", "upstream"]), ["rights", "outside"]],
-  [HOST(["acting", "agents_outside", "artifacts", "kinds", "kinds_copied", "kinds_different", "named_entries", "panel", "show", "who_may"]), ["rights", "outside", "kinds"]],
+  [HOST(["acting", "agents_outside", "artifacts", "kinds", "kinds_copied", "kinds_different", "named_entries", "panel", "show", "who_may"]), ["rights", "outside", "artifact-types"]],
   [HOST(["runs"]), ALL],
   [HOST(["asks", "beforehand", "begin", "brief", "conversations", "first", "interrupts", "lead", "limits", "threads"]), ["rights", "accounts", "start", "data"]],
   [HOST(["worker"]), ["rights", "room", "start", "data"]],
   [HOST(["left_by_plugins"]), ["rights", "start", "data"]],
   [/^(crates|contracts)\//, ALL],
-  [/^(kinds|packs)\//, ["kinds"]],
+  [/^(artifact-types|kinds|packs)\//, ["artifact-types"]],
 ];
 
 /** The programs that read a page of `docs`, by themselves or by how the Host has to come back. No other guard is about a page. */

@@ -24,6 +24,17 @@
           "key": { "$ref": "#/$defs/ref", "description": "Its name inside this list only." },
           "title": { "type": "string", "pattern": "\\S", "maxLength": 200 },
           "outcome": { "type": "string", "pattern": "\\S", "maxLength": 1200 },
+          "askMe": {
+            "description": "Only tighten the named steps. Outside actions apply to the whole task.",
+            "type": "array", "maxItems": 2, "uniqueItems": true,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["step", "actions"],
+              "properties": {
+                "step": { "type": "string", "pattern": "\\S", "maxLength": 60 },
+                "actions": { "type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": { "enum": ["start", "accept", "push", "open", "ready", "answer", "merge", "flag", "comment", "change"] } }
+              }
+            }
+          },
           "fingerprint": { "type": "string", "description": "Copy fingerprint from read_plan when present.", "maxLength": 128 },
           "workflow": {
             "description": "The ID of a workflow.",

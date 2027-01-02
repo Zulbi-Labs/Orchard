@@ -30,7 +30,7 @@
     },
     "kindId": "example/switch-file",
     "number": 1,
-    "rests": "The files of its kind have changed.",
+    "rests": "The files of its artifact type have changed.",
     "says": "Orchard does “Change how many people get it” by itself, as soon as “Test” is “passed”. It does it for exactly the version that it checked, and once for each version.",
     "taskId": "t-1",
     "title": "Change how many people get it",

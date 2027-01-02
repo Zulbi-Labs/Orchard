@@ -46,7 +46,7 @@ export function OpensDraft({ of: { can, on, choose, why, loads, kept }, busy }: 
 }
 
 /** That the right counts now, and how to end it. */
-export function MayStillDraft({ task, of: { number, says, at } }: { task: Task; of: AllowsDrafts }) {
+export function MayStillDraft({ task, of: { number, says, at, reviews } }: { task: Task; of: AllowsDrafts }) {
   const change = useChange();
   const kept = task.kept.find(({ action }) => action === "push" || action === "open");
   const shown = useShown({ number }, { number: "what you allowed" });
@@ -55,10 +55,25 @@ export function MayStillDraft({ task, of: { number, says, at } }: { task: Task; 
       <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
         {kept ? <p><Why text={kept.says} kept={[kept]} /></p> : <p className="text-sm"><Inert text={says} /></p>}
         <p className="text-sm text-muted-foreground">You said so <When at={at} />. {task.designing ? "A new brief, a new design or a pause ends it." : "A new version of the brief or a pause ends it."}</p>
+        {reviews && <StopReviews task={task} number={number} reviews={reviews} />}
         <Act change={change} shown={shown} onAct={(was) => void change.send<Task, EndDrafts>(`${paths.task(task.id)}/end-drafts`, { number: was.number }, {
           say: "Nothing of it goes to GitHub before you accept it", shows: paths.read.task(task.id), focus: "title",
         })}>Stop this</Act>
       </div>
     )}</More>
+  );
+}
+
+function StopReviews({ task, number, reviews }: { task: Task; number: number; reviews: NonNullable<AllowsDrafts["reviews"]> }) {
+  const change = useChange();
+  const shown = useShown({ number, reviews }, { number: "what you allowed", reviews: "who may ask for a review" });
+  const { reviewers, starts, rounds, answer } = reviews;
+  return (
+    <>
+      <p className="text-sm">Reviews from <Inert text={reviewers.join(", ")} /> · Up to {starts} {starts === 1 ? "start" : "starts"} to read reviews · {reviews.repair ? `Fixes within this design · Up to ${rounds} ${rounds === 1 ? "round" : "rounds"} per conversation · ${answer ? "Replies" : "No replies"}` : answer ? `Up to ${rounds} ${rounds === 1 ? "answer" : "answers"} per conversation` : "No replies"}</p>
+      <Act change={change} shown={shown} onAct={(was) => void change.send<Task, EndDrafts>(`${paths.task(task.id)}/end-drafts`, { number: was.number, reviewsOnly: true }, {
+        say: reviews.repair ? "Review runs, fixes and replies stopped" : "Review runs and replies stopped", shows: paths.read.task(task.id), focus: "title",
+      })}>{reviews.repair ? "Stop review runs, fixes and replies" : "Stop reading reviews"}</Act>
+    </>
   );
 }

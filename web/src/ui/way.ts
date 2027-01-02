@@ -1,4 +1,4 @@
-import type { Designing, Phase, Project, SentPullRequest, Task } from "../api/types.ts";
+import type { Designing, Phase, Project, Task } from "../api/types.ts";
 import { isDesign, newerIn, type TextAt } from "./design.ts";
 import { isFinished, isRunning } from "./words.ts";
 
@@ -46,8 +46,6 @@ const isMerged = (task: Task): boolean => {
   return result !== undefined && task.plan.merged.includes(result);
 };
 
-const isThere = (sent: SentPullRequest | undefined, result: string | undefined) => sent?.state === "opened" && sent.resultId === result;
-
 /** What a task is at until its first design is approved. One that the owner wrote themselves waits for no agent. */
 function designAt(task: Task, { accepted, versions, reviewAgain }: Designing): At {
   if (!accepted) return "brief";
@@ -64,7 +62,7 @@ export function nowAt(task: Task, project: Project | undefined): At {
   if (next) return next.status === "result" && isLast(task, next) ? "ok" : { phase: next.id };
   if (!isSent(task)) return "ok";
   if (isMerged(task) || task.stage === "done") return "merged";
-  if (isThere(task.pullRequest, lastOf(task)?.result?.id)) return "reviewers";
+  if (task.pullRequest?.state === "opened" && task.pullRequest.holdsAccepted) return "reviewers";
   return task.pullRequest || project?.upstream ? "pull-request" : "merged";
 }
 

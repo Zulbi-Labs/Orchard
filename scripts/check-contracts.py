@@ -299,11 +299,11 @@ class ContractTests(unittest.TestCase):
             self.assertFalse(answer.is_valid(bad))
 
     def test_kinds_of_artifacts(self):
-        kind = validator("artifact", "kind.schema.json")
+        kind = validator("artifact", "artifact-type.schema.json")
         question = validator("artifact", "question.schema.json")
         answer = validator("artifact", "answer.schema.json")
         case = validator("artifact", "case.schema.json")
-        for path in [CONTRACTS / "artifact/example/kind.json", *ROOT.glob("kinds/*/kind.json")]:
+        for path in [CONTRACTS / "artifact/example/artifact-type.json", *ROOT.glob("artifact-types/*/artifact-type.json")]:
             with self.subTest(kind=path.parent.name):
                 kind.validate(json.loads(path.read_text(encoding="utf-8")))
                 for recorded in sorted(path.parent.glob("cases/*.json")):
@@ -320,7 +320,7 @@ class ContractTests(unittest.TestCase):
             **answer.schema, "oneOf": [answer.schema["oneOf"][3]["properties"]["reading"]],
         })
         self.assert_refused("artifact", {
-            "kind.json": (kind, load("artifact", "example/kind.json")),
+            "artifact-type.json": (kind, load("artifact", "example/artifact-type.json")),
             "reading": (reading, news["reading"]),
             "did": (answer, did),
             "panel": (validator("artifact", "panel.schema.json"), {
@@ -340,19 +340,19 @@ class ContractTests(unittest.TestCase):
             self.assertFalse(heard.is_valid(no))
 
     def test_what_is_different_for_an_owner(self):
-        """Whether a text fits its kind only Orchard can say, and crates/packs reads the same list."""
+        """Whether a text fits its artifact type only Orchard can say, and crates/packs reads the same list."""
         override = validator("artifact", "override.schema.json")
         for name in ["acme", "jira-acme", "ticket"]:
             with self.subTest(override=name):
                 override.validate(load("artifact", f"overrides/{name}.json"))
         override.validate(json.loads((ROOT / "crates/host/demo/overrides/pull-request.json").read_text(encoding="utf-8")))
-        kind = json.loads((ROOT / "journeys/ticket/kind.json").read_text(encoding="utf-8"))
-        schema = validator("artifact", "kind.schema.json")
+        kind = json.loads((ROOT / "journeys/ticket/artifact-type.json").read_text(encoding="utf-8"))
+        schema = validator("artifact", "artifact-type.schema.json")
         schema.validate(kind)
         for effect in ["comment", "change", "merge"]:
             schema.validate({**kind, "actions": [{**kind["actions"][2], "effect": effect}]})
         self.assertFalse(schema.is_valid({**kind, "actions": [{**kind["actions"][2], "effect": True}]}))
-        whole = {"format": 1, "kind": "orchard/pull-request", "defaults": {"actions": {"close": {"hide": True}}}}
+        whole = {"format": 1, "artifactType": "orchard/pull-request", "defaults": {"actions": {"close": {"hide": True}}}}
         for case in load("artifact", "overrides/refused.json"):
             with self.subTest(why=case["why"]):
                 changed = {**whole, **case["change"]}

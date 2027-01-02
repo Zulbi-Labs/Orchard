@@ -128,7 +128,7 @@ test("every replaced dropdown uses Orchard's shared menu with the same choices, 
   pullKind.actions.find(({ name }) => name === "merge")!.input.push({
     name: "delete_branch", title: "Delete branch", type: "yes_no", values: [], valueTitles: {}, optional: true, entries: [],
   });
-  await page.goto(`${orchard.url}#/kinds/orchard%2Fpull-request`);
+  await page.goto(`${orchard.url}#/artifact-types/orchard%2Fpull-request`);
   await page.getByRole("link", { name: "Merge", exact: true }).click();
   const form = (page.viewportSize()?.width ?? 0) >= 960 ? page.getByRole("complementary", { name: "Action" }) : page.locator("#main");
   await expect(page.locator("select, datalist")).toHaveCount(0);

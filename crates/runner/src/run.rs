@@ -26,8 +26,8 @@ use serde::{Deserialize, Serialize};
 use crate::hidden::Traces;
 use crate::{
     adapter::{
-        Answered, Became, Ending, Exit, Failure, Heard, LineKind, LogLine, OwnerWords, Reader,
-        Steered, Stream,
+        Answered, Became, CommandState, Ending, Exit, Failure, Heard, LineKind, LogLine,
+        OwnerWords, Reader, Steered, Stream,
     },
     error::{Result, failed},
     group::{Recorded, Stopped, Table, Tree, has_ended, is_stopped, spawning},
@@ -134,6 +134,7 @@ fn leads(child: u32) -> bool {
 
 /// A guard that has started nothing yet. Dropping this ends it.
 pub struct Waiting {
+    shared: Arc<Shared>,
     /// `None` once the watcher has them.
     guard: Option<(Child, ChildStdin)>,
     recorded: Recorded,
@@ -178,6 +179,7 @@ impl Waiting {
                 #[cfg(target_os = "linux")]
                 crate::below::remember_guard(&recorded);
                 Ok(Self {
+                    shared: Arc::default(),
                     guard: Some((child, stdin)),
                     recorded,
                     record: record.to_owned(),
@@ -194,6 +196,11 @@ impl Waiting {
     /// Store this before calling [`Waiting::go`].
     pub fn recorded(&self) -> &Recorded {
         &self.recorded
+    }
+
+    /// Register this before releasing the guard. The first call can arrive as soon as it starts.
+    pub fn command_reports(&self) -> CommandReports {
+        CommandReports(self.shared.clone())
     }
 
     /// Starts the program. Events arrive until [`Event::Ended`].
@@ -216,7 +223,7 @@ impl Waiting {
             return Err(error.into());
         }
         let (events, received) = channel();
-        let shared = Arc::new(Shared::default());
+        let shared = self.shared.clone();
         lock(&shared.state).listens = mouth.is_some();
         let run = Run {
             shared: Arc::clone(&shared),
@@ -256,11 +263,39 @@ struct Shared {
 
 #[derive(Default)]
 struct Progress {
+    requested: u64,
+    checked: u64,
+    commands: CommandState,
     stop: Option<Duration>,
     ended: Option<Stopped>,
     /// Whether words still get to the tool.
     listens: bool,
     words: Vec<OwnerWords>,
+}
+
+/// A way to ask the reader without keeping the process alive.
+#[derive(Clone)]
+pub struct CommandReports(Arc<Shared>);
+
+impl CommandReports {
+    /// Wait for the reader to catch up with stdout *after* the hand-in arrived.
+    pub fn check(&self, timeout: Duration) -> CommandState {
+        let mut state = lock(&self.0.state);
+        state.requested += 1;
+        let ticket = state.requested;
+        let (state, _) = self
+            .0
+            .changed
+            .wait_timeout_while(state, timeout, |state| {
+                state.checked < ticket && state.ended.is_none()
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        if state.checked >= ticket || state.ended.is_some() {
+            state.commands
+        } else {
+            CommandState::Pending
+        }
+    }
 }
 
 impl Progress {
@@ -384,7 +419,17 @@ impl Watcher {
             }
             // If nobody knows, the stop below says so.
             ended = has_ended(guard).unwrap_or(true);
-            asked = lock(&self.shared.state).stop;
+            let mut state = lock(&self.shared.state);
+            asked = state.stop;
+            // Hold the same lock as check: every request we answer predates this empty pipe.
+            if state.requested != state.checked && out.caught_up() {
+                let commands = self.log.reader.command_state();
+                if commands != CommandState::Pending {
+                    state.commands = commands;
+                    state.checked = state.requested;
+                    self.shared.changed.notify_all();
+                }
+            }
         }
         // Whoever asks from now on hears that nothing goes out any more.
         self.hears_no_more();
@@ -437,7 +482,11 @@ impl Watcher {
             }
             None => self.log.reader.end(exit),
         };
-        lock(&self.shared.state).ended = Some(stopped.clone());
+        {
+            let mut state = lock(&self.shared.state);
+            state.commands = self.log.reader.command_state();
+            state.ended = Some(stopped.clone());
+        }
         self.shared.changed.notify_all();
         self.log.send(Event::Ended(Ended {
             usage: self.log.reader.usage(),
@@ -583,6 +632,15 @@ impl Pipe {
 
     fn done(&self) -> bool {
         self.from.is_none()
+    }
+
+    fn caught_up(&self) -> bool {
+        if !self.line.is_empty() || self.skipped != 0 {
+            return false;
+        }
+        let Some(fd) = self.fd() else { return true };
+        let mut fds = [PollFd::from_borrowed_fd(fd, PollFlags::IN)];
+        poll(&mut fds, Some(&Timespec::default())) == Ok(0)
     }
 
     fn read(&mut self, log: &mut Log) {

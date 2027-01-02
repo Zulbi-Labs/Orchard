@@ -43,6 +43,9 @@ jobs:
       mac: ${{ steps.ask.outputs.mac }}
       division: ${{ steps.ask.outputs.division }}
       chain: ${{ steps.ask.outputs.chain }}
+      scope: ${{ steps.ask.outputs.scope }}
+      selection: ${{ steps.ask.outputs.selection }}
+      repetitions: ${{ steps.repeats.outputs.proof }}
       judge: ${{ steps.ask.outputs.judge }}
       parent: ${{ steps.ask.outputs.parent }}
     steps:
@@ -63,7 +66,16 @@ jobs:
       - id: ask
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ vars.ORCHARD_FULL == 'yes' && 'full' || 'affected' }}
         run: exec mise exec -- node scripts/merge.mjs gate before
+      - name: Verify earlier repeats
+        id: repeats
+        if: vars.ORCHARD_FULL != 'yes'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHAIN: ${{ steps.ask.outputs.chain }}
+        run: exec mise exec -- node scripts/github/repetitions.mjs
   linux:
     needs: review
     name: Group on Linux
@@ -77,6 +89,8 @@ jobs:
       division: ${{ needs.review.outputs.division }}
       judge: ${{ needs.review.outputs.judge }}
       parent: ${{ needs.review.outputs.parent }}
+      repetitions: ${{ needs.review.outputs.repetitions }}
+      selection: ${{ needs.review.outputs.selection }}
       round: first
   retry:
     needs: [review, linux]
@@ -88,6 +102,8 @@ jobs:
       division: ${{ needs.review.outputs.division }}
       judge: ${{ needs.review.outputs.judge }}
       parent: ${{ needs.review.outputs.parent }}
+      repetitions: ${{ needs.review.outputs.repetitions }}
+      selection: ${{ needs.review.outputs.selection }}
       round: second
   mac:
     needs: review
@@ -135,8 +151,20 @@ jobs:
       - *base
       - *node
       - name: Read again before merging
+        id: decide
         env:
+          MODE: ${{ vars.ORCHARD_FULL == 'yes' && 'full' || 'affected' }}
           GH_TOKEN: ${{ github.token }}
           JOBS: ${{ toJSON(needs) }}
           WHEN: ${{ github.event_name == 'merge_group' && 'after' || 'admit' }}
         run: exec mise exec -- node scripts/merge.mjs gate "$WHEN"
+      - name: Compare the affected jobs with the full run
+        if: always() && github.event_name == 'merge_group' && vars.ORCHARD_FULL == 'yes'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: ${{ toJSON(needs) }}
+          SCOPE: ${{ steps.decide.outputs.scope }}
+          DECISION: ${{ steps.decide.outcome }}
+        run: exec mise exec -- node scripts/github/shadow.mjs

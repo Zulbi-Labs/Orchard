@@ -302,7 +302,7 @@ test("the owner can save an unchanged rule again from the card after agreeing to
   const { artifacts } = orchard.mock;
   const rules = artifacts.rules.bind(artifacts);
   const shown = artifacts.shown.bind(artifacts);
-  const rests = "The files of this kind changed. Save it again.";
+  const rests = "The files of this artifact type changed. Save it again.";
   artifacts.rules = (project) => {
     const current = rules(project);
     const rule = current.rules.find((one) => one.action === "comment");
@@ -337,4 +337,130 @@ test("an unconfirmed link asks before a merge while the draft approval still cou
   artifacts.happens(id, "pushed", { draft: false }, { version: "1".repeat(40) });
   await expect(rested(page)).toContainText("Merge asks you first because of an unconfirmed link. Without that link, your rule can merge this by itself.");
   await expect(rested(page).getByRole("button", { name: "Let my rules act" })).toBeEnabled();
+});
+
+test("reading a chosen review and posting an answer need separate choices on that draft", async ({ page, orchard }) => {
+  places(orchard);
+  const { mock } = orchard;
+  mock.project("prj-orchard").agent = { accountId: "acc-codex" };
+  mock.artifacts.kind(PULL).people = [
+    { name: "Aster", id: "github.com/102" },
+    { name: "Birch", id: "github.com/103" },
+    { name: "Cedar", id: "elsewhere.example/102" },
+  ];
+  await orchard.open("tasks/t-guide?show=design");
+  const writer = page.getByRole("checkbox", { name: "From Aster" });
+  const post = page.getByRole("checkbox", { name: /Post the builder/ });
+  await expect(writer).toBeVisible();
+  await expect(writer).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "From Cedar" })).toHaveCount(0);
+  await expect(post).toHaveCount(0);
+  await writer.check();
+  await expect(post).not.toBeChecked();
+  const repair = page.getByRole("checkbox", { name: /Fix small requests/ });
+  await expect(repair).not.toBeChecked();
+  await repair.check();
+  await expect(post).not.toBeChecked();
+  await post.check();
+  await tick(page).uncheck();
+  await expect(writer).toHaveCount(0);
+  await tick(page).check();
+  await expect(writer).not.toBeChecked();
+  await writer.check();
+  await expect(repair).not.toBeChecked();
+  await repair.check();
+  await repair.uncheck();
+  await expect(post).not.toBeChecked();
+  await post.check();
+  const limit = async (name: RegExp, value: string) => {
+    await page.getByRole("button", { name }).click();
+    const menu = page.getByRole("menu", { name });
+    await menu.getByRole("menuitemradio", { name: value, exact: true }).click();
+    await expect(menu).toHaveCount(0);
+  };
+  await limit(/starts on this draft/, "2");
+  await limit(/answers per conversation/, "1");
+  await audit(page);
+  await dock(page).getByRole("button", { name: "Approve and start with Codex" }).click();
+  await expect.poll(() => body(orchard)).toMatchObject({
+    reviews: { accountId: "acc-codex", reviewers: ["github.com/102"], starts: 2, rounds: 1, answer: true },
+  });
+  expect(body(orchard)).not.toHaveProperty("reviews.repair");
+  const panel = await about(page);
+  await panel.getByText("Opens a draft by itself").click();
+  await expect(panel).toContainText("Reviews from github.com/102");
+  await expect(panel).toContainText("Up to 2 starts");
+  await expect(panel).toContainText("Up to 1 answer per conversation");
+  await panel.getByRole("button", { name: "Stop reading reviews" }).click();
+  await expect(page.getByText("Review runs and replies stopped")).toBeVisible();
+  expect(mock.task("t-guide").drafts?.says).toContain(said);
+  expect(mock.task("t-guide").drafts?.reviews).toBeUndefined();
+  expect(orchard.sent().at(-1)).toMatchObject({ path: "/api/tasks/t-guide/end-drafts", body: { number: 1, reviewsOnly: true } });
+});
+
+test("a small repair has its own choice and keeps the earlier acceptance visible", async ({ page, orchard }) => {
+  places(orchard);
+  const { mock } = orchard;
+  mock.project("prj-orchard").agent = { accountId: "acc-codex" };
+  mock.artifacts.kind(PULL).people = [{ name: "Aster", id: "github.com/102" }];
+  await orchard.open("tasks/t-guide?show=design");
+  await page.getByRole("checkbox", { name: "From Aster" }).check();
+  await page.getByRole("checkbox", { name: /Fix small requests.*Reopens accepted work and uses the task’s tries/ }).check();
+  await expect(page.getByRole("checkbox", { name: /Post the builder/ })).not.toBeChecked();
+  await dock(page).getByRole("button", { name: "Approve and start with Codex" }).click();
+  await expect.poll(() => body(orchard)).toMatchObject({
+    reviews: { reviewers: ["github.com/102"], repair: true, rounds: 3, answer: false },
+  });
+  mock.task("t-guide").reviewRepairs = [{
+    acceptedAt: "2026-02-01T12:00:00Z", head: "d550f842a53bf58f", draft: "d550f842a53bf58f",
+    writer: "Aster", request: "Keep the alarm on.", attempt: 2, owner: true, state: "Changing the work",
+  }];
+  await page.reload();
+  const repair = page.getByRole("region", { name: "Review repair" });
+  await expect(repair).toContainText("Changing the work · Try 2");
+  await expect(repair).toContainText("Aster asked for “Keep the alarm on.”");
+  await expect(repair).toContainText("You accepted d550f842a53b");
+  await expect(repair).toContainText("Draft at d550f842a53b");
+  await audit(page);
+  const panel = await about(page);
+  await panel.getByText("Opens a draft by itself").click();
+  await expect(panel).toContainText("Fixes within this design");
+  await expect(panel).toContainText("No replies");
+  await panel.getByRole("button", { name: "Stop review runs, fixes and replies" }).click();
+  await expect(page.getByText("Review runs, fixes and replies stopped")).toBeVisible();
+  expect(mock.task("t-guide").drafts?.reviews).toBeUndefined();
+  await orchard.open("tasks/t-guide");
+  await expect(repair).toContainText("You accepted");
+});
+
+test("leaving a stopped repair brings back the work for a fresh decision", async ({ page, orchard }) => {
+  places(orchard);
+  const { mock } = orchard;
+  mock.project("prj-orchard").agent = { accountId: "acc-codex" };
+  await orchard.open("tasks/t-guide?show=design");
+  await dock(page).getByRole("button", { name: "Approve and start with Codex" }).click();
+  const task = mock.task("t-guide");
+  await expect.poll(() => task.startsItself?.holds).toBe(true);
+  mock.startApproved(task);
+  const phase = task.phaseDetails.find((one) => one.run)!;
+  phase.status = "stopped";
+  Object.assign(phase.run!, { ending: "stopped", endedAt: "2026-02-02T12:00:00Z" });
+  const earlier = { resultId: "r1", generation: phase.run!.generation, save: phase.save?.number ?? 0 };
+  const head = "d550f842a53bf58f";
+  task.reviewRepairs = [{
+    acceptedAt: "2026-02-01T12:00:00Z", head, writer: "Aster", request: "Keep the alarm on.",
+    attempt: 2, owner: true, state: "Repair stopped", why: "The conversation was resolved.", earlier,
+  }];
+  await page.reload();
+  const repair = page.getByRole("region", { name: "Review repair" });
+  await expect(repair).toContainText("The conversation was resolved.");
+  const leave = repair.getByRole("button", { name: "Set aside repair and review earlier result" });
+  await leave.click();
+  await expect(repair).toContainText("Repair set aside");
+  await expect(leave).toHaveCount(0);
+  expect(orchard.sent().at(-1)).toMatchObject({ path: "/api/tasks/t-guide/leave-repair", body: earlier });
+  expect(phase.status).toBe("result");
+  expect(phase.result?.commit).toBe(head);
+  expect(phase.result?.decision).toBeUndefined();
+  await audit(page);
 });

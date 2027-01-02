@@ -188,6 +188,7 @@ impl Work {
             .collect();
         let from = self.desk.starts_from().await?;
         let shown = AcceptBrief {
+            limits: None,
             revision: now.brief,
             text: None,
             newest: view.revisions.iter().map(|one| one.number).max().unwrap(),
@@ -523,6 +524,7 @@ async fn one_yes_to_a_brief_starts_one_agent() -> Result<()> {
     // Two windows show the same.
     let from = work.desk.starts_from().await?;
     let shown = AcceptBrief {
+        limits: None,
         revision: 1,
         text: None,
         newest: 1,
@@ -582,6 +584,7 @@ async fn new_words_and_the_yes_to_them_are_one_step() -> Result<()> {
     let from = work.desk.starts_from().await?;
     let (design, stops) = ([(work.id(DESIGN).await?, 1)], work.at_work().await?);
     let shown = AcceptBrief {
+        limits: None,
         revision: 3,
         text: Some("Louder at night"),
         newest: 3,
@@ -696,6 +699,7 @@ async fn another_brief_ends_what_was_done_for_the_one_before() -> Result<()> {
     };
     store.confirm_stopped(&designer.worker).await?;
     let old = AcceptBrief {
+        limits: None,
         revision: 3,
         text: None,
         newest: 3,
@@ -1820,6 +1824,7 @@ async fn a_brief_is_not_accepted_over_a_design_that_came_first() -> Result<()> {
         let store = &work.desk.store;
         done(store.revise(tap(), &work.task, "Another brief", 2).await?);
         let shown = AcceptBrief {
+            limits: None,
             revision: 3,
             text: None,
             newest: 3,
@@ -1964,6 +1969,7 @@ async fn a_task_without_a_design_phase_runs_as_before() -> Result<()> {
     let view = desk.store.task("home", &task).await?.unwrap();
     assert_eq!(view.summary.designing, None);
     let shown = AcceptBrief {
+        limits: None,
         revision: 1,
         text: None,
         newest: 1,

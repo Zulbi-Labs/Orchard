@@ -1,13 +1,13 @@
 import type * as T from "../src/api/types.ts";
 import { AGAIN, ruleSaid, whoIn, type Choosing } from "../src/ui/kinds.ts";
 
-// What is different for the owner at a kind, as far as the page can see a difference. The rules themselves are in
+// What is different for the owner at an artifact type, as far as the page can see a difference. The rules themselves are in
 // `crates/core/src/effective.rs`, and nothing here is a second home of them.
 
 type Value = string | number | boolean;
 interface Said { hide?: boolean; title?: string; says?: string; does?: string; with?: Record<string, Value>; starts?: Record<string, Value>; later?: { part?: string; minutes?: number }; who?: { may: T.WhoMay } }
 interface Layer { actions?: Record<string, Said>; fields?: Record<string, { title?: string; valueTitles?: Record<string, string> }> }
-interface Text { kind: string; defaults?: Layer; places?: Record<string, Layer> }
+interface Text { artifactType?: string; kind?: string; defaults?: Layer; places?: Record<string, Layer> }
 
 const layersOf = (text: string | undefined, place: string | undefined): [T.FromYou, Layer][] => {
   const { defaults, places = {} } = (text === undefined ? {} : JSON.parse(text)) as Partial<Text>;
@@ -15,7 +15,7 @@ const layersOf = (text: string | undefined, place: string | undefined): [T.FromY
   return [...(defaults ? [["everywhere", defaults] as [T.FromYou, Layer]] : []), ...(there ? [["place", there] as [T.FromYou, Layer]] : [])];
 };
 
-/** The actions and fields of a kind at a place, with the choices that stand there. */
+/** The actions and fields of an artifact type at a place, with the choices that stand there. */
 export function at(kind: T.Kind, text: string | undefined, place?: string): { actions: T.KindAction[]; fields: T.KindField[]; who: Map<string, Choosing>; runs: Map<string, string> } {
   const layers = layersOf(text, place);
   const who = new Map<string, Choosing>();
@@ -75,10 +75,10 @@ export function look(kind: T.Kind, text: string): Pick<T.OverrideLook, "problems
   } catch {
     return { problems: [{ at: "Line 1", why: "This is no JSON" }], changes: [] };
   }
-  if (all.kind !== kind.id) return { problems: [{ at: "Line 1, kind", why: `This is for “${all.kind}”` }], changes: [] };
+  if ((all.artifactType ?? all.kind) !== kind.id) return { problems: [{ at: "Line 1, artifactType", why: `This is for “${(all.artifactType ?? all.kind)}”` }], changes: [] };
   const layers: [string, string | undefined, Layer][] = [["defaults", undefined, all.defaults ?? {}], ...Object.entries(all.places ?? {}).map(([place, layer]) => [`places, ${place}`, place, layer] as [string, string, Layer])];
   const has = (name: string) => kind.actions.some((one) => one.name === name);
-  const problems = layers.flatMap(([where, , { actions = {} }]) => Object.entries(actions).filter(([name, { does }]) => !has(does ?? name)).map(([name, { does }]) => ({ at: `Line 1, ${where}, actions, ${name}`, why: `The kind has no action \`${does ?? name}\`` })));
+  const problems = layers.flatMap(([where, , { actions = {} }]) => Object.entries(actions).filter(([name, { does }]) => !has(does ?? name)).map(([name, { does }]) => ({ at: `Line 1, ${where}, actions, ${name}`, why: `The artifact type has no action \`${does ?? name}\`` })));
   if (problems.length) return { problems, changes: [] };
   const changes = layers.flatMap(([, place, { actions = {} }]) => Object.entries(actions).flatMap(([name, said]) => {
     const before = place === undefined ? "" : `For ${place}: `;

@@ -17,7 +17,7 @@ const openPanel = async (page: Page) => {
 const openActions = (page: Page) => page.getByText(/^All actions and permissions/).click();
 const openHappened = (page: Page) => page.locator("#happened").click();
 
-/** A panel of a stranger, instead of the one that comes with the kind. */
+/** A panel of a stranger, instead of the one that comes with the artifact type. */
 const SAYS = `const say = (method, params = {}, id) => parent.postMessage({ jsonrpc: "2.0", method, params, ...(id && { id }) }, "*");
 addEventListener("message", ({ data }) => { if (data.id === "s") document.body.dataset.answer = JSON.stringify(data.error ?? data.result); });`;
 const panel = (script: string, body = "<button>Tap</button>") => `<!doctype html><body>${body}<script>${SAYS}\n${script}</script>`;
@@ -201,6 +201,28 @@ test("an initiative says for which one of its tasks your rules ask", async ({ pa
   await audit(page);
 });
 
+test("a draft offers only its missing permission and keeps sending separate", async ({ page, orchard }) => {
+  const artifacts = orchard.mock.artifacts;
+  const pull = artifacts.get("art-pull");
+  const link = pull.links[0]!;
+  link.access = { shown: "one", comment: false, change: false };
+  const shown = artifacts.shown.bind(artifacts);
+  artifacts.shown = (id) => {
+    const view = shown(id);
+    if (id === pull.id) view.rules.unshift({ taskId: link.taskId, projectId: "prj-orchard", number: 1, action: "answer", who: "worker", says: "Reply", conditions: [], waitsFor: [], missing: "comment" });
+    return view;
+  };
+  await orchard.open(PULL);
+  const draft = page.getByRole("region", { name: "The worker drafted a reply" });
+  await expect(draft.getByText("Once", { exact: true })).toBeVisible();
+  const choices = draft.getByRole("group", { name: "For this task" });
+  await expect(choices.getByRole("checkbox")).toHaveCount(1);
+  await choices.getByRole("checkbox", { name: "Comment" }).click();
+  await expect(choices).toHaveCount(0);
+  expect(orchard.sent()).toMatchObject([{ path: `/api/links/${link.id}/access`, body: { action: "comment", allow: true, shown: "one" } }]);
+  await expect(draft.getByRole("button", { name: "Send reply" })).toHaveAttribute("aria-disabled", "true");
+});
+
 test("the owner changes what an agent prepared, and sends exactly that", async ({ page, orchard }) => {
   await orchard.open(PULL);
   const draft = page.getByRole("region", { name: "The worker drafted a reply" });
@@ -343,14 +365,14 @@ test("a rule says in one sentence what happens by itself, and the page shows who
   await expect(action).toContainText("Only you");
 });
 
-test("an artifact is added with a link, and a kind that waits says so", async ({ page, orchard }) => {
+test("an artifact is added with a link, and an artifact type that waits says so", async ({ page, orchard }) => {
   await orchard.open("tasks/t-pays");
   await more(page, "Add an artifact…");
   const field = page.getByLabel("Paste a link or a path");
   await field.fill("https://tracker.example.com/T-7");
   await field.press("Enter");
   await expect(page.getByText("“Ticket” may know this. It waits for your yes")).toBeVisible();
-  // A path without its flag is known to nobody, and the kind that comes nearest says what is missing.
+  // A path without its flag is known to nobody, and the artifact type that comes nearest says what is missing.
   await field.fill("~/flags.json");
   await field.press("Enter");
   await expect(page.getByText("No artifact type knows this.")).toBeVisible();
@@ -373,23 +395,23 @@ test("an artifact is added with a link, and a kind that waits says so", async ({
   expect(orchard.sent().at(-1)).toMatchObject({ path: "/api/artifacts", body: { kindId: "orchard/flag-file", theirs: "/home/kim/flags.json#menu", taskId: "t-pays", wants: [] } });
 });
 
-test("a kind that cannot say anything stays behind the one that knows it", async ({ page, orchard }) => {
+test("an artifact type that cannot say anything stays behind the one that knows it", async ({ page, orchard }) => {
   const { artifacts } = orchard.mock;
   const find = artifacts.find.bind(artifacts);
-  artifacts.find = (text) => ({ ...find(text), problems: ["You did not agree to the kind Ticket."] });
+  artifacts.find = (text) => ({ ...find(text), problems: ["You did not agree to the artifact type Ticket."] });
   await orchard.open("tasks/t-pays");
   await more(page, "Add an artifact…");
   await page.getByLabel("Paste a link or a path").fill("/home/kim/flags.json#menu");
   await page.getByRole("button", { name: "Look what it is" }).click();
   await expect(page.getByRole("button", { name: "Add it to this task" })).toBeVisible();
-  const why = page.getByText("You did not agree to the kind Ticket.");
+  const why = page.getByText("You did not agree to the artifact type Ticket.");
   await expect(why).toBeHidden();
   await page.getByText("Not every type could say whether it knows this").click();
   await expect(why).toBeVisible();
 });
 
-test("a kind runs only after a yes to its files, and again after they changed", async ({ page, orchard }) => {
-  await orchard.open("kinds");
+test("an artifact type runs only after a yes to its files, and again after they changed", async ({ page, orchard }) => {
+  await orchard.open("artifact-types");
   await page.getByRole("link", { name: /Ticket/ }).click();
   const ticket = page.getByRole("article", { name: /Not enabled yet/ });
   await expect(ticket).toContainText("Its program runs with your rights on this computer");
@@ -409,21 +431,21 @@ test("a kind runs only after a yes to its files, and again after they changed", 
   await expect(page.getByRole("article", { name: /Its files changed/ })).toContainText("main.py");
 });
 
-test("a kind comes in by its folder, an update waits beside it, and it goes out again", async ({ page, orchard }) => {
+test("an artifact type comes in by its folder, an update waits beside it, and it goes out again", async ({ page, orchard }) => {
   const { artifacts } = orchard.mock;
   const flag = artifacts.kind("orchard/flag-file");
   const folder = "/Users/you/code/flag-file";
   artifacts.kinds = artifacts.kinds.filter((one) => one !== flag);
   const { agreedAt: _, yesAt: _y, ...mine } = { ...flag, own: false, folder: "/Users/you/.orchard/kinds-copied/flag" };
   artifacts.folders.set(folder, mine);
-  await orchard.open("kinds");
+  await orchard.open("artifact-types");
   await page.getByText("Add a type").click();
-  const path = page.getByLabel("Folder of the kind");
+  const path = page.getByLabel("Folder of the artifact type");
   await path.fill("code/flag-file");
   await expect(page.getByText("Enter the full path of the folder")).toBeVisible();
   await path.fill("/nowhere");
   await page.getByRole("button", { name: "Copy this folder" }).click();
-  await expect(page.getByText("/nowhere/kind.json is missing.")).toBeVisible();
+  await expect(page.getByText("/nowhere/artifact-type.json is missing.")).toBeVisible();
   await expect(path).toHaveValue("/nowhere");
   await path.fill(folder);
   await page.getByRole("button", { name: "Copy this folder" }).click();
@@ -505,7 +527,7 @@ test("news about an artifact of a task that is done asks for nothing, and what f
   mock.artifacts.changed(pull);
   await orchard.open("");
   await expect(updates).toBeVisible();
-  // What nobody wrote has the words that its kind has for it.
+  // What nobody wrote has the words that its artifact type has for it.
   await expect(page.getByRole("row").filter({ has: updates })).toContainText("The merge failed");
 });
 
@@ -982,7 +1004,7 @@ test("a flag that everybody gets has a history without a variant that is not the
   await expect(flag.locator("body")).not.toContainText("undefined");
 });
 
-test("what a kind always wants checked stands in a rule, and nobody can take it out", async ({ page, orchard }) => {
+test("what an artifact type always wants checked stands in a rule, and nobody can take it out", async ({ page, orchard }) => {
   await orchard.open(PULL);
   await openActions(page);
   await page.getByRole("button", { name: "Let somebody else: Merge", exact: true }).click();
@@ -1005,7 +1027,7 @@ test("what a kind always wants checked stands in a rule, and nobody can take it 
 
 const PLACE = "github.example/orchard/orchard";
 const by_bot = {
-  format: 1, kind: "orchard/pull-request",
+  format: 1, artifactType: "orchard/pull-request",
   defaults: { actions: {
     run_ci: { title: "Run CI", does: "comment", with: { text: "/ci run" } },
     merge: { title: "Merge with the bot", does: "comment", with: { text: "/merge {version}" } },
@@ -1016,13 +1038,13 @@ const by_bot = {
 const doing = (page: Page, name: string) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
 
 test("what is different for the owner is one text, and they read what it changes before their yes", async ({ page, orchard }) => {
-  await orchard.open("kinds/orchard%2Fpull-request");
+  await orchard.open("artifact-types/orchard%2Fpull-request");
   await page.getByText("Show the file").first().click();
   const text = page.getByLabel("The whole text");
   const look = page.getByRole("button", { name: "See what would change" });
-  await text.fill('{"kind": "orchard/pull-request", "defaults": {"actions": {"jump": {"title": "Jump"}}}}');
+  await text.fill('{"artifactType": "orchard/pull-request", "defaults": {"actions": {"jump": {"title": "Jump"}}}}');
   await look.click();
-  await expect(page.getByRole("alert")).toContainText("defaults, actions, jump: The kind has no action `jump`.");
+  await expect(page.getByRole("alert")).toContainText("defaults, actions, jump: The artifact type has no action `jump`.");
   await page.getByLabel("Take it from a file…").setInputFiles({ name: "acme.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(by_bot, null, 2)) });
   await expect(text).toHaveValue(/run_ci/);
   await expect(page.getByRole("alert")).toBeHidden();
@@ -1060,19 +1082,19 @@ test("what is different for the owner is one text, and they read what it changes
   await expect(ask).toBeHidden();
   expect(orchard.sent().at(-1)).toMatchObject({ body: { action: "run_ci", input: [] } });
 
-  await page.goto(`${orchard.url}#/kinds/orchard%2Fpull-request`);
+  await page.goto(`${orchard.url}#/artifact-types/orchard%2Fpull-request`);
   await page.getByText("Show the file").first().click();
   await page.getByRole("button", { name: "Take all of it away…" }).click();
   await expect(page.getByRole("region", { name: "What would change" })).toContainText("Then “Pull request” is as it came.");
   await audit(page);
   await page.getByRole("button", { name: "Take all of it away", exact: true }).click();
-  await expect(page.getByText("Nothing is. You use this kind as it came.")).toBeVisible();
+  await expect(page.getByText("Nothing is. You use this artifact type as it came.")).toBeVisible();
   expect(orchard.sent().at(-1)).toMatchObject({ path: "/api/kinds/orchard%2Fpull-request/override/remove", body: { files: "files-of-pull-request" } });
 });
 
 test("a choice for everywhere goes into the same text, and says at which tasks something happens at once", async ({ page, orchard }) => {
   const { artifacts } = orchard.mock;
-  const mine = { format: 1, kind: "orchard/flag-file", defaults: { actions: { advance: { title: "One step further" } } } };
+  const mine = { format: 1, artifactType: "orchard/flag-file", defaults: { actions: { advance: { title: "One step further" } } } };
   artifacts.change(["kinds", "orchard/flag-file", "override"], { text: JSON.stringify(mine), after: 0, files: "files-of-flag-file" } as never);
   await orchard.open(FLAG);
   await openActions(page);
@@ -1293,18 +1315,18 @@ for (const late of ["kinds", "artifacts/art-flag"]) {
     const original = "When off, everyone gets the app’s own default.";
     await expect(ask).toContainText(original);
     const held = holdRequest(mock, "GET", `/api/${late}`);
-    // Only the kinds answer supplies the event names behind the open question.
+    // Only the artifact types answer supplies the event names behind the open question.
     const event = "The flag file was edited";
     artifacts.kind("orchard/flag-file").events[0]!.says = event;
     artifacts.change(["kinds", "orchard/flag-file", "override"], {
-      text: JSON.stringify({ format: 1, kind: "orchard/flag-file", defaults: { actions: { switch: { says: "It is loud." } } } }), after: 0, files: "files-of-flag-file",
+      text: JSON.stringify({ format: 1, artifactType: "orchard/flag-file", defaults: { actions: { switch: { says: "It is loud." } } } }), after: 0, files: "files-of-flag-file",
     } as never);
     await held.asked;
     const send = ask.getByRole("button", { name: "Switch the flag" });
     if (late === "kinds") {
       // The new words are there, so they have to be read first.
       await expect(ask).toContainText("It is loud.");
-      await expect(ask).toContainText("the action itself, or the files of its kind");
+      await expect(ask).toContainText("the action itself, or the files of its artifact type");
       await expect(send).toHaveAttribute("aria-disabled", "true");
     } else {
       // The old words are there, so the yes is for those, and Orchard refuses it.
@@ -1312,12 +1334,22 @@ for (const late of ["kinds", "artifacts/art-flag"]) {
       await expect(ask).toContainText(original);
       await expect(ask).not.toContainText("It is loud.");
       await send.click();
-      await expect(page.getByText("The files of its kind changed since the page showed them.")).toBeVisible();
+      await expect(page.getByText("The files of its artifact type changed since the page showed them.")).toBeVisible();
       expect(orchard.sent().at(-1)).toMatchObject({ body: { action: "switch", shown: "files-of-flag-file" } });
     }
     held.release();
   });
 }
+
+test("when the source stops naming a place there is nothing to confirm", async ({ page, orchard }) => {
+  const pull = orchard.mock.artifacts.get("art-pull");
+  pull.placeBefore = PLACE;
+  delete pull.place;
+  await orchard.open(PULL);
+  await expect(page.getByText(/Rules wait until the place is back/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "This is right" })).toHaveCount(0);
+  await audit(page);
+});
 
 test("what is somewhere else now waits for the owner's word", async ({ page, orchard }) => {
   orchard.mock.artifacts.get("art-pull").placeBefore = "github.example/orchard/old";
@@ -1358,14 +1390,14 @@ test("a yes to an update is for the owner's own words beside it too, and the pag
   const pull = artifacts.kind("orchard/pull-request");
   artifacts.change(["kinds", pull.id, "override"], { text: JSON.stringify(by_bot), after: 0, files: pull.shown } as never);
   pull.settings = [{ name: "bot", title: "Name of the bot", value: "acme-bot", from: "everywhere" }, { name: "wait", title: "Minutes to wait", value: 5 }];
-  pull.override = { ...pull.override!, unusedPlaces: ["github.example/orchard/typo"], rests: [{ at: "Line 1, defaults, actions, run_ci", why: "The kind has no action `comment` any more" }] };
-  await orchard.open("kinds/orchard%2Fpull-request");
+  pull.override = { ...pull.override!, unusedPlaces: ["github.example/orchard/typo"], rests: [{ at: "Line 1, defaults, actions, run_ci", why: "The artifact type has no action `comment` any more" }] };
+  await orchard.open("artifact-types/orchard%2Fpull-request");
   await expect(page.getByText("Something you changed does not fit any more, so it does nothing.")).toBeVisible();
   await expect(page.getByText("Name of the bot")).toBeVisible();
   await page.getByText("Show the file").first().click();
   const file = page.locator("details", { hasText: "Show the file" });
   await expect(file).toContainText("Name of the botacme-bot from you, everywhere");
-  await expect(file).toContainText("Minutes to wait5 from the kind");
+  await expect(file).toContainText("Minutes to wait5 from the artifact type");
   await expect(page.getByText("Nothing in Orchard is from github.example/orchard/typo.").first()).toBeVisible();
   await audit(page);
   delete pull.agreedAt;
@@ -1373,7 +1405,7 @@ test("a yes to an update is for the owner's own words beside it too, and the pag
   artifacts.changed(artifacts.get("art-pull"));
   // The open file has a part of the same name, but no yes beside it.
   const asks = page.getByRole("article", { name: /Its files changed/ });
-  await expect(asks.getByRole("region", { name: "What is different for you now" })).toContainText("Line 1, defaults, actions, run_ci: The kind has no action `comment` any more.");
+  await expect(asks.getByRole("region", { name: "What is different for you now" })).toContainText("Line 1, defaults, actions, run_ci: The artifact type has no action `comment` any more.");
   await page.getByRole("button", { name: "Let Orchard run “Pull request”" }).click();
   await expect(asks).toBeHidden();
   expect(orchard.sent().at(-1)).toMatchObject({ path: "/api/kinds/orchard%2Fpull-request/agree", body: { shown: pull.shown, override: pull.override.number } });
@@ -1400,11 +1432,11 @@ test("before the yes to what stands in, the owner reads what is not so now, and 
 
 test("a look before all of it goes names what happens at once", async ({ page, orchard }) => {
   const { artifacts } = orchard.mock;
-  const mine = { format: 1, kind: "orchard/flag-file", defaults: { actions: { switch: { title: "Turn it" } } } };
+  const mine = { format: 1, artifactType: "orchard/flag-file", defaults: { actions: { switch: { title: "Turn it" } } } };
   artifacts.change(["kinds", "orchard/flag-file", "override"], { text: JSON.stringify(mine), after: 0, files: "files-of-flag-file" } as never);
   const rule = { number: 1, kindId: "orchard/flag-file", action: "switch", title: "Switch the flag", who: "by_itself", conditions: [], input: [], says: "Orchard does it.", by: "Drew", at: new Date().toISOString() } as const;
   artifacts.rules = () => ({ rules: [{ ...rule, conditions: [], input: [] }], everywhere: [] });
-  await orchard.open("kinds/orchard%2Fflag-file");
+  await orchard.open("artifact-types/orchard%2Fflag-file");
   await page.getByText("Show the file").first().click();
   await page.getByRole("button", { name: "Take all of it away…" }).click();
   const would = page.getByRole("region", { name: "What would change" });
@@ -1458,7 +1490,7 @@ test("what decides in a dialog is in sight on a phone, and never covers the end 
 
 /** What the owner chose for the merge at the place of the pull request. */
 const mergesThere = (artifacts: Artifacts, merge: object) => artifacts.change(["kinds", "orchard/pull-request", "override"], {
-  text: JSON.stringify({ format: 1, kind: "orchard/pull-request", defaults: { actions: { merge: { starts: { method: "squash" } } } }, places: { [PLACE]: { actions: { merge } } } }), after: 0, files: "files-of-pull-request",
+  text: JSON.stringify({ format: 1, artifactType: "orchard/pull-request", defaults: { actions: { merge: { starts: { method: "squash" } } } }, places: { [PLACE]: { actions: { merge } } } }), after: 0, files: "files-of-pull-request",
 } as never);
 
 test("the panel of a pull request suggests the way to merge that counts at this place", async ({ page, orchard }) => {
@@ -1781,7 +1813,7 @@ test("the link names each agent and says when the rules need approval again", as
 });
 
 const at_acme = {
-  format: 1, kind: "orchard/pull-request", defaults: {},
+  format: 1, artifactType: "orchard/pull-request", defaults: {},
   places: {
     "github.com/acme/site": { actions: { merge: { title: "Merge with the bot", does: "comment", with: { text: "/merge" }, who: { may: "by_itself", conditions: [{ field: "state", is: "open" }] } } } },
     "github.com/tide/timer": { actions: { close: { who: { may: "by_itself", conditions: [{ field: "state", is: "open" }] } } } },
@@ -1806,7 +1838,7 @@ test("what an action made says where it comes from, and waits for the same yes",
   expect(orchard.sent().findLast(({ path }) => path === "/api/links/link-pull")).toMatchObject({ body: { byItself: [{ action: "merge" }] } });
 });
 
-test("only what counts where it is stands before the tap, and all of it if the kind does not say where", async ({ page, orchard }) => {
+test("only what counts where it is stands before the tap, and all of it if the artifact type does not say where", async ({ page, orchard }) => {
   const { artifacts } = orchard.mock;
   artifacts.change(["kinds", "orchard/pull-request", "override"], { text: JSON.stringify(at_acme), after: 0, files: "files-of-pull-request" } as never);
   const own = async (link: string, says: string) => {
@@ -1896,11 +1928,15 @@ test("a pull request says in one line what it waits for, with its checks and rev
 });
 
 test("a flag has its share in one line, and one next action", async ({ page, orchard }) => {
+  const flag = orchard.mock.artifacts.get("art-flag");
+  flag.fields.find((field) => field.name === "variant_shares")!.value = JSON.stringify({ new: 15, classic: null });
   await orchard.open(FLAG);
   const overview = page.getByRole("region", { name: "Artifact overview" });
   await expect(overview.getByRole("status")).toHaveText("15% live · up from 5%");
   await expect(overview.getByRole("button", { name: "Switch the flag…" })).toBeVisible();
   await expect(page.getByLabel("How it is now")).not.toContainText("Share that gets");
+  await expect(page.getByLabel("How it is now")).not.toContainText("Share by variant");
+  await expect(overview).not.toContainText('"classic":null');
 });
 
 test("the place in the head of an artifact ends a line only behind a slash", async ({ page, orchard }) => {
@@ -1933,7 +1969,7 @@ test("a prepared answer that needs a warning gets the whole question, not one ta
   expect(orchard.sent()).toEqual([]);
 });
 
-test("what a kind's program hands in with another shape breaks nothing", async ({ page, orchard }) => {
+test("what an artifact type's program hands in with another shape breaks nothing", async ({ page, orchard }) => {
   orchard.mock.artifacts.files.set("orchard/pull-request", panel(READY));
   orchard.mock.artifacts.get("art-pull").data = JSON.stringify({ checks: [null, 7, { name: "<img src=x>", state: "failed", required: true }], reviews: "none", awaited: [{}], unapproved: [3], cut: [] });
   await orchard.open(PULL);
@@ -1944,7 +1980,7 @@ test("what a kind's program hands in with another shape breaks nothing", async (
 });
 
 test("an artifact type is readable without JSON, edits an action in the panel, and resets to Orchard's version", async ({ page, orchard }) => {
-  await orchard.open("kinds");
+  await orchard.open("artifact-types");
   await expect(page.getByRole("heading", { level: 1, name: "Artifact types" })).toBeVisible();
   await page.getByRole("link", { name: /Pull request/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Pull request" })).toBeVisible();
@@ -1981,10 +2017,10 @@ test("what stands in for an action says what it really does, and the form keeps 
   const { artifacts } = orchard.mock;
   const merge = { title: "Merge with the bot", does: "comment", with: { text: "/merge" }, later: { part: "acme/merge", minutes: 30 }, who: { may: "lead", conditions: [{ field: "state", is: "open" }] } };
   const there = { actions: { comment: { with: { text: "/ci go" } } } };
-  const mine = { format: 1, kind: "orchard/pull-request", defaults: { actions: { merge, close: { hide: true } } }, places: { [PLACE]: there } };
+  const mine = { format: 1, artifactType: "orchard/pull-request", defaults: { actions: { merge, close: { hide: true } } }, places: { [PLACE]: there } };
   const write = (text: object, after: number) => artifacts.change(["kinds", "orchard/pull-request", "override"], { text: JSON.stringify(text), after, files: "files-of-pull-request" } as never);
   write(mine, 0);
-  await orchard.open("kinds/orchard%2Fpull-request");
+  await orchard.open("artifact-types/orchard%2Fpull-request");
   const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Merge with the bot" }) });
   await expect(row).toContainText("Adds a comment that everybody there can read.");
   await expect(row).toContainText("Text: /merge");
@@ -2024,8 +2060,8 @@ test("what stands in for an action says what it really does, and the form keeps 
 });
 
 test("a place says that somebody else may there, and can be made stricter than everywhere", async ({ page, orchard }) => {
-  orchard.mock.artifacts.change(["kinds", "orchard/pull-request", "override"], { text: JSON.stringify({ format: 1, kind: "orchard/pull-request", defaults: { actions: { comment: { who: { may: "lead" } } } }, places: { [PLACE]: { actions: { close: { hide: true } } } } }), after: 0, files: "files-of-pull-request" } as never);
-  await orchard.open("kinds/orchard%2Fpull-request");
+  orchard.mock.artifacts.change(["kinds", "orchard/pull-request", "override"], { text: JSON.stringify({ format: 1, artifactType: "orchard/pull-request", defaults: { actions: { comment: { who: { may: "lead" } } } }, places: { [PLACE]: { actions: { close: { hide: true } } } } }), after: 0, files: "files-of-pull-request" } as never);
+  await orchard.open("artifact-types/orchard%2Fpull-request");
   await page.getByRole("link", { name: "Write a comment" }).click();
   const form = formOf(page);
   await expect(form).toContainText("With “Write a comment” an agent can also give orders to bots that listen there.");
@@ -2180,4 +2216,14 @@ test("a new choice can only be saved with its own rule preview", async ({ page, 
   await expect(preview).toContainText("Orchard does “Merge” by itself");
   await expect(save).toBeEnabled();
   expect(orchard.sent().filter(({ path }) => path.endsWith("/rules"))).toHaveLength(0);
+});
+
+test("the flag panel distinguishes the rule from its default", async ({ page, orchard }) => {
+  const flag = orchard.mock.artifacts.get("art-flag");
+  flag.fields.find((field) => field.name === "percent")!.value = 100;
+  flag.data = JSON.stringify({ variants: { new: true, classic: false }, shares: [["new", 100], ["classic", 0]], targeting: { fractional: [{ var: "email" }, ["new", 100], ["classic", 0]] } });
+  await orchard.open(FLAG);
+  const panel = panelOf(page, "orchard/flag-file").locator("body");
+  await expect(panel).toContainText("If the rule gives no answer, people get “classic”.");
+  await expect(panel).not.toContainText("Everybody gets");
 });

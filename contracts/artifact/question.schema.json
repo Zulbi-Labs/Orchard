@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "The line that Orchard writes to the program of a kind, format 1",
+  "title": "The line that Orchard writes to the program of an artifact type, format 1",
   "oneOf": [
     {
       "type": "object",
@@ -56,7 +56,7 @@
                 "maxLength": 500
               },
               "contains": {
-                "description": "Only for a kind with `contains`. Changes that were merged elsewhere, by the names that their source gave them, such as commits.",
+                "description": "Only for an artifact type with `contains`. Changes that were merged elsewhere, by the names that their source gave them, such as commits.",
                 "type": "array",
                 "minItems": 1,
                 "maxItems": 16,
@@ -67,11 +67,11 @@
                 }
               },
               "whyFailed": {
-                "description": "Only for a kind with `checks`. Orchard wants to read what the checks that failed said.",
+                "description": "Only for an artifact type with `checks`. Orchard wants to read what the checks that failed said.",
                 "const": true
               },
               "measure": {
-                "description": "Only for a kind with `measures`. Orchard wants to know how the number was in this time.",
+                "description": "Only for an artifact type with `measures`. Orchard wants to know how the number was in this time.",
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["from", "until"],
@@ -81,7 +81,7 @@
                 }
               },
               "logs": {
-                "description": "Only for a kind with `logs`. Somebody wants to read what the log has of this time.",
+                "description": "Only for an artifact type with `logs`. Somebody wants to read what the log has of this time.",
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["from", "until", "most"],
@@ -95,7 +95,7 @@
                 }
               },
               "follow": {
-                "description": "Only for a kind with `parts`. What to say about each of these is in `parts` of the reading.",
+                "description": "Only for an artifact type with `parts`. What to say about each of these is in `parts` of the reading.",
                 "type": "array",
                 "minItems": 1,
                 "maxItems": 16,
@@ -126,7 +126,7 @@
                 }
               },
               "settings": {
-                "description": "Only for a kind that has some. All of them, as they count where the artifact is.",
+                "description": "Only for an artifact type that has some. All of them, as they count where the artifact is.",
                 "type": "object",
                 "propertyNames": {
                   "$ref": "#/$defs/name"
@@ -160,7 +160,7 @@
         },
         "comparison": { "$ref": "#/$defs/comparison" },
         "merges": {
-          "description": "Only for a kind with `merge`: this takes the work in, also if it is only a comment for a bot. Ask the source for a hold right before it.",
+          "description": "Only for an artifact type with `merge`: this takes the work in, also if it is only a comment for a bot. Ask the source for a hold right before it.",
           "const": true
         },
         "account": { "type": "string", "minLength": 1 },
@@ -201,7 +201,7 @@
           "pattern": "^[A-Za-z0-9._-]{1,64}(?![\\s\\S])"
         },
         "settings": {
-          "description": "Only for a kind that has some. All of them, as they count where the artifact is.",
+          "description": "Only for an artifact type that has some. All of them, as they count where the artifact is.",
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/name"
@@ -267,7 +267,7 @@
           "pattern": "^[A-Za-z0-9._-]{1,64}(?![\\s\\S])"
         },
         "settings": {
-          "description": "Only for a kind that has some. All of them, as they count where the artifact is.",
+          "description": "Only for an artifact type that has some. All of them, as they count where the artifact is.",
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/name"
@@ -279,7 +279,7 @@
       }
     },
     {
-      "description": "Take it away for good. Only a kind with `ends` gets it, and only after a tap of the owner for exactly this one.",
+      "description": "Take it away for good. Only an artifact type with `ends` gets it, and only after a tap of the owner for exactly this one.",
       "type": "object",
       "additionalProperties": false,
       "required": ["format", "question", "artifact", "operation"],
@@ -300,7 +300,7 @@
           "pattern": "^[A-Za-z0-9._-]{1,64}(?![\\s\\S])"
         },
         "settings": {
-          "description": "Only for a kind that has some. All of them, as they count where the artifact is.",
+          "description": "Only for an artifact type that has some. All of them, as they count where the artifact is.",
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": { "$ref": "#/$defs/value" }
@@ -344,7 +344,7 @@
           "pattern": "^[A-Za-z0-9._-]{1,64}(?![\\s\\S])"
         },
         "settings": {
-          "description": "Only for a kind that has some. All of them, as they count at the place.",
+          "description": "Only for an artifact type that has some. All of them, as they count at the place.",
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": { "$ref": "#/$defs/value" }
@@ -460,7 +460,7 @@
           }
         },
         "settings": {
-          "description": "Only for a kind that has some. All of them, as they count where the artifact is.",
+          "description": "Only for an artifact type that has some. All of them, as they count where the artifact is.",
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/name"

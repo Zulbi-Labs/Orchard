@@ -24,9 +24,9 @@ import { Address, OpenOutside } from "./OpenLink.tsx";
 
 interface Draft {
   text: string;
-  /** What Orchard asked the kinds about last. */
+  /** What Orchard asked the artifact types about last. */
   asked?: string;
-  /** Which of what they found when more than one kind matched. */
+  /** Which of what they found when more than one artifact type matched. */
   chosen?: string;
   /** Guided choice step 1: chosen kind ID. */
   guidedKind?: string;
@@ -190,7 +190,7 @@ export function LinkArtifact({ task, open }: { task: Task; open: (id: string) =>
       )}
 
       {selectedKind && selectedKind.agreedAt === undefined && !selectedUnagreedShownInline && (
-        <p className="note">“<Inert text={selectedKind.title} />” waits for your yes before Orchard can read it. <a className="text-primary" href={href(["kinds", selectedKind.id])}>Open artifact types</a></p>
+        <p className="note">“<Inert text={selectedKind.title} />” waits for your yes before Orchard can read it. <a className="text-primary" href={href(["artifact-types", selectedKind.id])}>Open artifact types</a></p>
       )}
 
       {picked && (
@@ -266,7 +266,7 @@ export function LinkArtifact({ task, open }: { task: Task; open: (id: string) =>
                 </p>
               )}
               {classified.state === "matched" && matched.length === 1 && matched[0]!.agreedAt === undefined && asked !== wanted && (
-                <p className="note">“<Inert text={matched[0]!.title} />” waits for your yes before Orchard can read it. <a className="text-primary" href={href(["kinds", matched[0]!.id])}>Open artifact types</a></p>
+                <p className="note">“<Inert text={matched[0]!.title} />” waits for your yes before Orchard can read it. <a className="text-primary" href={href(["artifact-types", matched[0]!.id])}>Open artifact types</a></p>
               )}
               {classified.state === "matched" && matched.length > 1 && (
                 <p className="text-muted-foreground">Could fit <Inert text={list(matched.map((one) => shortKindName(one)))} />.</p>
@@ -311,7 +311,7 @@ export function LinkArtifact({ task, open }: { task: Task; open: (id: string) =>
       )}
 
       {kinds && enabled.length === 0 && !selectedKind && (
-        <p className="note">Orchard may not run any artifact type yet, so it knows nothing about links. <a className="text-primary" href={href(["kinds"])}>Open artifact types</a></p>
+        <p className="note">Orchard may not run any artifact type yet, so it knows nothing about links. <a className="text-primary" href={href(["artifact-types"])}>Open artifact types</a></p>
       )}
 
       {!wanted && !selectedKind && !picked && kinds && attached.length > 0 && (
@@ -478,7 +478,7 @@ function FoundList({ asked, task, kinds, draft, keep, open }: {
           return (
             <>
               {all.length === 0 && problems.map((why) => <p key={why} className="note"><Inert text={why} /></p>)}
-              {all.length === 0 && problems.length === 0 && <p className="text-sm">No artifact type knows this. <a className="text-primary" href={href(["kinds"])}>See what each type takes</a></p>}
+              {all.length === 0 && problems.length === 0 && <p className="text-sm">No artifact type knows this. <a className="text-primary" href={href(["artifact-types"])}>See what each type takes</a></p>}
               {all.length === 0 && hints.map((why) => <p key={why} className="note"><Inert text={why} /></p>)}
               {all.length > 1 && (
                 <fieldset className="grid gap-1.5">
@@ -546,7 +546,7 @@ function AddIt({ one, kind, task, role, open }: { one: FoundArtifact; kind: Kind
       endsYes: !!value.endsYes,
     },
     {
-      kindId: "its kind",
+      kindId: "its artifact type",
       theirs: "what was found",
       place: "where it is",
       byItself: actsChanged,

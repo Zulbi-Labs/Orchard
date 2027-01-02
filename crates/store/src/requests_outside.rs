@@ -698,7 +698,7 @@ pub(crate) async fn cancel(tx: &mut SqliteConnection, space: &str, action: &str)
     Ok(())
 }
 
-/// The program of the kind answered, or its trace did after a crash. Without a request the action is
+/// The program of the artifact type answered, or its trace did after a crash. Without a request the action is
 /// as it says.
 pub(crate) async fn answered(
     tx: &mut SqliteConnection,
@@ -832,7 +832,7 @@ async fn retry(
                 rule.choice.who == orchard_core::artifact::Who::ByItself
                     && BoundRule::from(rule) == *bound
             }
-            // Only the kind knows the words of an override. The look before acting checks them.
+            // Only the artifact type knows the words of an override. The look before acting checks them.
             None => kind.is_none() && bound.number == 0,
         };
         if same {
@@ -929,7 +929,7 @@ async fn next(
     let Some(bound) = &one.bound.rule else {
         return Ok(Err(Stopped::NoRule));
     };
-    // Without the kind the next look finds out whether something else counts now.
+    // Without the artifact type the next look finds out whether something else counts now.
     if let Some(kind) = kind {
         let here = (space, artifact, &*one.name);
         let now = Bound::to(tx, here, kind, None).await?;

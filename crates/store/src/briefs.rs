@@ -24,6 +24,7 @@ use crate::{
 /// The owner's tap that lets agents design from a brief, with everything that was on screen beside it.
 #[derive(Clone, Copy, Debug)]
 pub struct AcceptBrief<'a> {
+    pub limits: Option<&'a str>,
     /// Always the newest brief. To go back to an older one, the owner writes it again.
     pub revision: i64,
     /// What the owner wrote in its place. The same tap saves it, and agents design from that.
@@ -80,7 +81,10 @@ impl Store {
             ("brief", task, shown.revision, shown.newest),
             (shown.accepted, shown.plan),
             (&closes, &stops, &undoes),
-        )) + &told(shown.starts)
+        )) + &shown
+            .limits
+            .map_or_else(String::new, |mark| json(&("limits", mark)))
+            + &told(shown.starts)
             + &shown
                 .text
                 .map_or_else(String::new, |text| json(&("text", text)));
@@ -91,6 +95,9 @@ impl Store {
         let Some(project) = project_of(&mut tx, space, task).await? else {
             return Ok(Refusal::Missing.into());
         };
+        if !crate::task_limits::confirm(&mut tx, space, task, shown.limits).await? {
+            return Ok(Refusal::Outdated.into());
+        }
         let Some(now) = Now::read(&mut tx, space, task).await? else {
             return Ok(Refusal::Missing.into());
         };

@@ -55,6 +55,10 @@ test("one approval names the agent for Review", async ({ page, orchard }) => {
   const plan = page.getByRole("list", { name: "The way of this task" });
   await expect(plan).toContainText(/Review.*Sonnet.*on your Claude plan/i);
   await expect(page.getByRole("region", { name: "Starts by itself" })).not.toContainText("Sonnet");
+  await page.goto(`${orchard.url}#/projects/${project}`);
+  await expect(page.getByRole("heading", { name: "May go on after Resume" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Paused" })).toContainText("Quiet hours");
+  await expect(page.getByText("Nothing starts then.")).toHaveCount(0);
 });
 
 test.describe("another change", () => {

@@ -86,9 +86,12 @@ macro_rules! words {
     }};
 }
 
+#[path = "types/artifacts.rs"]
 mod artifacts;
 #[cfg(test)]
-mod page;
+#[path = "types/page.rs"]
+pub(crate) mod page;
+#[path = "types/rollouts.rs"]
 mod rollouts;
 
 pub use artifacts::*;
@@ -109,6 +112,8 @@ words! {
     }
 
     enum KeptAt {
+        Workflow,
+        Task,
         Space,
         Project,
         Initiative,
@@ -248,7 +253,7 @@ words! {
     /// - `lead_asks`: this Lead never starts by itself, as the owner chose.
     /// - `check_sign_in`: check the sign-in in the Lead setting.
     enum OnlyByTap { Plan, Spent, NoBudget, AccountAsks, LeadAsks, CheckSignIn, }
-    /// `artifact` is news of a linked artifact, in the words of its kind and of others.
+    /// `artifact` is news of a linked artifact, in the words of its artifact type and of others.
     enum MessageKind { Decision, Interpretation, Note, Check, Design, Question, Artifact, }
     enum HelpKind { Clarification, Decision, Permission, Dependency, Environment, Failure, }
     enum HelpState { Open, Answered, Closed, }
@@ -327,7 +332,7 @@ words! {
     /// `half` did not get to the end. It goes on only with Finish. Of one that was `opened`,
     /// `stands` says how it is now.
     enum SendingState { Sending, Half, Opened, }
-    enum AcceptanceKind { Open, Draft, Add, Merge, Queued, AutoMerge, Uncertain, Merged, Send, SendDraft, }
+    enum AcceptanceKind { Action, Start, Finish, Exposure, Open, Draft, Add, Merge, Queued, AutoMerge, Uncertain, Merged, Send, SendDraft, }
     enum Stands { Open, Closed, Merged, }
     /// Who wants to open a pull request. `rule` means that nobody asked: a right of the owner lets it
     /// happen by itself, and something spoke against it.
@@ -501,6 +506,30 @@ sent! {
         /// What goes on right after that without an approval, because the news came that its agent waited
         /// for, and work may start by itself on its account. Empty if the project is not paused.
         goes_on: Vec<GoesOnThen>,
+        ;
+        /// Interrupted sendings that Orchard will try again. Absent when none qualify.
+        sendings: Vec<SendingThen>,
+        /// Other work that can go ahead without another tap.
+        actions: Vec<WouldGoOn>,
+        /// These still need the owner after Resume. They never count as starts.
+        stopped_repairs: Vec<StoppedRepair>,
+    }
+
+    struct StoppedRepair {
+        task_id: Id,
+        title: String,
+        why: String,
+    }
+
+    struct SendingThen {
+        shown: SendingShown,
+        task_id: Id,
+        title: String,
+        repository: String,
+        branch: String,
+        ;
+        /// An update of this pull request. Absent for a new one.
+        onto: i64,
     }
 
     /// One thing that Orchard can do without a tap, at the space, a project or an initiative.
@@ -542,6 +571,8 @@ sent! {
         /// Of the task.
         title: String,
         says: String,
+        ;
+        asks_again: bool,
     }
 
     /// What allowing an account without a limit would let start now. Empty if its budget holds nothing.
@@ -1049,6 +1080,12 @@ sent! {
         ends_with: Id,
     }
 
+    struct Behind {
+        says: Vec<String>,
+        ;
+        shown: String,
+    }
+
     struct Task {
         #[serde(flatten)]
         summary: TaskSummary,
@@ -1074,6 +1111,7 @@ sent! {
         /// and whenever what they approved to start by itself is saved or ends.
         pace: i64,
         ;
+        limits: ActionComparison,
         workflow_version: String,
         /// The Lead may accept these steps if started by hand, including those already underway.
         lead_by_hand: Vec<String>,
@@ -1095,6 +1133,7 @@ sent! {
         /// What approving the newest version of the design makes of its changes, also if it is approved
         /// already. Absent if that names none.
         names_changes: NamedChanges,
+        behind: Behind,
         /// Outcomes kept after the owner took a confirmed change off this task.
         merge_history: Vec<String>,
         /// The connected tool that wrote its first text, by the owner's name for it.
@@ -1119,6 +1158,28 @@ sent! {
         change_reviews: Vec<ChangeReview>,
         /// The owner allowed it with the design, and it counts now.
         drafts: AllowsDrafts,
+        /// Accepted work taken up again for a review. Newest first.
+        review_repairs: Vec<ReviewRepair>,
+    }
+
+    struct EarlierRepairResult {
+        result_id: Id,
+        generation: i64,
+        save: i64,
+    }
+
+    struct ReviewRepair {
+        accepted_at: String,
+        owner: bool,
+        head: String,
+        attempt: i64,
+        writer: String,
+        request: String,
+        state: String,
+        ;
+        why: String,
+        earlier: EarlierRepairResult,
+        draft: String,
     }
 
     /// What was sent of one change of a task, and what the owner said about its end.
@@ -1130,6 +1191,8 @@ sent! {
         pull_request: SentPullRequest,
         after_acceptance: Box<AfterAcceptance>,
         after_ending: Box<AfterAcceptance>,
+        /// When a new design would make the earlier result final, its own exposure applies.
+        after_approval: Box<AfterAcceptance>,
         merging: String,
         /// What the owner went on without.
         left_out: LeftOut,
@@ -1211,6 +1274,8 @@ sent! {
         says: String,
         by: String,
         at: String,
+        ;
+        reviews: HandleReviews,
     }
 
     /// The owner took this task up again, or opened its initiative again. So what their rules would do outside now is
@@ -1228,7 +1293,7 @@ sent! {
         id: Id,
         title: String,
         ;
-        /// What is different after it, in the words of its kind.
+        /// What is different after it, in the words of its artifact type.
         changes: String,
         artifact_id: Id,
         /// The title of that.
@@ -1465,8 +1530,10 @@ sent! {
         /// Send it back with Finish, or with one that comes after it.
         shown: SendingShown,
         state: SendingState,
-        /// The accepted result that it has. The task can have a later one.
+        /// The result it was sent for.
         result_id: Id,
+        /// It holds the current accepted result, even after a second review of the same work.
+        holds_accepted: bool,
         host: String,
         repository: String,
         base: String,
@@ -1488,12 +1555,12 @@ sent! {
         onto: bool,
         /// It was opened as a draft, or should be.
         draft: bool,
-        /// The approved design let Orchard send it, and nobody accepted this work as it is there yet.
+        /// The approved design let Orchard send it, and this change has no accepted result yet.
         /// `result_id` can then be one that waits for its checks, or that was sent back.
         before_yes: bool,
         /// The save whose files it has, as in `PhaseResult.commit`.
         work: String,
-        /// It is open, and a kind that the owner allowed did not find it yet. Orchard tries again.
+        /// It is open, and an artifact type that the owner allowed did not find it yet. Orchard tries again.
         not_linked: bool,
         ;
         /// The right of the owner that sent it without a tap, in the words that they said yes to.
@@ -1536,6 +1603,11 @@ sent! {
         reviewers: i64,
         review_runs: Vec<i64>,
         changes: usize,
+        ;
+        /// Removed changes that this approval brings back with no more steps.
+        returning: Vec<Id>,
+        effects: Vec<AcceptanceEffect>,
+        busy: bool,
     }
 
     struct ApprovalCopy {
@@ -2094,6 +2166,8 @@ sent! {
         /// The same agent goes on with them by itself, as soon as the end of this run is certain.
         goes_on: bool,
         ;
+        /// The project limit setting explains this wait.
+        project_limit: bool,
         /// What still holds it up, or why it did not go on.
         why: String,
     }
@@ -2456,7 +2530,7 @@ sent! {
         questions: i64,
         /// Of `approve_design`, if nobody reviewed the newest version.
         unreviewed: Unreviewed,
-        /// Why somebody proposed the action, in the words of an agent or a kind. Show it as a quote.
+        /// Why somebody proposed the action, in the words of an agent or an artifact type. Show it as a quote.
         why: String,
         /// What the worker said or did last, while it is at work.
         step: LatestStep,
@@ -2495,7 +2569,7 @@ sent! {
         /// How many runs wait until the owner looked for an agent that a plugin started.
         /// `GET /api/left-runs` has them.
         left_runs: i64,
-        /// The kinds of artifacts whose files changed since the owner agreed, while something of them is
+        /// The artifact types whose files changed since the owner agreed, while something of them is
         /// linked. `GET /api/kinds` has them.
         kinds: Vec<Id>,
         /// The projects in which a message to the Lead waits for a tap of the owner, because
@@ -2732,6 +2806,23 @@ sent! {
         at: String,
     }
 
+    struct ActionComparison {
+        rows: Vec<ActionRow>,
+        ;
+        shown: String,
+        changed: String,
+    }
+
+    struct ActionRow {
+        step: String,
+        action: String,
+        title: String,
+        workflow: String,
+        task: String,
+        ;
+        source: String,
+    }
+
     struct ProposalLine {
         /// Its name inside the list.
         key: String,
@@ -2744,6 +2835,7 @@ sent! {
         approves: bool,
         waits: Vec<ProposalWait>,
         ;
+        limits: ActionComparison,
         /// Present if `design` is a brief. Then the tap lets only an agent design, and `starts` has only
         /// steps for that.
         is_brief: bool,
@@ -2840,6 +2932,8 @@ sent! {
         ;
         /// What goes beyond the usual restrictions, to show before starting work.
         extra_access: String,
+        /// Only a tap on Start or Continue can try this account despite the command warning.
+        command_warning: String,
         why: String,
         /// True while the tool has not said anything definite yet. Until then nothing is known about it.
         asking: bool,
@@ -3143,6 +3237,7 @@ sent! {
         read_only: bool,
         skills: Vec<String>,
         ;
+        actions: Vec<ActionRow>,
         /// The name of the phase that it belongs to. What is called a phase here is a step of it. Absent if
         /// the workflow is a flat list.
         part_of: String,
@@ -3383,7 +3478,7 @@ sent! {
         /// What one reads now at the pull request that it goes onto. This tap does not change it, so
         /// say that the owner should look if it still fits.
         stays: StaysThere,
-        /// How the kind in `sends.becomes` opens it, with everything that the owner changed about that
+        /// How the artifact type in `sends.becomes` opens it, with everything that the owner changed about that
         /// for this place. What is `fixed` there is so in `title`, `text` and `draft`, and nobody can
         /// change it. Absent if GitHub's program `gh` opens it, or if it is open already.
         create: KindAction,
@@ -3454,7 +3549,7 @@ sent! {
     }
 
     struct CreateChoice {
-        /// The account, the kind and exactly what the actions in the sentence do.
+        /// The account, the artifact type and exactly what the actions in the sentence do.
         shown: String,
         who: WhoMay,
         draft: bool,
@@ -3588,23 +3683,23 @@ pub struct Sends {
     /// too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stands_on: Option<String>,
-    /// The kind whose artifact it becomes. Absent if none that the owner allowed can follow it, and if
+    /// The artifact type whose artifact it becomes. Absent if none that the owner allowed can follow it, and if
     /// this opens nothing new.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub becomes: Option<Becomes>,
 }
 
-/// Once it is open, the task has it as an artifact of this kind, and whatever the owner chose for that
-/// kind counts for it.
+/// Once it is open, the task has it as an artifact of this artifact type, and whatever the owner chose for that
+/// artifact type counts for it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Becomes {
     pub kind_id: Id,
     pub title: String,
-    /// The program of the kind opens it. Otherwise GitHub's program `gh` does, or it is open already.
+    /// The program of the artifact type opens it. Otherwise GitHub's program `gh` does, or it is open already.
     pub opens: bool,
-    /// Stands for how that kind opens it there, so a yes is one to exactly that. Only with `opens`.
+    /// Stands for how that artifact type opens it there, so a yes is one to exactly that. Only with `opens`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown: Option<String>,
     /// What a rule of the owner lets happen there without another tap.
@@ -3975,8 +4070,8 @@ received! {
         host: String,
         repository: String,
         branch: String,
-        /// Who opens its pull requests: the ID of a kind that can, or `gh`. Absent lets Orchard take
-        /// the only kind that can, and otherwise `gh`.
+        /// Who opens its pull requests: the ID of an artifact type that can, or `gh`. Absent lets Orchard take
+        /// the only artifact type that can, and otherwise `gh`.
         opens: Option<String>,
     }
 
@@ -4101,6 +4196,7 @@ received! {
 
     /// The owner lets agents design from a brief. It approves nothing.
     struct AcceptBrief {
+        limits: Option<String>,
         request_id: RequestId,
         /// `Designing.brief.number` on screen.
         revision: i64,
@@ -4121,7 +4217,27 @@ received! {
         starts_itself: Option<ByItself>,
     }
 
+    /// A separate permission for this builder to read reviews on the draft approved with it.
+    #[derive(Serialize)]
+    struct HandleReviews {
+        phase_id: Id,
+        account_id: Id,
+        /// Individually chosen writers. Never everyone.
+        reviewers: Vec<Id>,
+        /// Across all conversations on this draft, from 1 to 10.
+        starts: i64,
+        /// Answered rounds per conversation, from 1 to 3.
+        rounds: i64,
+        /// May reopen accepted work for small requests inside the approved design, using the task’s tries.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repair: Option<bool>,
+        /// May post the builder’s answers to this draft.
+        answer: bool,
+    }
+
     struct Approval {
+        reviews: Option<HandleReviews>,
+        limits: Option<String>,
         request_id: RequestId,
         access: Option<Vec<LinkChoice>>,
         effects: Option<Vec<AcceptanceFact>>,
@@ -4160,6 +4276,7 @@ received! {
         /// `Task.namesChanges` as it was on screen, or what the owner went on without in a task that has
         /// several changes.
         changes: Option<ReadChanges>,
+        behind: Option<String>,
     }
 
     struct ReadChanges {
@@ -4177,11 +4294,21 @@ received! {
     /// Both from `MayDraft`, as they were on screen. If one is another one now, the tap is outdated.
     struct YesToDrafts { says: String, shown: String, }
 
+    /// Put the earlier result back on the task for a fresh decision.
+    struct LeaveRepair {
+        request_id: RequestId,
+        result_id: Id,
+        generation: i64,
+        save: i64,
+    }
+
     /// Nothing more of the task goes to its place without a tap.
     struct EndDrafts {
         request_id: RequestId,
         /// `AllowsDrafts.number` on screen.
         number: i64,
+        /// Withdraw only review starts and replies, keeping draft publication independent.
+        reviews_only: Option<bool>,
     }
 
     struct ChosenOptional { part: OptionalPart, name: String, on: bool, }
@@ -4377,6 +4504,8 @@ received! {
         /// The project token warning on screen, if any.
         warning: Option<String>,
         request_id: RequestId,
+        /// The command warning shown beside Try anyway, for this run alone.
+        command_warning: Option<String>,
         account_id: Id,
         /// `Account.signedIn` on screen.
         signed_in: Option<String>,
@@ -4407,6 +4536,8 @@ received! {
         /// The project token warning on screen, if any.
         warning: Option<String>,
         request_id: RequestId,
+        /// The command warning shown beside Try anyway, for this run alone.
+        command_warning: Option<String>,
         account_id: Id,
         /// `Account.signedIn` on screen.
         signed_in: Option<String>,
@@ -4904,6 +5035,7 @@ received! {
 
     /// All tasks of the list on screen but those that the owner leaves out, or nothing.
     struct AcceptProposal {
+        limits: Option<Vec<String>>,
         request_id: RequestId,
         proposal: i64,
         /// The `ProposalLine.key` of each line that becomes no task. Refused if another line waits for one,
@@ -5122,6 +5254,8 @@ received! {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct EditedStep {
+    #[cfg_attr(test, ts(optional, rename = "askMe"))]
+    pub ask_me: Option<Vec<String>>,
     #[cfg_attr(test, ts(optional))]
     pub id: Option<String>,
     pub name: String,
@@ -5135,6 +5269,8 @@ impl<'de> Deserialize<'de> for EditedStep {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         struct Fields {
+            #[serde(rename = "askMe")]
+            ask_me: Option<Vec<String>>,
             id: Option<String>,
             name: String,
             lane: String,
@@ -5144,6 +5280,7 @@ impl<'de> Deserialize<'de> for EditedStep {
             other: std::collections::BTreeMap<String, serde::de::IgnoredAny>,
         }
         let Fields {
+            ask_me,
             id,
             name,
             lane,
@@ -5157,6 +5294,7 @@ impl<'de> Deserialize<'de> for EditedStep {
             )));
         }
         Ok(Self {
+            ask_me,
             id,
             name,
             lane,

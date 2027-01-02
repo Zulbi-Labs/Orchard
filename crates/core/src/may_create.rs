@@ -43,13 +43,13 @@ pub struct Right {
 pub enum Whose {
     #[default]
     Orchard,
-    /// The owner chose them at the kind.
+    /// The owner chose them at the artifact type.
     Owner,
     /// And nobody can say something else.
     OnlyOwner,
 }
 
-/// How one begins there. The right does not need to keep it, because it is part of how the kind opens one.
+/// How one begins there. The right does not need to keep it, because it is part of how the artifact type opens one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Begins {
     pub title: Whose,

@@ -13,6 +13,7 @@ const LOG: &str = "logs: shop.log, at most 4 reads, ask me after 2 hours\n";
 
 /// Whom the owner chose, and who reads now.
 pub struct Reading {
+    at: orchard_core::effective::Where,
     known_as: Option<&'static str>,
     artifact: String,
     agent: Agent,
@@ -39,7 +40,7 @@ impl Reading {
         Fetched {
             from,
             until,
-            agent: self.why_not.map_or(Ok(agent), Err),
+            agent: self.why_not.map_or(Ok((agent, &self.at)), Err),
         }
     }
 }
@@ -52,6 +53,7 @@ impl Menu {
         done(store.set_balanced(tap(), "codex", true, false).await?);
         let log = link(store, "home", linked("shop.log", &menu.task)).await?;
         menu.logs = Some(Reading {
+            at: Default::default(),
             known_as: None,
             artifact: log.artifact,
             agent: Agent {
@@ -601,6 +603,20 @@ async fn logs_from_another_time_start_nobody() -> Result<()> {
     let old = hands(LogsHere::Here(logs.fetched(from - 1, menu.now))).await?;
     assert_eq!(old, FlagMove::LookAtLogs(from));
     assert_eq!(menu.agents().await?, 1);
+    for before in [None, Some("shop.log".into())] {
+        let away = orchard_core::effective::Where {
+            place: Some("away".into()),
+            before,
+        };
+        let mut other = logs.fetched(from, menu.now);
+        other.agent.as_mut().unwrap().1 = &away;
+        assert_eq!(
+            menu.decide_reading(turn, flag, AtPlace::NotYet, LogsHere::Here(other))
+                .await?,
+            FlagMove::LookAtLogs(from)
+        );
+        assert_eq!(menu.agents().await?, 1);
+    }
     let right = hands(LogsHere::Here(logs.fetched(from, menu.now))).await?;
     assert!(matches!(right, FlagMove::Reads(_)), "{right:?}");
     Ok(())
@@ -768,6 +784,143 @@ async fn a_reader_on_another_model_never_releases_the_default() -> Result<()> {
     assert!(menu.desk.store.to_start("home").await?.remove(0).limited);
     menu.delete_after_reading().await?;
     assert!(menu.desk.store.to_start("home").await?.remove(0).limited);
+    Ok(())
+}
+
+#[tokio::test]
+async fn resume_warns_of_the_reader_even_when_it_cannot_be_checked() -> Result<()> {
+    use orchard_store::{PauseArtifact, PauseFlag};
+    let mut menu = Menu::with_logs().await?;
+    done(menu.lets_go("codex", true).await?);
+    done(menu.approve(1, 1, 0, true).await?);
+    menu.merge().await?;
+    menu.runs = Contains::Yes;
+    menu.look_at_place().await?;
+    assert_eq!(menu.tick().await?, watching(0, DAY));
+    let store = &menu.desk.store;
+    let project = &menu.desk.project;
+    done(store.pause(tap(), project, 0, Running::MayFinish).await?);
+    let view = menu.view().await?;
+    let before = menu.agents().await?;
+    for away in ["type", "digest", "model", "provider"] {
+        let mut policy = order().policy;
+        policy.provider_allowed = away != "provider";
+        let artifact = PauseArtifact {
+            id: menu.flag.clone(),
+            kind: flags(),
+            places: vec![],
+            flags: vec![PauseFlag {
+                id: view.id.clone(),
+                turn: view.turn,
+                digest: if away == "digest" {
+                    "changed"
+                } else {
+                    menu.digest
+                }
+                .into(),
+                now: menu.now,
+                reader: (away != "model").then_some(policy),
+            }],
+        };
+        let places = if away == "type" {
+            vec![]
+        } else {
+            vec![artifact]
+        };
+        let page = store
+            .after_pause("home", project, 1, &places, menu.now)
+            .await?;
+        assert_eq!(page.unchecked_flags.len(), 1, "{away}");
+        let flag = &page.unchecked_flags[0];
+        assert!(flag.reads && flag.id == view.id, "{away}");
+        assert!(page.flags.is_empty() && page.changed_flags.is_empty());
+        assert_eq!(menu.agents().await?, before);
+    }
+    done(store.go_on(tap(), project, 1, &[]).await?);
+    menu.later(DAY).await?;
+    assert!(menu.agents().await? > before);
+    Ok(())
+}
+
+#[tokio::test]
+async fn resume_lists_only_a_reader_that_can_start() -> Result<()> {
+    use orchard_store::{PauseArtifact, PauseFlag, SignIn};
+    for stop in [
+        "none",
+        "signed out",
+        "limit",
+        "permission withdrawn",
+        "flag paused",
+    ] {
+        let mut menu = Menu::with_logs().await?;
+        done(menu.lets_go("codex", true).await?);
+        done(menu.approve(1, 1, 0, true).await?);
+        menu.merge().await?;
+        menu.runs = Contains::Yes;
+        menu.look_at_place().await?;
+        assert_eq!(menu.tick().await?, watching(0, DAY));
+        if stop == "limit" {
+            another_project_hits(&mut menu).await?;
+        }
+        let store = &menu.desk.store;
+        let project = &menu.desk.project;
+        done(store.pause(tap(), project, 0, Running::MayFinish).await?);
+        match stop {
+            "signed out" => {
+                store.observed_person("home", "codex", SignIn::Out).await?;
+            }
+            "permission withdrawn" => {
+                done(menu.lets_go("codex", false).await?);
+            }
+            "flag paused" => {
+                done(menu.taps(RolloutTap::Pause).await?);
+            }
+            _ => {}
+        }
+        let view = menu.view().await?;
+        let artifact = PauseArtifact {
+            id: menu.flag.clone(),
+            kind: flags(),
+            places: vec![],
+            flags: vec![PauseFlag {
+                id: view.id,
+                turn: view.turn,
+                digest: menu.digest.into(),
+                now: menu.now,
+                reader: Some(order().policy),
+            }],
+        };
+        let before = menu.agents().await?;
+        let page = store
+            .after_pause("home", project, 1, &[artifact], menu.now)
+            .await?;
+        let listed = page.flags.iter().any(|one| one.reads);
+        if stop == "signed out" {
+            // Neither a person nor a name was recorded, so no return can be proved.
+            assert!(page.unchecked_flags.is_empty() && page.changed_flags.is_empty());
+        }
+        assert_eq!(menu.agents().await?, before);
+        done(store.go_on(tap(), project, 1, &[]).await?);
+        menu.later(DAY).await?;
+        let started = menu.agents().await? > before;
+        assert_eq!(started, stop == "none", "{stop}");
+        if stop == "limit" {
+            assert!(
+                page.flags
+                    .iter()
+                    .any(|flag| flag.reads && flag.reader_limited)
+            );
+            sqlx::query("UPDATE runs SET limited_until=limited_until-7200 WHERE limited_until>0")
+                .execute(&menu.desk.raw)
+                .await?;
+            menu.later(HOUR).await?;
+            assert!(
+                menu.agents().await? > before,
+                "the reader can start after the reset"
+            );
+        }
+        assert_eq!(listed, menu.agents().await? > before, "{stop}");
+    }
     Ok(())
 }
 
@@ -1248,6 +1401,286 @@ async fn automatic_starts_remember_the_last_confirmed_name() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+/// The owner is asked because nobody could read the logs. Then a number is not good for a moment.
+#[tokio::test]
+async fn resume_names_an_unread_log_that_can_be_checked_again() -> Result<()> {
+    for ticks in [false, true] {
+        let mut menu = Menu::reads().await?;
+        assert!(menu.answers(Says::CannotTell, "No idea.").await?);
+        menu.logs.as_mut().unwrap().why_not = Some("A part of the log is missing.");
+        let asks = menu.later(2 * HOUR).await?;
+        done(
+            menu.desk
+                .store
+                .pause(tap(), &menu.desk.project, 0, Running::MayFinish)
+                .await?,
+        );
+        assert_eq!(asks, Next::Asks(Ask::LogsUnknown(50.0)));
+        if ticks {
+            assert_eq!(menu.tick().await?, Next::Stands(Why::Hold(Hold::Project)));
+        }
+        let page = menu.paused_flag(1).await?;
+        done(
+            menu.desk
+                .store
+                .go_on(tap(), &menu.desk.project, 1, &[])
+                .await?,
+        );
+        let resumed = menu.tick().await?;
+        menu.worst = 0.15;
+        let bad = menu.later(60_000).await?;
+        menu.worst = 0.05;
+        menu.logs.as_mut().unwrap().why_not = None;
+        menu.later(60_000).await?;
+        let before = menu.agents().await?;
+        let day = menu.later(DAY).await?;
+        assert_eq!(day, Next::Stands(Why::LogsAreRead));
+        assert_eq!(menu.agents().await?, before + 1);
+        assert!(matches!(bad, Next::Stands(Why::NotGood(_))));
+        assert!(menu.answers(Says::Clear, "Nothing.").await?);
+        menu.tick().await?;
+        assert_eq!(menu.wrote, [10.0, 50.0]);
+        if ticks {
+            assert_eq!(page.flags.len(), 1);
+            assert!(page.flags[0].reads);
+        } else {
+            assert_eq!(resumed, Next::Asks(Ask::LogsUnknown(50.0)));
+            unchecked_schedule(&page, &menu.task, true);
+        }
+    }
+    Ok(())
+}
+
+/// The owner took back that the logs go to the provider, and lets them go again after Resume.
+#[tokio::test]
+async fn resume_names_a_reader_that_can_regain_permission() -> Result<()> {
+    let mut menu = Menu::with_logs().await?;
+    done(menu.lets_go("codex", true).await?);
+    done(menu.approve(1, 1, 0, true).await?);
+    menu.merge().await?;
+    menu.runs = Contains::Yes;
+    menu.look_at_place().await?;
+    menu.tick().await?;
+    done(menu.lets_go("codex", false).await?);
+    done(
+        menu.desk
+            .store
+            .pause(tap(), &menu.desk.project, 0, Running::MayFinish)
+            .await?,
+    );
+    menu.tick().await?;
+    let page = menu.paused_flag(1).await?;
+    let before = menu.agents().await?;
+    done(
+        menu.desk
+            .store
+            .go_on(tap(), &menu.desk.project, 1, &[])
+            .await?,
+    );
+    menu.tick().await?;
+    assert_eq!(menu.agents().await?, before);
+    done(menu.lets_go("codex", true).await?);
+    menu.tick().await?;
+    assert_eq!(menu.later(DAY).await?, Next::Stands(Why::LogsAreRead));
+    assert_eq!(menu.agents().await?, before + 1);
+    assert!(menu.answers(Says::Clear, "Nothing.").await?);
+    menu.tick().await?;
+    assert_eq!(menu.wrote, [10.0, 50.0]);
+    unchecked_schedule(&page, &menu.task, true);
+    Ok(())
+}
+
+#[tokio::test]
+async fn resume_names_the_reader_when_its_sign_in_can_return() -> Result<()> {
+    use orchard_store::SignIn;
+    let who = |name: &str| SignIn::In(Some(name.into()));
+    for (changed, back) in [
+        (SignIn::Out, "one"),
+        (who("two"), "one"),
+        (SignIn::Out, "two"),
+    ] {
+        let mut menu = Menu::with_logs().await?;
+        menu.desk
+            .store
+            .observed_person("home", "codex", who("one"))
+            .await?;
+        returning_reader(&mut menu, changed, false, back).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn resume_names_a_reader_known_only_by_its_checked_name() -> Result<()> {
+    use orchard_store::SignIn;
+    let mut menu = Menu::with_logs().await?;
+    menu.logs.as_mut().unwrap().known_as = Some("one");
+    menu.desk
+        .store
+        .observed_person("home", "codex", SignIn::In(None))
+        .await?;
+    menu.desk
+        .store
+        .observed_name("home", "codex", Some("one"))
+        .await?;
+    returning_reader(&mut menu, SignIn::Out, true, "one").await
+}
+
+async fn returning_reader(
+    menu: &mut Menu,
+    changed: orchard_store::SignIn,
+    by_name: bool,
+    back: &str,
+) -> Result<()> {
+    use orchard_store::SignIn;
+    done(menu.lets_go("codex", true).await?);
+    done(menu.approve(1, 1, 0, true).await?);
+    menu.merge().await?;
+    menu.runs = Contains::Yes;
+    menu.look_at_place().await?;
+    menu.tick().await?;
+    done(
+        menu.desk
+            .store
+            .pause(tap(), &menu.desk.project, 0, Running::MayFinish)
+            .await?,
+    );
+    menu.desk
+        .store
+        .observed_person("home", "codex", changed)
+        .await?;
+    menu.tick().await?;
+    let page = menu.paused_flag(1).await?;
+    let before = menu.agents().await?;
+    done(
+        menu.desk
+            .store
+            .go_on(tap(), &menu.desk.project, 1, &[])
+            .await?,
+    );
+    menu.tick().await?;
+    assert_eq!(menu.agents().await?, before);
+    if by_name {
+        menu.desk
+            .store
+            .observed_person("home", "codex", SignIn::In(None))
+            .await?;
+        menu.desk
+            .store
+            .observed_name("home", "codex", Some(back))
+            .await?;
+    } else {
+        menu.desk
+            .store
+            .observed_person("home", "codex", SignIn::In(Some(back.into())))
+            .await?;
+    }
+    menu.tick().await?;
+    let day = menu.later(DAY).await?;
+    if back == "one" {
+        assert_eq!(day, Next::Stands(Why::LogsAreRead));
+        assert_eq!(menu.agents().await?, before + 1);
+        assert!(menu.answers(Says::Clear, "Nothing.").await?);
+        menu.tick().await?;
+        assert_eq!(menu.wrote, [10.0, 50.0]);
+    } else {
+        assert_eq!(menu.agents().await?, before);
+        assert_eq!(menu.wrote, [10.0]);
+    }
+    unchecked_schedule(&page, &menu.task, true);
+    Ok(())
+}
+
+pub(super) async fn after_move(action: &str, step: moved_place::Movement) -> Result<()> {
+    use moved_place::Movement::*;
+    let mut menu = match action {
+        "rollout" => Menu::at_ten().await?,
+        "log" => {
+            let mut menu = Menu::with_logs().await?;
+            done(menu.lets_go("codex", true).await?);
+            done(menu.approve(1, 1, 0, true).await?);
+            menu.merge().await?;
+            menu.runs = Contains::Yes;
+            menu.look_at_place().await?;
+            assert_eq!(menu.tick().await?, watching(0, DAY));
+            menu
+        }
+        _ => unreachable!(),
+    };
+    let id = menu
+        .logs
+        .as_ref()
+        .map_or(&menu.flag, |l| &l.artifact)
+        .clone();
+    let read = async |menu: &mut Menu, place: &str| -> Result<()> {
+        if let Some(log) = menu.logs.as_mut() {
+            log.at = log.at.after(Some(place));
+            let mut reading = look("shop.log", "1".into(), vec![], None);
+            reading.place = Some(place.into());
+            menu.keep(&id, &OfKind::default(), Seen::Reading(&reading))
+                .await?;
+        } else {
+            menu.outside.place = Some(place.into());
+            menu.look_at_flag().await?;
+        }
+        Ok(())
+    };
+    read(&mut menu, "A").await?;
+    menu.now += DAY;
+    let mut last = "B";
+    for place in ["B"].into_iter().chain((step == Twice).then_some("C")) {
+        last = place;
+        read(&mut menu, place).await?;
+        menu.tick().await?;
+        if step == Reopen {
+            if action == "rollout" {
+                menu.outside.share = Some(0.0);
+                menu.outside.version += 1;
+                menu.tick().await?;
+                menu.outside.share = Some(10.0);
+                menu.outside.version += 1;
+            } else {
+                menu.keep(&id, &OfKind::default(), Seen::Gone("The log is missing."))
+                    .await?;
+            }
+            menu.desk.restart().await?;
+            read(&mut menu, place).await?;
+            menu.tick().await?;
+        }
+        let view = menu
+            .desk
+            .store
+            .artifact("home", &id)
+            .await?
+            .unwrap()
+            .artifact;
+        assert_eq!(view.place.before.as_deref(), Some("A"));
+        assert_eq!(view.place.place.as_deref(), Some(place));
+        assert_eq!(menu.wrote, [10.0]);
+        assert_eq!(menu.agents().await?, 0);
+    }
+    if action == "rollout" {
+        if step == Return {
+            read(&mut menu, "A").await?;
+            menu.tick().await?;
+        }
+        return Ok(());
+    }
+    if step == Return {
+        read(&mut menu, "A").await?;
+    } else {
+        done(menu.desk.store.confirm_place(tap(), &id, last).await?);
+        if let Some(log) = menu.logs.as_mut() {
+            log.at.before = None;
+        }
+    }
+    menu.tick().await?;
+    assert_eq!(menu.agents().await?, 1);
+    assert!(menu.answers(Says::Clear, "All is well.").await?);
+    menu.tick().await?;
+    assert_eq!(menu.wrote, [10.0, 50.0]);
     Ok(())
 }
 

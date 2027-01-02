@@ -120,6 +120,8 @@ pub enum Need {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Step {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ask_me: Vec<String>,
     pub name: String,
     /// The phase that it belongs to. `None` in a workflow that is a flat list, where each step has an
     /// agent of its own. Only a snapshot has it. A file puts the step inside its phase.
@@ -658,6 +660,7 @@ fn check_workflow(
     // What the agent of the phase has done or was told, by place.
     let mut known = BTreeSet::new();
     for (position, step) in steps.iter().enumerate() {
+        orchard_core::needs_person::check_actions(&step.name, &step.ask_me)?;
         let place = &places[position];
         check_line(&format!("name of {place}"), &step.name, 60)?;
         let field = |field| format!("{field} of {place}");

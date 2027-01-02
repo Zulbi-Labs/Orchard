@@ -1,5 +1,33 @@
 [
   {
+    "afterApproval": {
+      "accept": [
+        {
+          "fact": {
+            "kind": "open",
+            "later": true,
+            "target": "github.com/tide/timer/main@abcdef",
+            "then": [
+              {
+                "action": "merge",
+                "conditions": [],
+                "shown": "m1"
+              }
+            ]
+          },
+          "rules": [
+            "Merge after the release."
+          ],
+          "says": "Orchard can open a pull request when the project goes on and merge it after the release."
+        }
+      ],
+      "endsWith": "r",
+      "hasWork": false,
+      "nothing": "Accepting sends nothing.",
+      "onlyAccept": [],
+      "send": [],
+      "sendDraft": []
+    },
     "id": "t-1-2",
     "phaseIds": [
       "p-4",
@@ -102,6 +130,7 @@
       "changed": false,
       "commit": "c2",
       "draft": false,
+      "holdsAccepted": true,
       "host": "github.com",
       "left": [
         {
@@ -247,6 +276,7 @@
       "changed": false,
       "commit": "c2",
       "draft": false,
+      "holdsAccepted": true,
       "host": "github.com",
       "left": [
         {
@@ -392,6 +422,7 @@
       "changed": false,
       "commit": "c2",
       "draft": false,
+      "holdsAccepted": true,
       "host": "github.com",
       "left": [
         {
@@ -537,6 +568,7 @@
       "changed": false,
       "commit": "c2",
       "draft": false,
+      "holdsAccepted": true,
       "host": "github.com",
       "left": [
         {
@@ -682,6 +714,7 @@
       "changed": false,
       "commit": "c2",
       "draft": false,
+      "holdsAccepted": true,
       "host": "github.com",
       "left": [
         {
@@ -827,6 +860,7 @@
       "changed": false,
       "commit": "c2",
       "draft": false,
+      "holdsAccepted": true,
       "host": "github.com",
       "left": [
         {

@@ -34,7 +34,7 @@ export function MayOpen({ project }: { project: Project }) {
   );
 }
 
-/** The choice of the owner, as the Host offers it. What they fixed at the kind leaves only one of two. */
+/** The choice of the owner, as the Host offers it. What they fixed at the artifact type leaves only one of two. */
 const fitting = (choices: CreateChoice[], one: Chosen) => {
   const all = choices.filter(({ who }) => who === one.who);
   return all.find(({ draft, words }) => draft === one.draft && words === one.words) ?? all.find(({ words }) => words === one.words) ?? all[0];

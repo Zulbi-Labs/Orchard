@@ -118,6 +118,7 @@ export type Receiver = Omit<Note, "text" | "publication">;
  * GET    /api/tasks/:id/may-draft          MayDraft    What the owner can allow with the approval: a draft of the work by itself. Asks GitHub
  * GET    /api/projects/:id/may-draft       MayDraft    The same for each task of a list
  * POST   /api/tasks/:id/end-drafts EndDrafts → Task  Nothing more of it goes there without a tap
+ * POST   /api/tasks/:id/leave-repair LeaveRepair → Task  Offer the earlier result again
  * POST   /api/tasks/:id/checks   RenewChecks → Task    The project's present checks count for it from now on
  * POST   /api/phases/:id/start   Start → Task
  * POST   /api/phases/:id/continue Continue → Task
@@ -176,17 +177,17 @@ export type Receiver = Omit<Note, "text" | "publication">;
  * POST   /api/workflow-copies/:id SaveWorkflow → WorkflowCopy[]  A project or all projects
  * GET    /api/workflow-uses                WorkflowUse[]  How many tasks that are not over use each workflow
  * GET    /api/kinds                        Kinds       Sorts of artifacts, each from one folder. Runs nothing. In `:kind` its slash is escaped, as `%2F`
- * POST   /api/kinds              BringKind → Kinds   Copies the folder of a kind. It then waits for a yes, and an update waits beside the one in force
+ * POST   /api/kinds              BringKind → Kinds   Copies the folder of an artifact type. It then waits for a yes, and an update waits beside the one in force
  * POST   /api/kinds/:kind/take-out TakeOutKind → Kinds   Deletes Orchard's copy, or only the one that waits. Also takes back the yes
  * POST   /api/kinds/:kind/agree AgreeToKind → Kinds   Orchard may run its program from now on
  * POST   /api/kinds/:kind/take-back TakeBackKind → Kinds   It never runs again before the next yes. Its artifacts stay as they were read last
  * POST   /api/artifacts/:id/rule LookAtRule → RuleLook   Reads one choice. Keeps nothing
  * POST   /api/kinds/:kind/override/look LookAtOverride → OverrideLook   What this text would change. Keeps nothing
  * POST   /api/kinds/:kind/override SetOverride → Kinds   This is different for the owner from now on
- * POST   /api/kinds/:kind/override/remove RemoveOverride → Kinds   The kind is as its maker made it again
+ * POST   /api/kinds/:kind/override/remove RemoveOverride → Kinds   The artifact type is as its maker made it again
  * POST   /api/kinds/:kind/people ChoosePerson → Kinds   What this person writes goes to agents without a tap, or not any more
  * GET    /api/artifacts                    ArtifactSummary[]   The one that changed last comes first
- * GET    /api/artifacts/find?text=x        Found       Asks the kinds about a pasted link or path, which can take a minute. Keeps nothing
+ * GET    /api/artifacts/find?text=x        Found       Asks the artifact types about a pasted link or path, which can take a minute. Keeps nothing
  * GET    /api/artifacts/would?task=x&kind=x&theirs=x&place=x WouldAct   What the owner's rules let happen by itself at it once it is linked to this task
  * POST   /api/artifacts          LinkArtifact → Artifact   Links it to a task, and reads it for the first time
  * GET    /api/artifacts/:id                Artifact

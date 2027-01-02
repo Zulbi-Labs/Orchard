@@ -35,7 +35,7 @@ const PLACES: [name: string, page: string, words: string][] = [
   ["Sign out", "settings", "settings log out leave"],
   ["Agents and plans", "accounts", "accounts settings budget limit agent"],
   ["Workflows", "packs", "settings skills packs bundles"],
-  ["Artifact types", "kinds", "settings kinds artifact pull request flag panel program folder"],
+  ["Artifact types", "artifact-types", "settings artifact pull request flag panel program folder"],
   ["Connected tools", "connected-tools", "settings read mcp claude code codex conversation thread disconnect"],
   ["Storage", "settings/storage", "settings disk space room free full clear clean cache gigabytes"],
   ["All projects", "projects", "settings list repositories"],

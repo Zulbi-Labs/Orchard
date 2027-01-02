@@ -22,7 +22,11 @@ use crate::{
     toolbox::tool_folders,
 };
 
+#[cfg(target_os = "linux")]
+mod commands;
 mod talk;
+
+const NO_COMMANDS: &str = "Claude Code can't run commands on this computer. Choose another tool.";
 
 /// Anthropic's Claude Code, checked against 2.1.354. Where nothing else is said, the limits below are what
 /// its documentation says. The owner's tap that every run needs is the Host's to enforce.
@@ -307,6 +311,11 @@ impl Adapter for Claude {
         Kind::Claude
     }
 
+    #[cfg(target_os = "linux")]
+    fn commands(&self) -> super::CommandCheck {
+        commands::check()
+    }
+
     fn available(&self) -> Availability {
         let Some(version) = probe::version(&self.program) else {
             return Availability {
@@ -586,12 +595,29 @@ struct ClaudeReader {
     shortened: bool,
     /// Its tools at work, by their ID, with what stands on their line.
     at_work: HashMap<String, LogLine>,
+    ran_command: bool,
+    refused_command: bool,
 }
 
 impl Reader for ClaudeReader {
     fn usage(&self) -> crate::Usage {
         self.usage.usage()
     }
+    fn command_state(&self) -> crate::CommandState {
+        use crate::CommandState::*;
+        if self.ran_command {
+            Clear
+        } else if self.at_work.iter().any(|(id, line)| {
+            !id.is_empty() && line.step.as_ref().is_some_and(|s| s.does == Does::Command)
+        }) {
+            Pending
+        } else if self.refused_command {
+            AllRefused(NO_COMMANDS)
+        } else {
+            Clear
+        }
+    }
+
     fn line(&mut self, stream: Stream, line: &[u8]) -> Vec<LogLine> {
         let event = match (stream, serde_json::from_slice::<Value>(line)) {
             (Stream::Out, Ok(event)) => event,
@@ -694,7 +720,13 @@ impl Reader for ClaudeReader {
     }
 
     fn end(&mut self, exit: Exit) -> Ending {
-        self.trouble.end(self.ending.take(), exit)
+        let ending = self.trouble.end(self.ending.take(), exit);
+        if ending == Ending::Finished
+            && let crate::CommandState::AllRefused(why) = self.command_state()
+        {
+            return Ending::failed(Failure::PermissionDenied, why);
+        }
+        ending
     }
 }
 
@@ -857,6 +889,13 @@ impl ClaudeReader {
             return Some(LogLine::new(LineKind::Problem, got?)).filter(|_| failed);
         };
         let step = line.step.as_mut()?;
+        if !id.is_empty() && step.does == Does::Command {
+            let refused = failed && got.as_deref().is_some_and(|text| {
+                text.trim() == "Exit code 1\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied"
+            });
+            self.refused_command |= refused;
+            self.ran_command |= !refused;
+        }
         // Everything that it was given stands in its first line.
         (step.given, step.got) = (None, got);
         if failed {

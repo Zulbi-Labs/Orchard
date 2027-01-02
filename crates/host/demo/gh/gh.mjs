@@ -1,6 +1,6 @@
 // The demo's `gh`, for what Orchard itself asks. It knows only `gh api` and `gh auth token`.
 import { readFileSync } from "node:fs";
-import { Refused, rest } from "../kinds/pull-request/github.mjs";
+import { Refused, rest } from "../artifact-types/pull-request/github.mjs";
 
 const [asks, ...args] = process.argv.slice(2);
 if (asks === "auth") {

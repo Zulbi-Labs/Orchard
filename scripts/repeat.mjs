@@ -95,6 +95,7 @@ function testsIn(file, text) {
 /** Only tests compile what stands behind this, also if it asks for a system too. */
 const OF_TESTS = String.raw`cfg\((?:test|all\((?![^\]]*not\(test)[^\]]*\btest\b[^\]]*\))\)`;
 const FOR_TESTS = new RegExp(String.raw`^#\[${OF_TESTS}\]$`);
+const TEST_GATE = new RegExp(OF_TESTS);
 const TEST_MODULE = new RegExp(String.raw`^#\[${OF_TESTS}\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))? )?mod \w+ \{`, "m");
 
 const NAMED = { rs: /^(\s*)(?:pub(?:\([^)]*\))? )?(?:(?:const )?(?:async )?fn|const|static) (\w+)/, ts: /^()(?:export )?(?:(?:async )?function\*?|const|let) (\w+)/ };
@@ -173,8 +174,8 @@ function bodiesIn(file, text, from) {
 }
 
 /** The other files of the same kind that are not at one of these commits as they are here, with what stood there. A test can come from there. */
-const othersAt = (root, commits, file) => once(`${commits} ${file}`, () => {
-  const here = treeOf(root, git(root, "rev-parse", "HEAD").trim()), end = /\.(rs|spec\.ts)$/.exec(file)?.[0];
+const othersAt = (root, commits, file, at) => once(`${at} ${commits} ${file}`, () => {
+  const here = treeOf(root, at ?? git(root, "rev-parse", "HEAD").trim()), end = /\.(rs|spec\.ts)$/.exec(file)?.[0];
   return end ? [...new Set(commits.flatMap(commit => [...treeOf(root, commit)].filter(([name, id]) => name !== file && name.endsWith(end) && here.get(name) !== id).map(([name, id]) => `${id} ${name}`)))]
     .map(one => ({ name: one.slice(one.indexOf(" ") + 1), text: once(one.split(" ")[0], () => git(root, "cat-file", "blob", one.split(" ")[0])) })) : [];
 });
@@ -199,14 +200,15 @@ const HOWS = ["new", "own", "around"];
  * The tests of a file that stand there in another way than at each of these commits, and whether these are all of it.
  * One that is as it was at one of them ran there, also if it stood in another file.
  */
-function changedIn(root, commits, file, from = () => 0) {
-  const text = readFileSync(join(root, file), "utf8"), old = textsAt(root, commits, file);
+function changedIn(root, commits, file, from = () => 0, at) {
+  const read = name => at ? textsAt(root, [at], name)[0] : existsSync(join(root, name)) ? readFileSync(join(root, name), "utf8") : undefined;
+  const text = read(file), old = textsAt(root, commits, file);
   if (old.includes(text)) return { isAll: false, tests: [] };
   const before = old.flatMap(text => bodiesIn(file, text, from)), known = new Set(before.map(one => one.body));
   const has = (text, { call, body }) => text.includes(call) && bodiesIn(file, text, from).some(one => one.body === body);
   // One that still stands at its old place is a copy, and so new. In another folder the same words can name something else.
-  const isMoved = one => othersAt(root, commits, file).some(other => dirname(other.name) === dirname(file) && has(other.text, one)
-    && !(existsSync(join(root, other.name)) && has(readFileSync(join(root, other.name), "utf8"), one))
+  const isMoved = one => othersAt(root, commits, file, at).some(other => dirname(other.name) === dirname(file) && has(other.text, one)
+    && !has(read(other.name) ?? "", one)
     && importsOf(file, text, one.body) !== undefined && String(importsOf(file, text, one.body)) === String(importsOf(file, other.text, one.body)));
   const all = bodiesIn(file, text, from), tests = all.filter(one => !known.has(one.body)).flatMap((one) => {
     const same = before.filter(({ call }) => call === one.call);
@@ -217,6 +219,12 @@ function changedIn(root, commits, file, from = () => 0) {
   return { isAll: tests.length === all.length && (all.length !== 1 || !file.endsWith(".rs")), tests };
 }
 
+const rustStart = (file, isOnlyTests) => text => {
+  const at = TEST_MODULE.exec(text)?.index;
+  // Without such a module they stand at the end of the file.
+  return isOnlyTests ? 0 : at === undefined ? testsIn(file, text)[0]?.from ?? Infinity : text.slice(0, at).split("\n").length - 1;
+};
+
 /** The tests of Rust in a file that differ from each of these commits: `place` is what `rust-tests.mjs --only` needs, and all of a module has one of its own without `isEach`. */
 function changedInRust(root, packages, commits, file, isEach) {
   if (!file.endsWith(".rs") || !existsSync(join(root, file))) return [];
@@ -225,14 +233,9 @@ function changedInRust(root, packages, commits, file, isEach) {
   return packages.flatMap(one => one.targets).filter(hasTest).flatMap((target) => {
     const place = modulesOf(root, target.src_path).get(file);
     if (!place) return [];
-    const isOnlyTests = target.kind[0] === "test" || new RegExp(OF_TESTS).test(place.gates);
-    const start = (text) => {
-      const at = TEST_MODULE.exec(text)?.index;
-      // Without such a module they stand at the end of the file.
-      return isOnlyTests ? 0 : at === undefined ? testsIn(file, text)[0]?.from ?? Infinity : text.slice(0, at).split("\n").length - 1;
-    };
+    const isOnlyTests = target.kind[0] === "test" || TEST_GATE.test(place.gates);
     const source = relative(root, target.src_path), module = place.module && place.module + "::";
-    const changed = changedIn(root, commits, file, start);
+    const changed = changedIn(root, commits, file, rustStart(file, isOnlyTests));
     if (changed.isAll && !isEach) return [{ place: `${source} ${module}*` }];
     const lines = text.split("\n");
     return changed.tests.map(({ line, name, how }) => ({ how, place: `${source} ${module}${inside(text, lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0))}${name}` }));
@@ -288,6 +291,34 @@ const nameOfPage = (file) => {
 /** The page tests with the name of a changed part of the page. */
 export const testsOfPages = (root, files) => [...new Set(files.map(nameOfPage).filter(Boolean).map(name => join("web/tests/browser", name)))]
   .filter(file => existsSync(join(root, file)));
+
+/** Follow the worker's module gates in the proposed tree. Outside known product modules, count helpers from the first line. */
+function testOnlyAt(root, commit, file) {
+  const src = /^crates\/[^/]+\/src\//.exec(file)?.[0];
+  if (!src) return true;
+  const tree = treeOf(root, commit);
+  const sources = [...tree.keys()].filter(name => name.startsWith(src) && /^(lib|main|bin\/[^/]+(\/main)?)\.rs$/.test(name.slice(src.length)));
+  const places = sources.map(source => once(`${commit} modules ${source}`, () => modulesOf(".", source, {
+    exists: name => tree.has(name), read: name => textsAt(root, [commit], name)[0],
+  })).get(file)).filter(Boolean);
+  return !places.length || places.some(place => TEST_GATE.test(place.gates));
+}
+
+/** The judge reads blobs at the two pinned commits, without running Cargo or checking out the proposed code. */
+export function repeatsAt(root, base, commit) {
+  const before = treeOf(root, base), here = treeOf(root, commit), changed = new Set();
+  const files = [...new Set([...before.keys(), ...here.keys()])].filter(file => before.get(file) !== here.get(file));
+  for (const file of files) {
+    if (!here.has(file)) continue;
+    const page = /^web\/tests\/(browser|host|panel)\/.*\.spec\.ts$/.exec(file)?.[1];
+    if (!page && (!/^(journeys|crates)\/.*\.rs$/.test(file) || !TEST.test(textsAt(root, [commit], file)[0]))) continue;
+    const from = page ? undefined : rustStart(file, testOnlyAt(root, commit, file));
+    const { tests, isAll } = changedIn(root, [base], file, from, commit);
+    if (isAll || tests.length) changed.add(page ?? "rust");
+  }
+  const nearby = files.map(nameOfPage).some(name => name && here.has("web/tests/browser/" + name));
+  return { changed: [...changed].sort(), nearby };
+}
 
 /** The merges into this branch since `since`, by the head that each brought: the pull requests of a joint commit. */
 const joinedHeads = (root, since) => git(root, "log", "--first-parent", "--merges", "--format=%P", `${since}..HEAD`).split("\n").filter(Boolean).map(line => line.split(" ")[1]);

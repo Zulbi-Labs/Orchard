@@ -1,7 +1,7 @@
 import type { Artifact, InputValue } from "../api/types.ts";
 import { possible, starts } from "./kinds.ts";
 
-// What the page and the panel of a kind say to each other: a small part of MCP Apps 2026-01-26, and two words of
+// What the page and the panel of an artifact type say to each other: a small part of MCP Apps 2026-01-26, and two words of
 // Orchard's own. contracts/artifact has the list. Everything that a panel says is a stranger's, so nothing in here
 // decides: it only says what the page is asked for.
 

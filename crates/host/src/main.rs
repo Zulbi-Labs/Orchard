@@ -62,8 +62,8 @@ Usage:
   orchard check-bundle <folder>
       Say whether a private bundle fits this Orchard. Changes and starts nothing.
 
-  orchard check-kind <folder>
-      Say whether a kind of artifact fits this Orchard, and play its recorded cases. Starts its
+  orchard check-artifact-type <folder>
+      Say whether an artifact type fits this Orchard, and play its recorded cases. Starts its
       program, but needs no running Orchard, no account and no network.
 
   orchard mcp --run <file>
@@ -90,7 +90,14 @@ fn asks_for_help(word: &str) -> bool {
 
 fn main() -> ExitCode {
     let mut args = env::args().skip(1).peekable();
-    let command = args.next();
+    let command = args.next().map(|word| {
+        if word == "check-kind" {
+            eprintln!("Use orchard check-artifact-type instead of orchard check-kind.");
+            "check-artifact-type".into()
+        } else {
+            word
+        }
+    });
     // Only for the commands that people type. The others pass on what follows as it is.
     let help = matches!(
         command.as_deref(),
@@ -100,7 +107,7 @@ fn main() -> ExitCode {
                 | "go-back"
                 | "account"
                 | "check-bundle"
-                | "check-kind"
+                | "check-artifact-type"
                 | "mcp"
                 | "token"
         )
@@ -115,7 +122,7 @@ fn main() -> ExitCode {
         Some("go-back") => go_back(args),
         Some("account") => account(args),
         Some("check-bundle") => check_bundle(args),
-        Some("check-kind") => check_kind(args),
+        Some("check-artifact-type") => check_kind(args),
         Some("mcp") => mcp(args),
         Some("token") => token(args),
         // Orchard starts these itself.
@@ -158,7 +165,7 @@ enum Stop {
     HalfBack(String, String),
     /// About a bundle alone. Orchard itself can run.
     Misfit(String),
-    /// About a kind alone.
+    /// About an artifact type alone.
     KindMisfit(Vec<Misfit>),
 }
 
@@ -177,7 +184,7 @@ impl fmt::Display for Stop {
             ),
             Self::Misfit(why) => write!(f, "The bundle does not fit. {why}"),
             Self::KindMisfit(all) => {
-                f.write_str("The kind does not fit.")?;
+                f.write_str("The artifact type does not fit.")?;
                 let mut each = all.iter();
                 each.try_for_each(|one| write!(f, "\n\n{}: {}", one.place, one.why))
             }
@@ -366,7 +373,7 @@ async fn host(
         bundles: serve.bundles.clone(),
         own_pack: own.join("packs/orchard"),
         run_checks: own.join("extensions/run-checks"),
-        own_kinds: demo.map_or_else(|| own.join("kinds"), Demo::own_kinds),
+        own_kinds: demo.map_or_else(|| own.join("artifact-types"), Demo::own_kinds),
         path,
         stand_in: serve.stand_in.clone(),
         demo: demo.map(|demo| demo.folder().into()),
@@ -632,7 +639,7 @@ took back since. The older Orchard asks you again, as far as it has these:
   - a Lead that starts by itself
   - accounts that start work by themselves, and their budget
   - people whose comments go to an agent
-  - kinds, with what you set differently there, and plugins with their accounts
+  - artifact types, with what you set differently there, and plugins with their accounts
   - connected tools: connect each of them again
   - flags that open step by step. Whoever has one keeps it, and nobody watches its numbers or turns it off \
 until you say yes to it again. Look at each open flag now
@@ -748,12 +755,19 @@ fn check_bundle(mut args: impl Iterator<Item = String>) -> Result<(), Stop> {
 
 fn check_kind(mut args: impl Iterator<Item = String>) -> Result<(), Stop> {
     let (Some(folder), None) = (args.next(), args.next()) else {
-        let why = "`orchard check-kind` needs the folder of one kind.";
+        let why = "`orchard check-artifact-type` needs the folder of one artifact type.";
         return Err(Stop::Usage(why.into()));
     };
     let mut number = [0; 8];
     getrandom::fill(&mut number).map_err(|error| Stop::Failed(error.to_string()))?;
-    let name = format!("orchard-kind-{:016x}", u64::from_ne_bytes(number));
+    let source = std::path::Path::new(&folder);
+    if source.join("kind.json").exists() {
+        eprintln!("Rename kind.json to artifact-type.json.");
+    }
+    if source.parent().is_some_and(|root| root.ends_with("kinds")) {
+        eprintln!("Move this folder from kinds to artifact-types.");
+    }
+    let name = format!("orchard-artifact-type-{:016x}", u64::from_ne_bytes(number));
     let work = env::temp_dir().join(name);
     let mut private = std::fs::DirBuilder::new();
     private.mode(0o700).create(&work)?;

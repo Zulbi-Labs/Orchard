@@ -2,7 +2,7 @@
 //! two taps that send it. The runner does the sending. See decision 014.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     env,
     fmt::Write as _,
     path::PathBuf,
@@ -56,6 +56,28 @@ use crate::types::{
     WishToSend,
 };
 
+/// Two windows can send the same change. A refusal or replay ends only its own attempt.
+#[derive(Clone, Default)]
+pub(super) struct Accepting(HashMap<String, usize>);
+
+impl Accepting {
+    pub(super) fn begin(&mut self, change: &str) {
+        *self.0.entry(change.to_owned()).or_default() += 1;
+    }
+
+    pub(super) fn end(&mut self, change: &str) {
+        let count = self.0.get_mut(change).expect("the attempt began");
+        *count -= 1;
+        if *count == 0 {
+            self.0.remove(change);
+        }
+    }
+
+    pub(super) fn contains(&self, change: &str) -> bool {
+        self.0.contains_key(change)
+    }
+}
+
 /// What Orchard writes below the words of somebody else, too.
 pub(super) fn signed(credit: &str) -> String {
     format!("{credit}.\n")
@@ -95,14 +117,14 @@ pub(super) fn address(host: &str, repository: &str, number: i64) -> String {
     format!("https://{host}/{repository}/pull/{number}")
 }
 
-/// Whose artifact a new pull request there becomes, and how that kind opens it, if it does.
+/// Whose artifact a new pull request there becomes, and how that artifact type opens it, if it does.
 pub(super) struct New {
     pub known: Arc<Known>,
     pub creates: Option<Effective>,
 }
 
-/// The one that the owner chose opens it, or the only kind that can, or `gh`. If the owner hid it at the
-/// kind, nobody else does it by themselves: what they forbid there could be just that.
+/// The one that the owner chose opens it, or the only artifact type that can, or `gh`. If the owner hid it at the
+/// artifact type, nobody else does it by themselves: what they forbid there could be just that.
 pub(super) fn becomes(all: &AllKinds, to: &UpstreamView) -> Reply<Option<New>> {
     let place = place_of_kinds(&to.host, &to.repository);
     let address = address(&to.host, &to.repository, 1);
@@ -154,7 +176,7 @@ pub(super) fn needs_merge(fields: &Values) -> bool {
             .all(|name| fields.get(*name) != Some(&Value::YesNo(true)))
 }
 
-/// How this kind opens one there now, or why it does not.
+/// How this artifact type opens one there now, or why it does not.
 fn opening(known: &Known, place: &str) -> Reply<Effective> {
     known.opens_at(place).map_err(|why| or_gh(&why))
 }
@@ -164,7 +186,7 @@ pub(super) fn titled(what: &NewSending) -> &String {
     what.request_title.as_ref().unwrap_or(&what.title)
 }
 
-/// What is sent, as the kind gets it.
+/// What is sent, as the artifact type gets it.
 fn input_of(what: &NewSending) -> Values {
     Values::from([
         ("title".into(), Value::Text(titled(what).clone())),
@@ -775,6 +797,7 @@ struct Earlier<'a> {
     id: &'a str,
     number: i64,
     what: &'a NewSending,
+    accepted: Option<&'a str>,
     named: Option<&'a String>,
     artifact: Option<&'a String>,
     as_sent: bool,
@@ -832,13 +855,18 @@ impl Earlier<'_> {
     fn speaks_against(&self, result: &str, to: &UpstreamView) -> Option<String> {
         let Self { number, what, .. } = self;
         let (branch, repository) = (&what.branch, &what.repository);
-        let same = what.result == result;
+        // A draft can be sent before there is an accepted result.
+        let same = self.accepted == Some(result) || what.result == result;
         let same_place =
             (&what.host, repository, &what.base) == (&to.host, &to.repository, &to.branch);
         Some(match self.stood {
             Stood::Open if same => {
                 format!("Pull request #{number} was opened for this result already.")
             }
+            Stood::Merged if same && !self.as_sent => format!(
+                "Pull request #{number} was merged after its branch changed. Check whether your work is in {}.",
+                what.base
+            ),
             Stood::Merged if same => format!(
                 "Pull request #{number} was merged with this result, so there is nothing to send. \
                  If Orchard does not find your work in {}, say it by hand.",
@@ -1491,7 +1519,7 @@ impl Orchard {
         let (owner, task, phase) = (owner.to_owned(), task.to_owned(), phase.to_owned());
         self.to_the_end(|orchard| async move {
             // A right to open must not send it first, without the words that the owner saw.
-            lock(&orchard.accepting).insert(change.clone());
+            Arc::make_mut(&mut lock(&orchard.accepting)).begin(&change);
             let done = async {
                 let how = super::owner::Acceptance::Send {
                     draft: send.draft.unwrap_or_default(),
@@ -1503,7 +1531,7 @@ impl Orchard {
                 sent.map_err(accepted)
             };
             let done = done.await;
-            lock(&orchard.accepting).remove(&change);
+            Arc::make_mut(&mut lock(&orchard.accepting)).end(&change);
             done
         })
         .await
@@ -1785,7 +1813,7 @@ impl Orchard {
         )))
     }
 
-    /// GitHub itself refuses a second pull request to `gh`, but a kind can do anything with a second
+    /// GitHub itself refuses a second pull request to `gh`, but an artifact type can do anything with a second
     /// question. So it gets none while the first one can still have opened something.
     async fn may_ask_again(&self, view: &TaskView, one: &SendingView) -> Reply<()> {
         if one.what.opens.is_none() || one.there.request.is_some() {
@@ -1830,11 +1858,23 @@ impl Orchard {
     /// The one that was opened for the task last, with how it stands now. An old answer is not
     /// enough, because a pull request can be merged at any moment.
     async fn opened_before<'a>(&self, one: &'a SendingView) -> Reply<Option<Earlier<'a>>> {
-        let (id, number, what, named, artifact) = match (&one.state, &one.before) {
-            (SendingState::Opened { number, .. }, _) => {
-                (&one.id, *number, &one.what, &one.named, &one.artifact)
-            }
-            (_, Some(it)) => (&it.id, it.number, &it.what, &it.named, &it.artifact),
+        let (id, number, what, accepted, named, artifact) = match (&one.state, &one.before) {
+            (SendingState::Opened { number, .. }, _) => (
+                &one.id,
+                *number,
+                &one.what,
+                &one.accepted,
+                &one.named,
+                &one.artifact,
+            ),
+            (_, Some(it)) => (
+                &it.id,
+                it.number,
+                &it.what,
+                &it.accepted,
+                &it.named,
+                &it.artifact,
+            ),
             (_, None) => return Ok(None),
         };
         let request = self.request(what)?;
@@ -1854,6 +1894,7 @@ impl Orchard {
             return Ok(None);
         };
         Ok(Some(Earlier {
+            accepted: accepted.as_deref(),
             id,
             number,
             what,
@@ -2004,26 +2045,32 @@ impl Orchard {
             return Ok(all);
         }
         let ids: Vec<_> = changes.iter().map(|(task, _)| &*task.id).collect();
-        // Before what was sent. The other way round, one that goes out in between is in neither, and
-        // the owner would be asked for what they just did.
-        let accepting = lock(&self.accepting).clone();
-        let due = self.store.to_create(SPACE).await?;
-        fault::point("way read");
-        let sent = self.store.sendings_of(SPACE, &ids).await?;
+        // An owner can accept and send between these reads. Compare snapshots by identity:
+        // even a tap that began and ended while we read the store leaves a different Arc.
+        let (accepting, sent) = loop {
+            let accepting = Arc::clone(&lock(&self.accepting));
+            fault::point("way read");
+            let sent = self.store.sendings_of(SPACE, &ids).await?;
+            if Arc::ptr_eq(&accepting, &lock(&self.accepting)) {
+                break (accepting, sent);
+            }
+        };
         let projects = self.store.projects(SPACE).await?;
         let noes = self.store.noes_to_wishes(SPACE).await?;
         let requests: Vec<_> = linked.pull_requests().collect();
         let ids: Vec<_> = requests.iter().map(|one| one.id.as_str()).collect();
         let by_hand = self.store.linked_changes(SPACE, &ids).await?;
         for (task, change) in changes {
-            let Some(result) = show::last_result(task, change) else {
+            // Review can be reopened after the inbox was read. Only ask about work that
+            // was still accepted when we read what was sent.
+            let Some(result) = sent.accepted.get(change).map(String::as_str) else {
                 continue;
             };
-            let mut last = sent.get(&task.id).into_iter().flatten();
+            let mut last = sent.by_task.get(&task.id).into_iter().flatten();
             let last = last.find(|one| one.line == *change);
             let project = projects.iter().find(|one| one.id == task.project);
             // What another change sent takes this one no further.
-            let own = sent.get(&task.id).into_iter().flatten();
+            let own = sent.by_task.get(&task.id).into_iter().flatten();
             let own: Vec<_> = own.filter_map(|one| one.artifact.as_ref()).collect();
             let words = task.plan.words.iter().rev();
             let mut by_owner = words.filter(|word| {
@@ -2071,7 +2118,8 @@ impl Orchard {
                 opens_itself: accepting.contains(change)
                     || match (
                         project,
-                        due.iter()
+                        sent.due
+                            .iter()
                             .find(|one| super::may_create::covers(one, change)),
                     ) {
                         (Some(project), Some(one)) => self.opening(one, project).await?.is_some(),
@@ -2097,7 +2145,7 @@ impl Orchard {
                     Some(project) if is_base(project, &one.what.base) => &one.what.base,
                     _ => "the project's base branch",
                 },
-                newest: one.what.result == result,
+                newest: one.accepted.as_deref() == Some(result),
                 let_be: one.let_be,
             });
             all.insert(change.clone(), show::after_yes(last, way));
@@ -2161,7 +2209,7 @@ impl Orchard {
     pub(super) fn go_on_sending(&self, project: String, one: SendingView) {
         self.changed();
         self.spawn(|orchard| async move {
-            // Only what a right sends is bound to an account. For the owner's own tap `gh` and the kind
+            // Only what a right sends is bound to an account. For the owner's own tap `gh` and the artifact type
             // sign in as they do otherwise.
             let held = match &one.allowed {
                 Some(_) => orchard.hold(&project, &one).await.map(Some),
@@ -2210,7 +2258,7 @@ impl Orchard {
         });
     }
 
-    /// The kind that opens a new one and what its program needs to know, or `None` for `gh`. Refused if
+    /// The artifact type that opens a new one and what its program needs to know, or `None` for `gh`. Refused if
     /// anything of that is not as the owner agreed to it any more.
     pub(super) async fn opener(
         &self,
@@ -2234,7 +2282,7 @@ impl Orchard {
         let now = opening(&known, &place)?;
         if what.shown.as_ref() != Some(&known.shown(&now)) {
             return Err(outdated(&format!(
-                "How the kind {} opens it has changed since you sent this. Send it anew.",
+                "How the artifact type {} opens it has changed since you sent this. Send it anew.",
                 known.kind.title
             )));
         }
@@ -2242,7 +2290,7 @@ impl Orchard {
         Ok(Some((known, settings)))
     }
 
-    /// Orchard has pushed the commit. The kind gets no more than where it is and what the owner wrote.
+    /// Orchard has pushed the commit. The artifact type gets no more than where it is and what the owner wrote.
     async fn open_through(
         &self,
         known: &Arc<Known>,
@@ -2350,7 +2398,7 @@ impl Orchard {
         Ok(())
     }
 
-    /// Whether one of these kinds found it.
+    /// Whether one of these artifact types found it.
     async fn link_to_task(
         &self,
         kinds: &[&Arc<Known>],
@@ -2364,9 +2412,12 @@ impl Orchard {
             let Ok(Ok(Find::Found(one))) = said.await else {
                 continue;
             };
-            // Orchard looked at this address, and at nothing else that a kind may name.
+            // Orchard looked at this address, and at nothing else that an artifact type may name.
             if !(one.link.as_ref()).is_some_and(|link| link.eq_ignore_ascii_case(&address)) {
-                eprintln!("The kind {} found something else.", known.kind.name);
+                eprintln!(
+                    "The artifact type {} found something else.",
+                    known.kind.name
+                );
                 continue;
             }
             // What the owner sent named the rules of this place, whatever it is called since.
@@ -2387,7 +2438,7 @@ impl Orchard {
                 LinkedSending::Over => {}
                 LinkedSending::Another => {
                     eprintln!(
-                        "The kind {} says that {address} is {}, and that one has another address.",
+                        "The artifact type {} says that {address} is {}, and that one has another address.",
                         known.kind.name, one.id
                     );
                     continue;

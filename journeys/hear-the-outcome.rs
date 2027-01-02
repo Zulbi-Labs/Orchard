@@ -1,7 +1,7 @@
 // Guards rights, tap, data: an action is asked for again only as the owner allowed
 // Runs with: none
 // In Orchard: yes
-//! An action that only asks a bot for something, through the real Host with the kind of a stranger.
+//! An action that only asks a bot for something, through the real Host with the artifact type of a stranger.
 //! It never reads as done before it happened, and it goes on without an agent and after a stop. The
 //! bot is a stand-in that writes into the file, and hours pass by moving what the data says.
 
@@ -20,7 +20,7 @@ const JOB: &str = "bot/off";
 /// A switch that a bot turns off when somebody leaves a wish in the file.
 fn with_a_bot() -> Outside {
     let outside = Outside::new();
-    outside.rewrite("kind.json", |text| {
+    outside.rewrite("artifact-type.json", |text| {
         let mut kind: Value = serde_json::from_str(&text).unwrap();
         kind["fields"]
             .as_array_mut()
@@ -275,6 +275,20 @@ fn a_rule_asks_again_by_itself_also_after_a_stop_and_never_says_done_too_early()
     assert!(now["actions"][0]["request"]["nextAt"].is_string(), "{now}");
     let rests = &now["rules"][0]["rests"];
     assert_eq!(rests, "It failed. The next try comes after a pause.");
+    let project = format!("/api/projects/{}", desk.project);
+    let pause = format!("{project}/pause");
+    desk.host.tap(&pause, &json!({"newest":0}));
+    let page = desk.host.get(&pause);
+    assert_eq!(page["actions"][0]["taskId"], desk.task, "{page}");
+    assert!(
+        text(&page["actions"][0]["says"]).contains("next try"),
+        "{page}"
+    );
+    assert_eq!(desk.wishes(), 0);
+    desk.host.tap(
+        &format!("{project}/go-on"),
+        &json!({"pause":page["newest"],"starts":[]}),
+    );
 
     // Nobody looks by hand from here on.
     desk.pause_over();
@@ -632,7 +646,7 @@ fn an_agent_reads_that_it_was_only_asked_for_and_hears_why_it_failed() {
 }
 
 /// A made-up company turns it off with a line that its bot reads. The job of the bot tells how that
-/// went, and nothing of it is known to the kind.
+/// went, and nothing of it is known to the artifact type.
 #[test]
 fn a_line_for_a_bot_stands_in_and_the_job_of_the_bot_tells_how_it_went() {
     let outside = with_a_bot();
@@ -804,7 +818,7 @@ fn a_job_is_followed_at_the_version_that_it_was_asked_for() {
 #[test]
 fn a_kill_at_any_point_never_asks_twice_for_one_try() {
     let dies_at = |point| move |place: &Place| Orchard::start_and_die_at(place, Some(point));
-    let desk = Desk::open(with_a_bot(), dies_at("a kind did it"));
+    let desk = Desk::open(with_a_bot(), dies_at("an artifact type did it"));
     desk.host
         .tap(&desk.rules(), &desk.rule(json!({"when": "tested"})));
     desk.passes();
@@ -876,7 +890,7 @@ fn two_taps_and_a_rule_at_once_leave_one_wish() {
     desk.stop();
 }
 
-/// The kind calls it a request, and the owner only gives it more time.
+/// The artifact type calls it a request, and the owner only gives it more time.
 #[test]
 fn a_request_of_the_kind_holds_later_commits_whatever_the_owner_says_about_its_end() {
     let holds = |action: Value, name: &str| {

@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { PARTS, isDivided, kindOf, readPart, secondsOfStep, share } from "../divide.mjs";
 import { EACH, GROUP, GROUPS, LINUX, MACS, OF_A_CHECK, PLACES, SINGLES, WHOLES as TRIES } from "../places.mjs";
 import { TRUNK } from "../trunk.mjs";
+import { EVERY_KIND } from "../what-to-check.mjs";
 import { AT_GITHUB, coveredBy, hasRepeated, WHOLES } from "../what-ran.mjs";
 import { forCheck, gaps, PAGE, partsOf, queueResult, result } from "./parts.mjs";
 
@@ -27,7 +28,7 @@ function good(its = plan) {
   const { build, behind, alone } = partsOf(its), everyStep = its.steps.map(one => one.name);
   return [...build, ...behind, ...alone].map((text) => {
     const part = readPart(text), names = its.steps.filter(step => step.kind === part.kind && (part.at === 1 || isDivided(step.name))).map(step => step.name);
-    return { commit: SHA, since: OLD, division: its.division, part: text, what: "the quick check", everyStep, guarded: its.guarded, leftOut: ["Contracts"], isStopped: false, late: [], repeated: { all: ["a", "b"], missed: [] },
+    return { commit: SHA, since: OLD, division: its.division, repeatInputs: its.repeatInputs, part: text, what: "the quick check", everyStep, guarded: its.guarded, leftOut: ["Contracts"], isStopped: false, late: [], repeated: { all: ["a", "b"], missed: [] },
       steps: names.map((name) => {
         const all = isDivided(name) ? TESTS : undefined, ran = all && share(all, part, { keyOf: one => one, secondsOf: () => 1 }).flatMap(key => Array(Number(/, (\d+) times$/.exec(name)?.[1] ?? 1)).fill(key));
         return { name, is: "pass", took: "   1.0 s", command: "x", said: all ? said.rust(ran.length) : said.other, isRepeat: Boolean(its.steps.find(step => step.name === name).isRepeat), ...(all && { share: { all, ran, late: [], untried: [] } }) };
@@ -328,10 +329,10 @@ test("exactly one of the two workflows checks a pull request, and a push gets bo
   }
   // Groups count for the whole repository, and check.yml takes its own before GitHub skips its job.
   assert.match(flow, /^ {2}group: github-\$\{\{ /m);
-  // Of trunk one goes on to its end, and only the newest waits. A pull request has a group of its own.
+  // Each push keeps its run, even with two other merges waiting.
   const [, group] = /^ {2}group: github-\$\{\{ (.+) \}\}$/m.exec(flow), [, cancels] = /^ {2}cancel-in-progress: \$\{\{ (.+) \}\}$/m.exec(flow);
   const of = (text, github) => new Function("github", `return ${text}`)({ ...github, event: { merge_group: {}, ...github.event } });
-  for (const [github, name, isCut] of [[{ event_name: "push", ref_name: TRUNK, event: {} }, TRUNK, false], [{ event_name: "pull_request", ref_name: "7/merge", run_id: 1, event: { action: "synchronize", number: 7 } }, 7, true]]) assert.deepEqual([of(group, github), of(cancels, github)], [name, isCut]);
+  for (const [github, name, isCut] of [[{ event_name: "push", ref_name: TRUNK, run_id: 42, event: {} }, 42, false], [{ event_name: "pull_request", ref_name: "7/merge", run_id: 1, event: { action: "synchronize", number: 7 } }, 7, true]]) assert.deepEqual([of(group, github), of(cancels, github)], [name, isCut]);
   assert.doesNotMatch(own, /^ {2}group: github-/m);
 });
 
@@ -367,7 +368,7 @@ test("a stranger reaches none of the owner's computers, no secret and no command
   assert.doesNotMatch(flow, /head\.ref|head_ref|\.title|\.body|label\.name(?! != 'check')/);
 });
 
-test("the only actions are GitHub's own, each by its full commit, and nothing is kept for another check", () => {
+test("the only actions are GitHub's own, each by its full commit", () => {
   const used = [...flow.matchAll(/^ +(?:- )?uses: (?!\*)(?:&\w+ )?(\S+)/gm)].map(([, name]) => name);
   assert.equal(used.length, flow.match(/\buses: (?!\*)/g).length);
   for (const one of used) assert.match(one, /^actions\/(upload|download)-artifact@[0-9a-f]{40}$/);
@@ -389,6 +390,7 @@ function asJob(command, { event, parent, division, args = [], sees = () => {}, m
     told.forEach((one, number) => writeFileSync(at(`told/${number}.json`), JSON.stringify(one)));
     if (unreadable) writeFileSync(at(unreadable + "/cut.json"), '{"steps":[');
     const { status, stdout, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL(command === "report" ? "whole.mjs" : "parts.mjs", here)), command, ...args], { encoding: "utf8", env: { PATH: `${folder}:/usr/bin:/bin`, HOME: folder, SHA, BASE: parent, DIVISION: division,
+      JOBS: JSON.stringify(Object.fromEntries(["announce", "plan", "build", "behind", "alone"].map(name => [name, { result: "success" }]))),
       ...(command === "report" && { BASE: OLD, MAC: String(mac), COMMIT: SHA }), RUNNER_TEMP: folder, GITHUB_REPOSITORY: "a/b", GITHUB_EVENT_PATH: at("event.json"), GITHUB_OUTPUT: at("output"), GITHUB_STEP_SUMMARY: at("summary"), GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "1" } });
     sees(at);
     return { status, said: stdout + stderr, asked: read("asked").split("\n"), output: read("output"), summary: read("summary") };
@@ -404,7 +406,7 @@ test("a run that is started again counts nothing that an earlier attempt of it s
   const names = step => [...step.matchAll(/^ {10}(?:name|pattern): (.+)$/gm)].map(([, name]) => name), all = Object.keys(jobs).flatMap(job => stepsOf(job).flatMap(names));
   const said = (name, attempt, job) => name.replace("${{ inputs.round }}", "first").replace("${{ github.run_attempt }}", attempt).replace("${{ github.job }}", job).replace("${{ strategy.job-index }}", "1");
   const kept = attempt => ["plan", "build", "behind", "alone"].flatMap(job => stepsOf(job).filter(step => /uses: (&upload actions\/upload|\*upload)/.test(step)).flatMap(names).map(name => said(name, attempt, job)));
-  assert.deepEqual(kept(2), ["told-first-2-plan", "built-first-2", "told-first-2-build-1", "told-first-2-behind-1", "failed-first-2-behind-1", "told-first-2-alone-1", "failed-first-2-alone-1"]);
+  assert.deepEqual(kept(2), ["told-first-2-plan", "built-first-2", "told-first-2-build-1", "rust-${{ steps.seed.outputs.key }}-${{ github.sha }}-2", "told-first-2-behind-1", "failed-first-2-behind-1", "told-first-2-alone-1", "failed-first-2-alone-1"]);
   const [wanted] = names(stepsOf("result").find(step => step.includes("download-artifact"))), [built] = names(stepsOf("behind").find(step => step.includes("download-artifact")));
   for (const [attempt, others] of [[1, [2, 11, 12]], [2, [1, 12, 21]], [11, [1, 2, 111]]]) {
     assert(kept(attempt).includes(said(built, attempt)));
@@ -412,7 +414,7 @@ test("a run that is started again counts nothing that an earlier attempt of it s
     assert.equal(kept(attempt).filter(isRead).length, 4, "all that its own parts say");
     assert.deepEqual(others.flatMap(kept).filter(one => isRead(one) || one === said(built, attempt)), []);
   }
-  assert.equal(all.length, 11);
+  assert.equal(all.length, 12);
   assert.equal(stepsOf("chance").filter(step => names(step).includes(wanted)).length, 1);
   // Then the plan of the first attempt is not there either, and the check has no result.
   assert.match(asJob("join", { event: pullOf(OWN), told: good(), its: null }).said, /^No result: nobody planned this check\. If only some jobs were started again, start all of them\.$/m);
@@ -440,8 +442,14 @@ test("an unreadable report cannot hide a failure or complete a passing check", (
   assert.match(red.said, /unreadable/);
 });
 
+const fullSteps = ["Web: build the page", "Repository", "Format", "Rust: build the tests", "Rust: the tests", "Rust: build the Host for the page",
+  "Rust: Orchard as a service", "Browser: test:host", "Browser: test:browser", "Browser: test:panel", "Rust: lint", "Rust: in the documentation",
+  "Script: choice", "Script: merge", "Script: Rust tests", "Script: try", "Script: callers", "Script: tidy", "Skill pack", "Contracts", "Web",
+  ...EVERY_KIND.map(name => "Kind: " + name)];
+
 test("all of trunk gets a status of its own name, so that it never replaces what the owner's computer said", () => {
-  const its = { ...plan, since: SHA, guarded: [] }, told = good(its).map(one => ({ ...one, since: SHA, what: "the whole", failures: [], unnamed: [] }));
+  const its = { commit: SHA, since: SHA, division: "ordinary", guarded: [], steps: fullSteps.map(name => ({ name, kind: kindOf(name), seconds: 1 })) };
+  const told = good(its).map(one => ({ ...one, since: SHA, what: "the whole", leftOut: [], failures: [], unnamed: [] }));
   const passed = asJob("join", { event: PUSH, told, its });
   assert.deepEqual([passed.status, passed.asked.filter(one => /^(state|context)=/.test(one)), passed.output], [0, [`context=${AT_GITHUB}`, "state=success"], "said=yes\nchance=no\n"], passed.said);
   // For names.mjs. The check of a pull request compares nothing.
@@ -550,8 +558,10 @@ test("in both workflows the pictures come behind the result, take little time an
     lines(steps[at + 3], "if: ${{ !cancelled() && steps.kept.outputs.folder != '' }}", "  path: ${{ steps.kept.outputs.folder }}", "  if-no-files-found: ignore", "  retention-days: 7");
     assert.match(steps[at + 1], /^ {8}if: always\(\)$/m);
   }
-  // Only these two may fail without a word, or a part that broke would look fine.
-  assert.equal(flow.match(/continue-on-error/g).length, 2);
+  // Only the pictures and the optional Rust cache may fail without losing the check.
+  assert.deepEqual(stepsOf("build").filter(step => step.includes("continue-on-error")).map(step => step.split("\n")[0]),
+    ["name: Read the Rust cache", "name: Remove workspace products before saving", "name: Save the Rust cache"]);
+  assert.equal(flow.match(/continue-on-error/g).length, 5);
   const own = readFileSync(new URL("../../.github/workflows/check.yml", import.meta.url), "utf8"), steps = own.slice(own.lastIndexOf("    steps:\n")).split(/^ {6}- /m).slice(1);
   assert.deepEqual(steps.slice(-3).map(step => /^name: (.+)$/m.exec(step)[1]), ["Check", "Result", "Pictures and traces of failed page tests"]);
   // Where fetching failed, an earlier commit can still stand on this computer. The step that fetches is skipped if there is nothing to check.
@@ -657,7 +667,7 @@ test("a computer that reaches nothing for a while tries each download again for 
  * The whole ready.sh, in which every program is a stand-in that writes down how it was asked. PATH has nothing else, so nothing here can
  * change this computer. `fails` is what never works, `waits` what ends only after something else began.
  */
-function makesReady(words, { fails, waits = [], free = 85e6, computer = "Linux x86_64" } = {}) {
+function makesReady(words, { fails, waits = [], free = 85e6, job, computer = "Linux x86_64" } = {}) {
   const home = mkdtempSync(path(tmpdir(), "ready-")), bin = path(home, "stand-ins"), asked = path(home, "asked");
   try {
     mkdirSync(bin);
@@ -687,7 +697,7 @@ esac
 `;
     for (const name of ["uname", "df", "shasum", "curl", "sudo", "sleep", "loginctl", "id", "timeout"]) writeFileSync(path(bin, name), stands, { mode: 0o755 });
     const env = { PATH: bin, HOME: home, USER: "somebody", RUNNER_ENVIRONMENT: "github-hosted", GITHUB_TOKEN: "secret", GITHUB_PATH: path(home, "path"), GITHUB_ENV: path(home, "env"),
-      ASKED: asked, FAILS: fails ?? "", ONE: waits[0] ?? "", AFTER: waits[1] ?? "", FREE: String(free), COMPUTER: computer };
+      GITHUB_JOB: job, ASKED: asked, FAILS: fails ?? "", ONE: waits[0] ?? "", AFTER: waits[1] ?? "", FREE: String(free), COMPUTER: computer };
     const { status, stdout: said, stderr } = spawnSync("/bin/bash", [fileURLToPath(new URL("ready.sh", import.meta.url)), ...words], { cwd: home, env, encoding: "utf8", timeout: 60_000 });
     return { status, said, stderr, asked: readFileSync(asked, "utf8").trimEnd().split("\n"), env: existsSync(env.GITHUB_ENV) ? readFileSync(env.GITHUB_ENV, "utf8") : "" };
   } finally {
@@ -719,6 +729,13 @@ test("each job gets the tools that it needs, and only mise has the token", () =>
     assert.match(env, words[0] === "web" ? /^MISE_EXEC_AUTO_INSTALL=false\n$/ : words[1] === "service" ? /^XDG_RUNTIME_DIR=\/run\/user\/\d*\n$/ : /^$/);
     assert.deepEqual(asked.filter(line => line.startsWith("token ") !== /^(token )?mise install\b/.test(line)), []);
   }
+});
+
+test("a browser try builds the contract even without a room", () => {
+  const { status, asked } = makesReady(["web"], { job: "try" });
+  assert.equal(status, 0);
+  assert(has(asked, TOOLCHAIN) && has(asked, NODE) && !has(asked, "sudo"));
+  assert.notEqual(makesReady(["web"], { job: "try", fails: "^mise install rust" }).status, 0);
 });
 
 test("a Mac of GitHub gets its own mise and nothing of Linux, and any other computer nothing", () => {
@@ -804,28 +821,28 @@ test("ready.sh changes no computer that stays", () => {
 });
 
 function wholePlan(division) {
-  const names = [...NAMES, "Contracts", "Browser: test:browser", "Browser: test:browser, 10 times"];
-  return { ...plan, division, steps: names.map(name => ({ name, kind: name === "Contracts" && division === "pages-10" ? "small" : kindOf(name), seconds: 1 })) };
+  const names = [...fullSteps, AGAIN, "Browser: test:browser, 10 times"];
+  return { ...plan, division, repeatInputs: { changed: ["browser", "rust"], nearby: false }, steps: names.map(name => ({ name, kind: name === "Contracts" && division === "pages-10" ? "small" : kindOf(name), seconds: 1 })) };
 }
 
 test("the queue accepts only a whole group with every guard reported and twenty real passes per failure", () => {
-  const its = wholePlan("group");
+  const its = wholePlan("group"), rustTests = "Rust: the tests";
   const all = () => good(its).map(one => ({ ...one, what: "the whole", failures: [], unnamed: [] }));
   const decide = told => queueResult({ plan: its, division: "group", told, commit: SHA, base: OLD, seconds: 60 });
   const red = (...failures) => {
     const told = all(), rust = told.find(one => one.part === "rust:1/12");
-    rust.steps.find(step => step.name === RUST).is = "FAIL";
+    rust.steps.find(step => step.name === rustTests).is = "FAIL";
     rust.failures.push(...failures);
     return told;
   };
-  const one = failed("a_guard", { tries: { of: 20, passed: 20 } });
+  const one = failed("a_guard", { step: rustTests, tries: { of: 20, passed: 20 } });
   assert.deepEqual(decide(all()).guarded, ["data", "rights", "start"]);
   const less = all();
-  stepOf(less, "rust:2/12", RUST).share.untried.push("sandbox a_run_stays_inside");
+  stepOf(less, "rust:2/12", rustTests).share.untried.push("sandbox a_run_stays_inside");
   assert.deepEqual(decide(less).guarded, ["data", "rights"]);
   for (const missing of ["claude_commands a_guard", "long_answers a_long_brief", "conversations reads", "words_to_claude a_word", "words_to_codex a_word"]) {
     const skipped = all();
-    stepOf(skipped, "rust:2/12", RUST).share.untried.push(missing);
+    stepOf(skipped, "rust:2/12", rustTests).share.untried.push(missing);
     assert.equal(decide(skipped).state, "error");
     assert(decide(skipped).title.includes(missing));
   }
@@ -843,7 +860,7 @@ test("the queue accepts only a whole group with every guard reported and twenty 
   assert.equal(decide(red(one, one)).state, "failure");
   assert.equal(decide(red(one).slice(1)).state, "failure");
   assert.equal(decide(all().slice(1)).state, "error");
-  for (const how of [told => delete stepOf(told, "rust:1/12", RUST).share, told => told[1].what = "the quick check", told => told[0].steps[0].is = "not run", told => told[0].unnamed.push({ name: "Format", tests: [] })]) {
+  for (const how of [told => delete stepOf(told, "rust:1/12", rustTests).share, told => told[1].what = "the quick check", told => told[0].steps[0].is = "not run", told => told[0].unnamed.push({ name: "Format", tests: [] })]) {
     const bad = red(one);
     how(bad);
     assert.notEqual(decide(bad).state, "success");
@@ -893,11 +910,11 @@ test("the queue gates both systems, retries only broken runs and always decides 
   assert.match(flow, /BASE: \$\{\{ inputs.parent \|\| github.event.merge_group.base_sha \}\}/);
   assert.match(flow, /JUDGE: \$\{\{ inputs.judge \|\| github.event.merge_group.base_sha \}\}/);
   assert.match(flow, /git update-ref refs\/remotes\/origin\/main "\$BASE"/);
-  assert.match(jobs.announce, /echo kind=nothing >> "\$GITHUB_OUTPUT"/);
+  assert.doesNotMatch(jobs.announce, /echo kind=nothing|Passed the whole/);
   for (const file of [flow, readFileSync(new URL("../../.github/workflows/check.yml", import.meta.url), "utf8")]) assert.match(file, /rules\/branches\/main.*merge_queue/);
 });
 
-test("the queue stops the automatic checks only after the switch and with evidence on the pushed commit", () => {
+test("the queue checks pull requests and every push even when the same commit passed in the queue", () => {
   const step = /name: Say what happens[^]*?run: \|\n((?: {10}.*\n|\n)+)/.exec(jobs.announce)[1];
   const ask = (event, active, passed) => {
     const gh = `gh() {
@@ -914,9 +931,10 @@ test("the queue stops the automatic checks only after the switch and with eviden
     assert.equal(status, 0, stderr);
     return [stdout.trim(), stderr.trim()];
   };
-  for (const event of ["pull_request", "push"]) assert.deepEqual(ask(event, "false", "true"), ["kind=check", "pending"]);
-  assert.deepEqual(ask("pull_request", "true", "false"), ["kind=nothing", ""]);
-  assert.deepEqual(ask("push", "true", "true"), ["kind=nothing", ""]);
+  assert.deepEqual(ask("pull_request", "false", "true"), ["queue=false\nkind=check", "pending"]);
+  assert.deepEqual(ask("push", "false", "true"), ["kind=check", "pending"]);
+  assert.deepEqual(ask("pull_request", "true", "false"), ["queue=true\nkind=check", "pending"]);
+  assert.deepEqual(ask("push", "true", "true"), ["kind=check", "pending"]);
   assert.deepEqual(ask("push", "true", "false"), ["kind=check", "pending"]);
   assert.deepEqual(ask("merge_group", "true", "true"), ["kind=check", ""]);
 });
@@ -1024,8 +1042,8 @@ test("a whole try reads only its own reports and asks GitHub for nothing, even o
   assert.equal(report(all, true).code, 3, "the Mac is missing");
   assert.equal(report(all.slice(1)).code, 3);
   assert.equal(report(all, false, "told").code, 3);
-  stepOf(all, "rust:1/12", RUST).is = "FAIL";
-  all.find(one => one.part === "rust:1/12").failures.push(failed("a_guard", { is: "real" }));
+  stepOf(all, "rust:1/12", "Rust: the tests").is = "FAIL";
+  all.find(one => one.part === "rust:1/12").failures.push(failed("a_guard", { step: "Rust: the tests", is: "real" }));
   assert.equal(report(all, false, "told").code, 1);
   const red = report(all);
   assert.equal(red.code, 1);
@@ -1044,6 +1062,15 @@ test("a pinned judge accepts only the complete division it selected, even while 
     const judge = (reports, selected = division, plan = its) => queueResult({ plan, told: reports, commit: SHA, base: OLD, seconds: 60, division: selected });
     const first = told.find(one => one.part === "pages:1/" + pages);
     assert.equal(judge(told).state, "success");
+    for (const remove of [
+      plan => plan.steps = plan.steps.filter(step => !step.name.startsWith("Kind: ")),
+      plan => { delete plan.repeatInputs; plan.steps = plan.steps.filter(step => step.name !== AGAIN); },
+    ]) {
+      const changed = structuredClone(its);
+      remove(changed);
+      const reports = good(changed).map(one => ({ ...one, what: "the whole", failures: [], unnamed: [] }));
+      assert.equal(judge(reports, division, changed).state, "error");
+    }
     const incomplete = { ...its, steps: its.steps.filter(step => step.kind !== "service") };
     const fewer = good(incomplete).map(one => ({ ...one, what: "the whole", failures: [], unnamed: [] }));
     assert.equal(judge(fewer, division, incomplete).state, "error");

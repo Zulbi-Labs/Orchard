@@ -21,19 +21,16 @@ import { keyOf, MOST_BY_CHANCE, ROW_TRIES, verdict } from "../chance.mjs";
 import { onOneLine, say as sayKept, take } from "../failed-pages.mjs";
 import { isDivided, readPart, sayPart } from "../divide.mjs";
 import { outside } from "../lane.mjs";
-import { AREAS, guardsOfAreas } from "../strict.mjs";
+import { AREAS, guardsOfAreas, saidStrict } from "../strict.mjs";
+import { repeatsAt } from "../repeat.mjs";
 import { LINUX } from "../places.mjs";
-import { layout } from "./divisions.mjs";
+import { chromeOnly, digest, forGroup, missingSkips, repeated } from "./repetitions.mjs";
+import { DIVIDED, divisionFor, layout } from "./divisions.mjs";
 import { ORIGINS } from "../trunk.mjs";
 import { AT_GITHUB, hidden, ONLY_BY_CHANCE, read as readLog, saysNoTest, TEST, testsIn } from "../what-ran.mjs";
 import { choose, judge } from "./checks.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-/**
- * Seconds of tests that one job takes, and how many jobs a kind may have. All pull requests share 20 jobs, and each needs up to 20
- * seconds for its tools. One check has at most 10 of these at once, so those of two checks fit. The short jobs beside them can still wait.
- */
-export const DIVIDED = { rust: { seconds: 1500, most: 5 }, pages: { seconds: 700, most: 3 }, host: { seconds: 1000, most: 2 } };
 
 /** The parts that a plan of check.mjs needs, those behind the build by themselves. */
 export function partsOf({ steps, division = "ordinary" }) {
@@ -52,6 +49,13 @@ export function partsOf({ steps, division = "ordinary" }) {
   return { build: names(all.filter(one => one.kind === "build")), behind: names(behind), alone: names(others.toSorted((a, b) => (b.kind === "pages") - (a.kind === "pages"))) };
 }
 
+const tried = (share, key) => !share.skipped?.includes(key)
+  && !share.untried?.some(test => test.slice(test.indexOf(" ") + 1) === key.slice(key.indexOf(" ") + 1));
+const countsCopies = name => isDivided(name) || name === "Browser: test:panel, 20 times";
+const otherProject = (key, a, b) => {
+  const [, project, test] = /^\[(\w+)\] (.+)$/s.exec(key) ?? [];
+  if (project === a || project === b) return `[${project === a ? b : a}] ${test}`;
+};
 const unique = some => [...new Set(some)];
 const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
@@ -59,7 +63,7 @@ const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other);
  * What is wrong with the parts themselves, whatever their tests say. Each entry is one sentence. `told` is what each part
  * put down, see `tell` in check.mjs, and `wanted` has all that there have to be.
  */
-export function gaps({ plan, told, commit, wanted = Object.values(partsOf(plan)).flat() }) {
+export function gaps({ plan, told, commit, verified = [], wanted = Object.values(partsOf(plan)).flat() }) {
   const wrong = [];
   const { kindOf, counts } = layout(plan.division ?? "ordinary");
   if (plan.commit !== commit) return [`the plan belongs to ${plan.commit?.slice(0, 7)}`];
@@ -87,6 +91,7 @@ export function gaps({ plan, told, commit, wanted = Object.values(partsOf(plan))
           wrong.push(`${one.part} ran out of time for "${step}"`);
       }
     }
+    if (one.profile !== plan.profile || !isSame(one.repeatInputs, plan.repeatInputs)) wrong.push(`${one.part} used another selection`);
     if (one.commit !== commit) wrong.push(`${one.part} ran ${one.commit?.slice(0, 7)}`);
     if (one.isStopped) wrong.push(`${one.part} was stopped`);
     // `main` can move while a check runs, and then another choice can have steps of the same names.
@@ -103,21 +108,55 @@ export function gaps({ plan, told, commit, wanted = Object.values(partsOf(plan))
       continue;
     }
     // `none` is a share without a test, and only a repeat may find no time. Neither can have run something.
-    const isGood = ({ is, share }) => ["pass", "FAIL", "not run"].includes(is) || !share?.ran.length && (is === "none" ? share?.all.length > 0 : is === "no time" && isRepeat);
+    const isGood = ({ is, share }) => ["pass", "FAIL", "not run"].includes(is) || !share?.ran?.length && (is === "none" ? isDivided(name) && share?.all?.length > 0 : is === "no time" && isRepeat);
     if (!ran.every(isGood)) wrong.push(`"${name}" has no result`);
     // One that failed says so by itself, and can have ended before it named its tests. If all named them, one that nobody ran still shows.
-    if (!isDivided(name) || ran.some(one => one.is === "not run" || one.is === "FAIL" && !one.share?.all)) continue;
+    if (!countsCopies(name) || ran.some(one => one.is === "not run" || one.is === "FAIL" && !one.share?.all)) continue;
     if (kind === "rust" && !ran.every(one => Array.isArray(one.share?.untried))) wrong.push(`no part says which tests of "${name}" could not be tried`);
     const { all } = ran[0].share ?? {};
-    if (!all || !ran.every(one => isSame(one.share?.all, all))) {
+    if (!Array.isArray(all) || !ran.every(one => isSame(one.share?.all, all) && Array.isArray(one.share.ran))) {
       wrong.push(`the parts of "${name}" do not agree on its tests`);
+      continue;
+    }
+    if (!all.length || all.some(key => typeof key !== "string" || !key.trim())) {
+      wrong.push(`"${name}" has no valid list of tests`);
       continue;
     }
     // Only an ordinary check can run out of time for repeats.
     const late = isRepeat ? [...ran.flatMap(one => one.share.late ?? []), ...told.flatMap(one => one.late).filter(one => one.step === name).map(one => one.key)] : [];
     const copies = Number(/, (\d+) times$/.exec(name)?.[1] ?? 1);
     const played = Map.groupBy(ran.flatMap(one => one.share.ran), key => key), missed = new Set(late);
-    const expected = new Set(all), without = all.filter(key => !played.has(key) && !missed.has(key));
+    if (copies === 1 && !ran.some(({ share }) => share.ran.some(key => tried(share, key))))
+      wrong.push(`no test of "${name}" was tried`);
+    const normal = /^Rust: new and changed tests, (5|20) times$/.test(name) ? "Rust: the tests"
+      : /^(Browser: test:(browser|host|panel)), (3|10|20) times$/.exec(name)?.[1];
+    const ordinary = normal ? told.flatMap(one => one.steps).filter(step => step.name === normal) : [];
+    const panel = normal === "Browser: test:panel", chrome = panel && chromeOnly(ordinary[0], ran[0]);
+    const triedFirst = key => ordinary.some(step => step.is === "pass" && step.share?.ran?.includes(key) && tried(step.share, key));
+    const covered = key => !panel && ordinary.length && verified.length && verified.includes(digest(key)) && triedFirst(key);
+    const expected = new Set(all);
+    if (panel && all.some(key => !expected.has(otherProject(key, "chrome", "webkit"))))
+      wrong.push("the list of panel tests needs both Chrome and WebKit");
+    const excluded = key => chrome && key.startsWith("[webkit] ");
+    const without = all.filter(key => !played.has(key) && !missed.has(key) && !covered(key) && !excluded(key));
+    if (copies === 20) {
+      if ([...ordinary, ...ran].some(missingSkips)) {
+        wrong.push(`missing skip counts for "${name}"`);
+        continue;
+      }
+      const skips = Map.groupBy(ran.flatMap(step => step.share.skipped ?? []), key => key);
+      const screenSkip = ([key, skipped]) => {
+        if (!/^Browser: test:(browser|host)$/.test(normal) || skipped.length !== copies) return false;
+        const other = otherProject(key, "desktop", "phone");
+        return expected.has(key) && played.get(key)?.length === copies
+          && ordinary.some(step => step.is === "pass" && step.share?.ran.includes(key) && step.share.skipped?.includes(key))
+          && expected.has(other) && !skips.has(other) && triedFirst(other) && (played.get(other)?.length === copies || covered(other));
+      };
+      const changedScreen = kind !== "rust" && !panel && ordinary.some(step => step.share?.skipped?.some(key => expected.has(key) && !skips.has(key)));
+      if (changedScreen || ![...skips].every(screenSkip) || ran.some(step => step.share.untried?.length || !chrome && /Not tried: /i.test(step.said)))
+        wrong.push(`a changed test was skipped in "${name}"`);
+      if (chrome && [...played.keys()].some(key => !key.startsWith("[chrome] "))) wrong.push("the panel projects changed between runs");
+    }
     if (expected.size !== all.length) wrong.push(`the list of "${name}" names a test twice`);
     if (without.length > 0) wrong.push(`no part ran ${without.length} of ${all.length} tests of "${name}", such as ${without[0]}`);
     if ([...played.keys(), ...missed].some(key => !expected.has(key))) wrong.push(`a part ran tests outside the list of "${name}"`);
@@ -169,8 +208,16 @@ export function joined({ plan, told, seconds, what }) {
 }
 
 /** How the whole ended, as `judge` says it. A failure counts even if a part is missing, and a pass only if none is. */
-export function result({ plan, told, commit, seconds, what }) {
-  const wrong = gaps({ plan, told, commit });
+export function result({ plan, told, commit, seconds, what, verified }) {
+  const wrong = gaps({ plan, told, commit, verified });
+  // A missing time can hide the entire row from the log reader. Check the original reports first.
+  if (what === "the whole" || what === AFFECTED) {
+    for (const step of told.flatMap(one => one.steps)) {
+      if (step.is === "none" && isDivided(step.name) && step.share?.ran?.length === 0) continue;
+      if (!["pass", "FAIL"].includes(step.is) || typeof step.took !== "string" || !/^(?=.{8,9}$) *\d+\.\d s$/.test(step.took))
+        wrong.push(`"${step.name}" has no timed result`);
+    }
+  }
   const log = joined({ plan, told: told.filter(one => one.commit === commit), seconds, what });
   const isRed = told.some(one => one.commit === commit && one.steps.some(step => step.is === "FAIL"));
   if (wrong.length > 0 && !isRed) return { state: "error", title: `No result: ${wrong[0]}${wrong.length > 1 ? `, and ${wrong.length - 1} more` : ""}`, text: wrong.join("\n") };
@@ -182,26 +229,83 @@ export function result({ plan, told, commit, seconds, what }) {
   return { ...said, ...(said.title.startsWith(ONLY_BY_CHANCE) && { title: `Failed, and ${wrong[0]}` }), text: `Besides: ${wrong.join("; ")}\n\n${said.text}` };
 }
 
-/** Only a complete whole run can excuse a first failure. An unreported test or a failed repeat is never a pass. */
-export function queueResult({ plan, told, commit, base, seconds, division }) {
+const AFFECTED = "the affected checks";
+const required = {
+  lint: ["Format", "Rust: lint", "Rust: in the documentation"],
+  small: ["Repository", "Web", "Script: choice", "Script: merge", "Script: Rust tests", "Script: try", "Script: callers", "Script: tidy", "Skill pack"],
+  build: ["Rust: build the tests", "Rust: build the Host for the page", "Web: build the page"],
+  service: ["Rust: Orchard as a service"], plugins: ["Contracts"], rust: ["Rust: the tests"],
+  pages: ["Browser: test:browser", "Browser: test:panel", "Web: build the page"], host: ["Browser: test:host"],
+};
+
+// The queue judge has the base checked out. Inspect the proposed tree without loading code from it.
+function discovered(plan, names, profile, wholeTry, cwd) {
+  if (profile && ![plan.commit, plan.since].every(id => typeof id === "string" && /^[a-f0-9]{40}$/.test(id))) return false;
+  const checks = profile ? execFileSync("git", ["ls-tree", "-r", "--name-only", "-z", plan.commit, "--", "artifact-types"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+    .split("\0").flatMap(file => /^artifact-types\/([^/]+)\/check\.mjs$/.exec(file)?.slice(1) ?? [])
+    : readdirSync(path(cwd, "artifact-types")).filter(name => existsSync(path(cwd, "artifact-types", name, "check.mjs")));
+  if (checks.some(name => !names.has("Kind: " + name))) return false;
+  const repeats = [];
+  if (profile || wholeTry) {
+    const { changed, nearby } = plan.repeatInputs ?? {};
+    if (!Array.isArray(changed) || typeof nearby !== "boolean") return false;
+    if (profile) {
+      const expected = repeatsAt(cwd, plan.since, plan.commit);
+      if (expected.changed.some(kind => !changed.includes(kind)) || expected.nearby && !nearby) return false;
+    }
+    for (const kind of changed) {
+      if (!["rust", "browser", "host", "panel"].includes(kind)) return false;
+      repeats.push(kind === "rust" ? `Rust: new and changed tests, ${profile ? 20 : 5} times` : `Browser: test:${kind}, ${profile ? 20 : 10} times`);
+    }
+    if (nearby) repeats.push("Browser: test:browser, 3 times");
+  } else if (plan.repeatInputs) return false;
+  return isSame(repeats.sort(), [...names].filter(name => /, \d+ times$/.test(name)).sort());
+}
+
+// The expected jobs come from the trusted review. Even a consistent set of artifacts cannot excuse a skipped job.
+export function complete(plan, profile, jobs, cwd = root) {
+  const wholeTry = !profile && plan.division !== "ordinary";
+  if (plan.profile !== (profile || undefined) || !jobs && !wholeTry) return false;
+  const kinds = !profile || profile === "all" ? Object.keys(required) : profile.split(",");
+  const names = new Set(plan.steps.map(step => step.name));
+  if (names.size !== plan.steps.length || !["lint", "small"].every(kind => kinds.includes(kind))
+    || !kinds.every(kind => required[kind]?.every(name => names.has(name)))) return false;
+  const { kindOf } = layout(plan.division);
+  if (plan.steps.some(step => step.kind !== kindOf(step.name) || step.isRepeat)) return false;
+  try {
+    if (!discovered(plan, names, profile, wholeTry, cwd)) return false;
+  } catch {
+    // The judge must be able to read both revisions. An unreadable input cannot excuse a missing suite.
+    return false;
+  }
+  const parts = partsOf(plan), found = new Set(Object.values(parts).flat().map(name => readPart(name).kind));
+  const selected = kinds.filter(kind => kind !== "plugins" || plan.division !== "pages-10");
+  if (found.size !== selected.length || selected.some(kind => !found.has(kind))) return false;
+  if (wholeTry && !jobs) return true;
+  return ["announce", "plan", "build", "behind", "alone"].every(name =>
+    jobs[name]?.result === (parts[name]?.length === 0 ? "skipped" : "success"));
+}
+
+/** Only a complete run can excuse a first failure. An unreported test or a failed repeat is never a pass. */
+export function queueResult({ plan, told, commit, base, seconds, division, verified, profile, jobs, cwd }) {
   const missing = title => ({ state: "error", title: "No result: " + title, text: "" });
+  if (!profile && plan.profile) return missing("the review did not select a partial check");
   if (!["group", "pages-10"].includes(division) || plan.division !== division) return missing("the plan did not use the selected division");
-  const { kindOf } = layout(division), names = new Set(plan.steps.map(step => step.name));
-  if (names.size !== plan.steps.length || !names.has("Contracts") || !names.has("Browser: test:browser") || plan.steps.some(step => step.kind !== kindOf(step.name)))
-    return missing("the plan does not match the selected division");
   const { build, behind, alone } = partsOf(plan);
-  if (!build.length || behind.length + alone.length !== LINUX) return missing("the plan lacks part of the whole check");
-  const what = "the whole", answer = result({ plan, told, commit, seconds, what });
-  const incomplete = plan.since !== base || told.some(one => one.what !== what || !Array.isArray(one.failures) || !Array.isArray(one.unnamed)
-    || one.steps.some(step => step.is === "not run" || isDivided(step.name) && !step.share?.all));
+  if (!profile && (!build.length || behind.length + alone.length !== LINUX)) return missing("the plan lacks part of the whole check");
+  const what = profile ? AFFECTED : "the whole", answer = result({ plan, told, commit, seconds, what, verified });
+  const incomplete = told.some(one => one.what !== what || !Array.isArray(one.failures) || !Array.isArray(one.unnamed)
+    || one.steps.some(step => step.is === "not run" || countsCopies(step.name) && !step.share?.all));
   const failures = told.flatMap(one => one.failures ?? []), wrong = told.flatMap(one => one.unnamed ?? []);
   const first = failures.find(one => one.is !== "held") ?? failures[0];
   const failed = { state: "failure", title: first ? `Failed: ${keyOf(first)}` : wrong[0]?.tests[0] ?? answer.title, text: answer.text };
   if (answer.state === "error") return answer;
+  if (plan.commit !== commit || plan.since !== base || !complete(plan, profile, jobs, cwd))
+    return answer.state === "failure" ? failed : missing("the selected checks or their repeat evidence are incomplete");
   const missingClient = told.flatMap(one => one.steps).flatMap(one => one.share?.untried ?? []).find(name => /^(claude_commands|conversations|long_answers|words_to_claude|words_to_codex) /.test(name))
     ?? told.flatMap(one => one.leftOut).find(line => /Not tried: .*(Claude Code|Codex)/.test(line));
   if (missingClient) return answer.state === "failure" ? failed : { ...answer, state: "error", title: `No result: not tried there: ${missingClient}` };
-  if (incomplete || gaps({ plan, told, commit }).length) return answer.state === "failure" ? failed : { ...answer, state: "error", title: "No result: the whole run is incomplete or used another base" };
+  if (incomplete || gaps({ plan, told, commit, verified }).length) return answer.state === "failure" ? failed : { ...answer, state: "error", title: "No result: the whole run is incomplete or used another base" };
   if (answer.state === "failure" && (!answer.title.startsWith(ONLY_BY_CHANCE) || !failures.length)) return failed;
   if (wrong.length || failures.length > MOST_BY_CHANCE || new Set(failures.map(keyOf)).size !== failures.length
     || failures.some(one => one.commit !== commit || one.is !== "held" || one.tries?.of !== ROW_TRIES || one.tries.passed !== ROW_TRIES || one.tries.isFileWrong)
@@ -209,7 +313,7 @@ export function queueResult({ plan, told, commit, base, seconds, division }) {
   const { passed } = readLog(joined({ plan, told, seconds, what })), without = unsure(told);
   if (!passed) return failed;
   return { ...answer, state: "success", title: failures.length ? `Passed after twenty repeats of ${failures.map(keyOf).join(", ")}` : answer.title,
-    passed, guarded: AREAS.filter(area => !without.includes(area)), failures };
+    passed, guarded: profile && profile !== "all" ? [] : AREAS.filter(area => !without.includes(area)), failures };
 }
 
 const { SHA: commit, RUNNER_TEMP: temporary = "", GITHUB_REPOSITORY: repository } = process.env;
@@ -218,10 +322,19 @@ const TOLD = path(temporary, "told"), PLAN = path(TOLD, "plan.json"), PACKED = p
 const event = () => process.env.GITHUB_EVENT_NAME === "workflow_dispatch" && process.env.BASE
   ? { merge_group: { base_sha: process.env.BASE } } : JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
 /** What checks.mjs chooses on the own computers too. */
-const chosen = () => choose(event());
+const onPull = process.env.GITHUB_EVENT_NAME === "pull_request" && process.env.QUEUED === "true";
+const onGroup = process.env.GITHUB_EVENT_NAME === "merge_group" && process.env.SELECTION;
+const compare = onPull ? execFileSync("git", ["merge-base", ORIGINS, commit], { encoding: "utf8" }).trim() : onGroup && process.env.JUDGE;
+let profile = onGroup;
+if (onPull) {
+  const { selection } = await import("./affected.mjs");
+  profile = process.env.FULL === "yes" ? "all" : selection({ judge: compare, links: [{ commit }] }, saidStrict(event().pull_request.body)).profile;
+}
+const chosen = () => profile ? { runs: AFFECTED, flags: ["--browser", "--row"] } : choose(event());
 /** What check.mjs gets. No test may have the job's token, nor words such as CI, which change what tools do. check.mjs needs to know that GitHub throws the computer away, and hands that on to nobody. */
 export const forCheck = env => ({ ...outside(env), ...(env.RUNNER_ENVIRONMENT === "github-hosted" && { ORCHARD_AT_GITHUB: "1" }) });
-const env = { ...forCheck(process.env), ORCHARD_IN_LANE: "1", PLAYWRIGHT_BROWSERS_PATH: path(homedir(), process.platform === "darwin" ? "Library/Caches/ms-playwright" : ".cache/ms-playwright") };
+const verified = forGroup(process.env);
+const env = { ...forCheck(process.env), ...(profile && { PROFILE: profile, COMPARE: compare }), VERIFIED: JSON.stringify(verified), ORCHARD_IN_LANE: "1", PLAYWRIGHT_BROWSERS_PATH: path(homedir(), process.platform === "darwin" ? "Library/Caches/ms-playwright" : ".cache/ms-playwright") };
 
 /** What a test says could look like an order to the runner. Until it hears this word, it takes none. */
 export function quietly(what) {
@@ -239,7 +352,8 @@ async function plan() {
   const code = await check("--plan", PLAN);
   if (code !== 0) return process.exitCode = code;
   const said = { ...JSON.parse(readFileSync(PLAN, "utf8")), began: Date.now() };
-  if (said.division !== (process.env.DIVISION || "ordinary")) throw new Error("The plan changed the selected division.");
+  const repeat = onPull && said.steps.find(step => step.name === "Rust: new and changed tests, 20 times");
+  if (said.division !== divisionFor(process.env.DIVISION, repeat?.seconds)) throw new Error("The plan changed the selected division.");
   writeFileSync(PLAN, JSON.stringify(said));
   // The trunk as it is now, for all parts, because it can move until they begin.
   const trunk = execFileSync("git", ["rev-parse", ORIGINS], { cwd: root, encoding: "utf8" }).trim();
@@ -319,14 +433,19 @@ function failureIn(told, commit) {
   return failure ? keyOf(failure) : red.unnamed?.[0]?.tests[0] ?? red.steps.find(step => step.is === "FAIL").name;
 }
 
-export function fromReports({ plan, told, unreadable }, { commit, group, division, base, what }) {
+export function fromReports({ plan, told, unreadable }, { commit, group, division, base, what, profile, jobs, cwd }) {
   if (unreadable) {
     const name = failureIn(told, commit);
     return name ? { state: "failure", title: `Failed: ${name}. Another report is unreadable`, text: "" }
       : { state: "error", title: "No result: a report is unreadable", text: "" };
   }
   if (!plan) return { state: "error", title: "No result: nobody planned this check. If only some jobs were started again, start all of them", text: "" };
-  return (group ? queueResult : result)({ plan, told, commit, division, base, seconds: (Date.now() - plan.began) / 1000, what });
+  if (!group && what === "the whole" && (plan.profile || plan.since !== commit || plan.division !== "ordinary"
+    || told.some(one => one.what !== what || one.profile))) return { state: "error", title: "No result: a push needs its own full run", text: "" };
+  const answer = (group ? queueResult : result)({ plan, told, commit, division, base, verified, profile, jobs, cwd, seconds: (Date.now() - plan.began) / 1000, what });
+  if (!group && what === "the whole" && answer.state === "success" && (!complete(plan, undefined, jobs, cwd) || told.some(one => one.late.length)))
+    return { state: "error", title: "No result: the full suite did not run", text: "" };
+  return answer;
 }
 
 async function join() {
@@ -335,7 +454,17 @@ async function join() {
   // A lost result job can hide a failure that its parts already reported. Never use an earlier pass to fill a gap.
   const previous = group && readReports(path(temporary, "previous"));
   if (previous?.unreadable) reports.unreadable = true;
-  let answer = fromReports(reports, { commit, group, division: process.env.DIVISION, base: process.env.BASE || group?.base_sha, what: runs });
+  const jobs = process.env.JOBS && JSON.parse(process.env.JOBS);
+  let answer = fromReports(reports, { commit, group, profile, jobs, division: process.env.DIVISION, base: compare || process.env.BASE || group?.base_sha, what: runs });
+  if (profile && !group && answer.state === "success") {
+    if (its.since !== compare || !complete(its, profile, jobs) || parts.some(one => one.late.length || one.steps.some(step => step.is === "not run")))
+      answer = { state: "error", title: "No result: the selected jobs did not all run", text: "" };
+    else {
+      const proof = repeated(parts, commit, execFileSync("git", ["rev-parse", commit + "^{tree}"], { encoding: "utf8" }).trim());
+      // A second line, even in output from a test, invalidates the evidence.
+      console.log("REPEATED " + JSON.stringify(proof ?? null));
+    }
+  }
   const first = previous && failureIn(previous.told, commit);
   if (first) answer = { state: "failure", title: `First attempt failed: ${first}. Second attempt: ${answer.title}`, text: answer.text };
   const { state, title, text } = answer;
@@ -346,7 +475,9 @@ async function join() {
   if (state !== "success") process.exitCode = 1;
   if (group) {
     const failures = Buffer.from(JSON.stringify(answer.failures ?? [])).toString("base64");
-    appendFileSync(process.env.GITHUB_OUTPUT, `state=${state}\ncommit=${commit}\npassed=${answer.passed ?? 0}\nguarded=${answer.guarded?.join(",") ?? ""}\nfailures=${failures}\nreason=${Buffer.from(cut(title, 500)).toString("base64")}\n`);
+    const red = parts.filter(one => one.commit === commit && one.steps.some(step => step.is === "FAIL")).map(one => one.part);
+    if (profile) appendFileSync(process.env.GITHUB_OUTPUT, `selection=${profile}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `state=${state}\ncommit=${commit}\npassed=${answer.passed ?? 0}\nguarded=${answer.guarded?.join(",") ?? ""}\nfailures=${failures}\nreason=${Buffer.from(cut(title, 500)).toString("base64")}\nred=${Buffer.from(JSON.stringify(red)).toString("base64")}\n`);
     return;
   }
   const { pull_request: pull } = event();

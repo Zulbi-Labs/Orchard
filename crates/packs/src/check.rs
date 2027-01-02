@@ -1,4 +1,4 @@
-//! Plays the recorded cases of a kind against its program, for `orchard check-kind`. The case is all
+//! Plays the recorded cases of an artifact type against its program, for `orchard check-artifact-type`. The case is all
 //! that the program can reach of the outside, as far as it keeps to `ORCHARD_OUTSIDE`.
 
 use std::{
@@ -34,7 +34,7 @@ const BIN: &str = "cases/bin";
 const TOKEN: &str = "a-recorded-token";
 const SHOWN: usize = 2_000;
 
-/// A kind that passed, and how many steps its cases had.
+/// An artifact type that passed, and how many steps its cases had.
 #[derive(Debug)]
 pub struct Fits {
     pub kind: Kind,
@@ -539,7 +539,7 @@ impl<'a> Play<'a> {
             .map(|(input, _)| input.clone())
             .collect();
         ensure(given.is_some() != settings.is_empty(), || {
-            "ask has to have settings if kind.json does, and only then".into()
+            "ask has to have settings if artifact-type.json does, and only then".into()
         })?;
         given.map_or(Ok(()), |given| check_input(&settings, &values_of(given)?))
     }
@@ -559,7 +559,9 @@ impl<'a> Play<'a> {
                 let most = artifacts.iter().map(|one| one.follow.len()).max();
                 let can = self.kind.parts.is_some() || most == Some(0);
                 ensure(can && most <= Some(MOST_FOLLOWED), || {
-                    format!("follow needs parts in kind.json, and has {MOST_FOLLOWED} at most")
+                    format!(
+                        "follow needs parts in artifact-type.json, and has {MOST_FOLLOWED} at most"
+                    )
                 })?;
                 for one in artifacts.iter().filter(|one| !one.contains.is_empty()) {
                     let different: BTreeSet<_> = one.contains.iter().collect();
@@ -567,22 +569,24 @@ impl<'a> Play<'a> {
                     let fits = different.len() == count && count <= MOST_CHANGES;
                     ensure(self.kind.contains && fits, || {
                         let most = format!("{MOST_CHANGES} different ones at most");
-                        format!("contains needs contains in kind.json, and has {most}")
+                        format!("contains needs contains in artifact-type.json, and has {most}")
                     })?;
                 }
                 for asked in artifacts.iter().filter_map(|one| one.measure.as_ref()) {
                     asked.moments()?;
                     ensure(self.kind.measures, || {
-                        "measure needs measures in kind.json".into()
+                        "measure needs measures in artifact-type.json".into()
                     })?;
                 }
                 for asked in artifacts.iter().filter_map(|one| one.logs.as_ref()) {
                     asked.moments()?;
-                    ensure(self.kind.logs, || "logs needs logs in kind.json".into())?;
+                    ensure(self.kind.logs, || {
+                        "logs needs logs in artifact-type.json".into()
+                    })?;
                 }
                 let why = artifacts.iter().any(|one| one.why_failed);
                 ensure(!why || self.kind.checks.is_some(), || {
-                    "whyFailed needs checks in kind.json".into()
+                    "whyFailed needs checks in artifact-type.json".into()
                 })?;
                 Ok(())
             }
@@ -593,19 +597,21 @@ impl<'a> Play<'a> {
                 let ends = ends
                     .filter(|one| matches!(question, Question::DidIt(_)) && one.name == act.action);
                 let action = self.kind.action(&act.action).or(ends);
-                let action = action.ok_or("ask has an action that kind.json does not have")?;
+                let action =
+                    action.ok_or("ask has an action that artifact-type.json does not have")?;
                 let can = !matches!(question, Question::DidIt(_)) || action.did_it;
                 ensure(can, || {
-                    "kind.json does not say didIt for this action".into()
+                    "artifact-type.json does not say didIt for this action".into()
                 })?;
                 let hears_account = matches!(question, Question::Act(_))
                     && self.kind.asks_before.contains(&act.action);
                 ensure(act.account.is_none() || hears_account, || {
-                    "only act hears of the account, and only if kind.json says asksBefore".into()
+                    "only act hears of the account, and only if artifact-type.json says asksBefore"
+                        .into()
                 })?;
                 let hears_merge = matches!(question, Question::Act(_)) && self.kind.merge.is_some();
                 ensure(!act.merges || hears_merge, || {
-                    "only act hears that it merges, and only if kind.json has merge".into()
+                    "only act hears that it merges, and only if artifact-type.json has merge".into()
                 })?;
                 let input = values_of(&act.input)?;
                 check_input(&action.inputs, &input)?;
@@ -617,14 +623,16 @@ impl<'a> Play<'a> {
             }
             Question::End { settings, .. } => {
                 self.has_settings(settings.as_ref())?;
-                ensure(self.kind.ends.is_some(), || "kind.json has no ends".into())
+                ensure(self.kind.ends.is_some(), || {
+                    "artifact-type.json has no ends".into()
+                })
             }
             Question::Create {
                 input, settings, ..
             } => {
                 self.has_settings(settings.as_ref())?;
                 let creates = self.kind.creates.as_ref();
-                let creates = creates.ok_or("kind.json has no creates")?;
+                let creates = creates.ok_or("artifact-type.json has no creates")?;
                 check_input(&creates.inputs, &values_of(input)?)
             }
             Question::Moment {
@@ -633,7 +641,7 @@ impl<'a> Play<'a> {
                 self.has_settings(settings.as_ref())?;
                 let asked = self.kind.moments.contains(&moment.name);
                 ensure(asked, || {
-                    "ask has a moment that kind.json does not have".into()
+                    "ask has a moment that artifact-type.json does not have".into()
                 })
             }
             Question::Find { .. } => Ok(()),

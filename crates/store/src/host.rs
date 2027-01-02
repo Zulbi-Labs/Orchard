@@ -365,7 +365,7 @@ impl Store {
     /// The worker a token was given to, also after it ended. Only for reading what it did.
     pub async fn once_admitted(&self, hash: &str) -> Result<Option<(Worker, Role)>> {
         let found: Option<Admitted> = sqlx::query_as(
-            "SELECT s.space, s.phase, s.generation, p.project, p.task, p.designs, p.review, p.rollout
+            "SELECT s.space, s.phase, s.generation, p.project, p.task, p.designs, p.review, p.rollout, p.review_task
             FROM worker_sessions s
             JOIN phases p ON p.space=s.space AND p.id=s.phase WHERE s.hash=?",
         )
@@ -393,32 +393,14 @@ impl Store {
     }
 
     pub async fn standing(&self, worker: &Worker) -> Result<Option<Standing>> {
-        type Row = (
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            String,
-            bool,
-            bool,
-            bool,
-            i64,
-            i64,
-            String,
-            Option<String>,
-            bool,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            bool,
-        );
-        let row: Option<Row> = sqlx::query_as(
-            "SELECT p.project, p.task, p.rollout, r.account, p.read_only, p.designs, p.review,
+        let row = sqlx::query(
+            "SELECT p.project, p.task, p.rollout, p.review_task, r.account, p.read_only, p.designs, p.review,
             r.publication,
-            (SELECT coalesce(max(number),0) FROM saves a WHERE a.space=p.space AND a.phase=p.id),
+            (SELECT coalesce(max(number),0) FROM saves a WHERE a.space=p.space AND a.phase=p.id) AS last_save,
             r.base, s.files, w.automatic, r.asked_model, r.asked_effort,
-            (SELECT v.base FROM reviews v WHERE v.space=p.space AND v.task=p.task),
+            (SELECT v.base FROM reviews v WHERE v.space=p.space AND v.task=p.task) AS review_base,
             EXISTS (SELECT 1 FROM interrupts i WHERE i.space=r.space AND i.phase=r.phase
-                AND i.started=r.generation)
+                AND i.started=r.generation) AS interrupts
             FROM runs r JOIN phases p ON p.space=r.space AND p.id=r.phase
             JOIN workers w ON w.space=r.space AND w.phase=r.phase AND w.generation=r.generation
             LEFT JOIN saves s ON s.space=r.space AND s.phase=r.phase AND s.number=
@@ -441,41 +423,34 @@ impl Store {
         .fetch_optional(&self.0)
         .await?;
         let reads = reads.as_ref().map(FolderRead::from).transpose()?.flatten();
-        Ok(row.map(
-            |(
-                project,
-                task,
-                rollout,
-                account,
-                read_only,
-                designs,
-                review,
-                publication,
-                after,
-                base,
-                files,
-                automatic,
-                model,
-                effort,
-                before,
-                interrupts,
-            )| Standing {
-                is_for: is_for((project, task, rollout)),
-                account,
-                read_only,
-                designs,
-                review,
-                publication,
-                after,
+        row.map(|row| {
+            let files: Option<String> = row.try_get("files")?;
+            Ok(Standing {
+                is_for: is_for((
+                    row.try_get("project")?,
+                    row.try_get("task")?,
+                    row.try_get("rollout")?,
+                    row.try_get("review_task")?,
+                )),
+                account: row.try_get("account")?,
+                read_only: row.try_get("read_only")?,
+                designs: row.try_get("designs")?,
+                review: row.try_get("review")?,
+                publication: row.try_get("publication")?,
+                after: row.try_get("last_save")?,
                 has_saved: files.is_some(),
-                automatic,
-                files: files.unwrap_or(base),
-                asks: Asks { model, effort },
-                before,
+                automatic: row.try_get("automatic")?,
+                files: files.unwrap_or(row.try_get("base")?),
+                asks: Asks {
+                    model: row.try_get("asked_model")?,
+                    effort: row.try_get("asked_effort")?,
+                },
+                before: row.try_get("review_base")?,
                 reads,
-                interrupts,
-            },
-        ))
+                interrupts: row.try_get("interrupts")?,
+            })
+        })
+        .transpose()
     }
 
     /// The newest save of a phase or a Lead.
@@ -615,7 +590,12 @@ impl Store {
             return Ok(Reported::Fenced);
         }
         let facts = PhaseFacts::read(&mut tx, &worker.space, &worker.phase).await?;
-        if facts.is_some_and(|facts| matches!(facts.is_for, RunFor::Thread | RunFor::Logs { .. })) {
+        if facts.is_some_and(|facts| {
+            matches!(
+                facts.is_for,
+                RunFor::Thread | RunFor::Logs { .. } | RunFor::ReviewRequest { .. }
+            )
+        }) {
             return Ok(Reported::WrongRole);
         }
         let earlier: i64 = sqlx::query_scalar(

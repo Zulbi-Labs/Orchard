@@ -6,6 +6,7 @@
     "changed": false,
     "commit": "c2",
     "draft": false,
+    "holdsAccepted": true,
     "host": "github.com",
     "left": [
       {
@@ -47,6 +48,7 @@
     "changed": false,
     "commit": "c2",
     "draft": false,
+    "holdsAccepted": true,
     "host": "github.com",
     "left": [
       {
@@ -80,6 +82,7 @@
     "changed": false,
     "commit": "c2",
     "draft": true,
+    "holdsAccepted": false,
     "host": "github.com",
     "left": [
       {

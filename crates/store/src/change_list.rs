@@ -40,7 +40,7 @@ pub struct ListDecision {
     pub shown: Option<String>,
 }
 
-/// The Host resolves kinds and renders the same rule that appears beside one change.
+/// The Host resolves artifact types and renders the same rule that appears beside one change.
 /// Neither call can look outside the reading in this transaction.
 pub trait ListRules: Sync {
     fn kind(&self, there: &ArtifactView) -> Option<OfKind>;
@@ -56,7 +56,11 @@ pub trait ListRules: Sync {
 
 pub enum ListRow<'a> {
     Moved,
-    Reviewed { at: ReviewAt<'a>, effects: &'a str },
+    Reviewed {
+        at: ReviewAt<'a>,
+        effects: &'a str,
+        audience: Option<&'a str>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -269,7 +273,12 @@ impl Store {
                 let Some(row) = readings.get(&line) else {
                     return Ok(Err("The pull request could not be read again."));
                 };
-                let ListRow::Reviewed { at, effects } = *row else {
+                let ListRow::Reviewed {
+                    at,
+                    effects,
+                    audience,
+                } = *row
+                else {
                     return Ok(Err("The change or its commit moved."));
                 };
                 if at.task != list.task
@@ -294,6 +303,7 @@ impl Store {
                 if pick.without_checks != (pick.merge && basis.no_checks) {
                     return Ok(Err("Confirm merging without checks for this change."));
                 }
+                let receipt = effects;
                 let (before, mut effects) = if basis.accepted {
                     (None, Effects::default())
                 } else {
@@ -302,8 +312,11 @@ impl Store {
                         rules(&mut save, space, at, &line, kinds, now).await?,
                     )
                 };
+                if let Some(words) = audience {
+                    effects.add(receipt, words.to_owned());
+                }
                 let (confirmation, of) = match Self::accept_reviewed(
-                    &mut save, tap.space, tap.owner, at, &basis, pick.merge,
+                    &mut save, tap.space, tap.owner, at, &basis, pick.merge, receipt,
                 )
                 .await?
                 {

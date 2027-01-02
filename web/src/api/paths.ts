@@ -73,7 +73,7 @@ export const read = {
   task: (id: T.Id) => task(id) as Read<T.Task>,
   /** The task with a short name such as `RGW-14`, also with a key that its project had before. */
   taskNamed: (name: string) => `/api/task-names/${segment(name)}` as Read<T.FoundTask>,
-  approvalPlan: (id: T.Id, ...off: T.Id[]) => `${task(id)}/approval-plan${off.length ? "?" + new URLSearchParams({ off: off.join(",") }) : ""}` as Read<T.ApprovalPlan>,
+  approvalPlan: (id: T.Id, choices: Pick<T.Approval, "revision" | "optional" | "access"> & { rollouts?: T.ReadPlan["reader"][] }, ...off: T.Id[]) => `${task(id)}/approval-plan?${new URLSearchParams({ ...(off.length && { off: off.join(",") }), choices: JSON.stringify(choices) })}` as Read<T.ApprovalPlan>,
   couldWait: (id: T.Id) => `${task(id)}/waits` as Read<T.CouldWait>,
   /** What would be sent of a finished task. The Host asks GitHub for it. */
   reviewText: (id: T.Id) => `${task(id)}/review-text` as Read<T.ReviewText>,
@@ -132,9 +132,9 @@ export const read = {
   kinds: kinds as Read<T.Kinds>,
   /** Of all tasks. */
   artifacts: artifacts as Read<T.ArtifactSummary[]>,
-  /** Asks the kinds about a pasted text, which can take a minute. */
+  /** Asks the artifact types about a pasted text, which can take a minute. */
   find: (text: string) => `${artifacts}/find?text=${encodeURIComponent(text)}` as Read<T.Found>,
-  /** What the owner's rules do by themselves at one that a kind found, once it is linked to this task. Can take a minute too. */
+  /** What the owner's rules do by themselves at one that an artifact type found, once it is linked to this task. Can take a minute too. */
   would: (taskId: T.Id, { kindId, theirs, place }: Pick<T.FoundArtifact, "kindId" | "theirs" | "place">) => `${artifacts}/would?${new URLSearchParams({ task: taskId, kind: kindId, theirs, ...(place !== undefined && { place }) })}` as Read<T.WouldAct>,
   mergeReview: (id: T.Id) => `${artifact(id)}/review-merge` as Read<T.MergeReview>,
   artifact: (id: T.Id) => artifact(id) as Read<T.Artifact>,

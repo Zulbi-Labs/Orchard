@@ -4,8 +4,8 @@
 
 use crate::artifact::{Value, Values};
 
-/// How a kind says how the checks stand. Orchard knows no name of any place, so the kind tells apart what
-/// is no yes for different reasons. Each of the last four is unknown, and never empty, if the kind did not
+/// How an artifact type says how the checks stand. Orchard knows no name of any place, so the artifact type tells apart what
+/// is no yes for different reasons. Each of the last four is unknown, and never empty, if the artifact type did not
 /// see all of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChecksOf {

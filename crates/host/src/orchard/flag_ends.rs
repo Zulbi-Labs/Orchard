@@ -36,7 +36,7 @@ pub(super) type Named = (String, Vec<String>, Vec<String>);
 /// What stands for all of these in the set of what goes on by itself.
 const ALL: &str = "ends";
 
-/// What the kinds say about the end of one flag.
+/// What the artifact types say about the end of one flag.
 struct Says {
     way: Option<Way>,
     /// What deleting it does, and what stands for that.
@@ -334,7 +334,7 @@ fn says_next(one: &RolloutView, end: &EndView, next: Next) -> String {
                     .into()
             }
             Ask::DeleteThere => {
-                "No code that runs asks for the flag any more. Its kind cannot delete it now, so delete \
+                "No code that runs asks for the flag any more. Its artifact type cannot delete it now, so delete \
                  it at its source."
                     .into()
             }
@@ -791,7 +791,7 @@ impl Orchard {
             EndDoes::TakeOut => Some(self.owner_turn.lock().await),
             _ => None,
         };
-        // The owner can take the yes to its kind back in between.
+        // The owner can take the yes to its artifact type back in between.
         let kinds = self.all_kinds().await?;
         linked = self.store.artifacts(SPACE).await?;
         let says = self.says(&kinds, &linked, &one).await?;
@@ -826,7 +826,7 @@ impl Orchard {
                 operation: &operation,
             }),
             (EndDoes::Delete, None) if is_new => {
-                let why = "Its kind cannot delete this flag now.";
+                let why = "Its artifact type cannot delete this flag now.";
                 return Err(Refusal::new(Problem::Blocked, why));
             }
             (EndDoes::Delete, None) => return self.full_task(&one.task).await,
@@ -875,6 +875,7 @@ mod tests {
             if a number turns bad: turn it off\noff is enough: yes\n\
             clean up: 14 days after everyone has it";
         RolloutView {
+            place_rest: None,
             id: "o1".into(),
             task: "t1".into(),
             project: "p1".into(),
@@ -883,6 +884,7 @@ mod tests {
             flag_title: title.into(),
             flag_source: "/shop/first.json#menu".into(),
             place: None,
+            unread_place: None,
             numbers: vec![],
             schedule: Schedule::read(lines).unwrap(),
             says: String::new(),

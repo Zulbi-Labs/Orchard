@@ -28,5 +28,89 @@
       6,
       8
     ]
+  },
+  {
+    "available": [
+      "p"
+    ],
+    "changes": 2,
+    "copies": [
+      {
+        "steps": [
+          "p"
+        ],
+        "title": "Page"
+      }
+    ],
+    "effects": [
+      {
+        "fact": {
+          "kind": "open",
+          "later": true,
+          "target": "github.com/tide/timer/main@abcdef",
+          "then": [
+            {
+              "action": "merge",
+              "conditions": [],
+              "shown": "m1"
+            }
+          ]
+        },
+        "rules": [
+          "Merge after the release."
+        ],
+        "says": "Orchard can open a pull request when the project goes on and merge it after the release."
+      }
+    ],
+    "open": [
+      "p"
+    ],
+    "returning": [
+      "t-1-2"
+    ],
+    "reviewRuns": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "reviewers": 0,
+    "runs": [
+      2,
+      4,
+      6,
+      8
+    ]
+  },
+  {
+    "available": [
+      "p"
+    ],
+    "busy": true,
+    "changes": 2,
+    "copies": [
+      {
+        "steps": [
+          "p"
+        ],
+        "title": "Page"
+      }
+    ],
+    "open": [
+      "p"
+    ],
+    "reviewRuns": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "reviewers": 0,
+    "runs": [
+      2,
+      4,
+      6,
+      8
+    ]
   }
 ]

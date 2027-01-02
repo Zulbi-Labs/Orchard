@@ -17,6 +17,7 @@ import { actsChanged, ActsThen } from "./ActsThen.tsx";
 import { CameOf } from "./CameOf.tsx";
 import { KindInputs } from "./KindInputs.tsx";
 import type { Answered } from "./Panel.tsx";
+import { Permission } from "./TaskAccess.tsx";
 import { ThisTask } from "./RulesRest.tsx";
 import { Wrong } from "./Wrong.tsx";
 import { Why } from "./NeedsPerson.tsx";
@@ -55,12 +56,14 @@ const actsAfter = (action: KindAction, { afterDraft }: Artifact) => (action.only
 function useActGuard(artifact: Artifact, kind: Kind, action: KindAction, sent: InputValue[], draft: ArtifactAction | undefined, againOf?: string) {
   const about = sent.flatMap(({ name, value }) => entryOf(action.input.find((one) => one.name === name), value, artifact) ?? []).map(({ id, text }) => ({ id, text }));
   const shown = useShown(
-    { version: artifact.version ?? "", done: artifact.actions.filter((one) => one.action === action.name && (one.state === "did" || one.state === "asked")).map((one) => one.id), state: artifact.state, files: action.shown, says: draft ? { id: draft.id, state: artifact.actions.find((one) => one.id === draft.id)?.state ?? "gone" } : null, about, byItself: actsAfter(action, artifact) },
+    { sent, permissions: draft ? artifact.links.map(({ id, number, access }) => ({ id, number, shown: access?.shown })) : [], version: artifact.version ?? "", done: artifact.actions.filter((one) => one.action === action.name && (one.state === "did" || one.state === "asked")).map((one) => one.id), state: artifact.state, files: action.shown, says: draft ? { id: draft.id, state: artifact.actions.find((one) => one.id === draft.id)?.state ?? "gone" } : null, about, byItself: actsAfter(action, artifact) },
     {
+      sent: () => undefined,
+      permissions: "the tasks or their permissions",
       version: (_, is) => `there is a newer version, ${versionSaid(is)}`,
       done: "this was done or asked for meanwhile",
       state: "whether Orchard can read it",
-      files: "the action itself, or the files of its kind",
+      files: "the action itself, or the files of its artifact type",
       says: "somebody answered this draft already",
       // Another one is the owner's own choice.
       about: (was, is) => (is.some((one) => was.some(({ id, text }) => id === one.id && text !== one.text)) ? "somebody edited what this is about" : undefined),
@@ -70,8 +73,8 @@ function useActGuard(artifact: Artifact, kind: Kind, action: KindAction, sent: I
   // The page knows only the newest actions. So the Host gets the reading that the owner began with, and a later
   // one only once they read what was done since.
   const read = shown.facts?.done;
-  const [seen, see] = useState({ done: read, reading: artifact.reading });
-  if (read && !same(read, seen.done)) see({ done: read, reading: artifact.reading });
+  const [seen, see] = useState({ done: read, permissions: shown.facts?.permissions, reading: artifact.reading });
+  if (read && (!same(read, seen.done) || !same(shown.facts?.permissions, seen.permissions))) see({ done: read, permissions: shown.facts?.permissions, reading: artifact.reading });
   const open = openRequest(artifact.actions, action.name);
   const off = impossible(action, artifact)
     ?? (open && open.id !== againOf ? open.request!.state === "no_answer" ? "Already asked. Settle the previous attempt first." : "Already in progress." : undefined)
@@ -82,6 +85,18 @@ function useActGuard(artifact: Artifact, kind: Kind, action: KindAction, sent: I
 
 const outcomeText = (action: KindAction) => ({ state, says = "" }: ArtifactAction) =>
   (state === "did" ? says || `Done: ${action.title}` : state === "asked" ? `Requested: ${action.title}.` : state === "refused" ? `Refused: ${says}` : "Result unknown.");
+
+function ForTask({ artifact, draft }: { artifact: Artifact; draft: ArtifactAction }) {
+  const link = artifact.links.find((one) => one.taskId === draft.taskId && one.confirmed);
+  const missing = artifact.rules.find((one) => one.taskId === draft.taskId && one.action === draft.action && !one.kept)?.missing;
+  if (!link || (missing !== "comment" && missing !== "change") || link.access?.[missing] !== false) return null;
+  return (
+    <fieldset className="flex flex-wrap gap-x-3">
+      <legend className="font-semibold">For this task</legend>
+      <Permission artifact={artifact} link={link} action={missing} />
+    </fieldset>
+  );
+}
 
 function Asked({ artifact, kind, question, close, tell }: { artifact: Artifact; kind: Kind; question: Question; close: () => void; tell: (came: string) => void }) {
   const { action, from, againOf, answered } = question;
@@ -135,11 +150,12 @@ function Asked({ artifact, kind, question, close, tell }: { artifact: Artifact; 
           <li><Inert text={action.protects} /></li>
         </ul>
       )}</More>
+      {draft && <ForTask artifact={artifact} draft={draft} />}
       <DialogFooter>
         {draft && <Dismiss draft={draft} done={() => { answered?.({ state: "declined", says: "" }); close(); }} />}
         <Act change={change} shown={shown} off={off ?? early} look="go" sending="Sending…" late="Still working…" onAct={(was) =>
           void change.send<ArtifactAction, ActOnArtifact>(`${paths.artifact(artifact.id)}/act`, {
-            action: action.name, input: sent, version: was.version, reading, shown: was.files, ...(draft && { proposal: draft.id }), ...(againOf !== undefined && { againOf }), ...(question.after !== undefined && { retryOf: question.after }), ...(action.onlyYou && { byItself: was.byItself }),
+            action: action.name, input: was.sent, version: was.version, reading, shown: was.files, ...(draft && { proposal: draft.id }), ...(againOf !== undefined && { againOf }), ...(question.after !== undefined && { retryOf: question.after }), ...(action.onlyYou && { byItself: was.byItself }),
           }, {
             say: became, sent: key,
             done: (ended) => {
@@ -148,7 +164,7 @@ function Asked({ artifact, kind, question, close, tell }: { artifact: Artifact; 
               answered?.(state === "asked" ? { state, says: says || "Requested." } : { state: state === "did" || state === "refused" ? state : "unsure", says });
               close();
             },
-          })}><Inert text={action.title} /></Act>
+          })}><Inert text={action.title} />{draft && <span aria-hidden="true"> · Once</span>}</Act>
       </DialogFooter>
     </>
   );
@@ -297,11 +313,13 @@ function InlineDraft({ draft, artifact, kind, action, textField, entryField, tel
       <Field label={isReply ? "Reply" : textField.title}>
         {(ids) => <Textarea {...ids} rows={3} value={textValue} readOnly={change.busy} onChange={(e) => setText(e.target.value)} />}
       </Field>
+      <ForTask artifact={artifact} draft={draft} />
       <div className="flex flex-wrap items-start justify-end gap-2">
+        <span>Once</span>
         <Dismiss draft={draft} />
         <Act change={change} shown={shown} off={off} look={primary ? "go" : "plain"} sending="Sending…" late="Still working…" onAct={(was) =>
           void change.send<ArtifactAction, ActOnArtifact>(`${paths.artifact(artifact.id)}/act`, {
-            action: action.name, input: sent, version: was.version, reading, shown: was.files, proposal: draft.id,
+            action: action.name, input: was.sent, version: was.version, reading, shown: was.files, proposal: draft.id,
           }, {
             say: became, sent: key, focus: "artifact",
             done: (ended) => { tell(became(ended)); },

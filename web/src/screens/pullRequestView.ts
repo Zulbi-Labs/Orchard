@@ -106,7 +106,7 @@ const objects = <T>(of: unknown, texts: (keyof T & string)[]): T[] => (Array.isA
   ? of.filter((one) => typeof one === "object" && one !== null && texts.every((name) => typeof (one as Record<string, unknown>)[name] === "string")) as T[] : []);
 const number = (of: unknown): number | undefined => (typeof of === "number" ? of : undefined);
 
-/** What the kind's program handed in. It is a stranger's text, so whatever has another shape is left out. */
+/** What the artifact type's program handed in. It is a stranger's text, so whatever has another shape is left out. */
 export function parsePrData(raw: string | undefined, dataLinks?: string[]): PrData | undefined {
   if (!raw) return undefined;
   try {
@@ -262,7 +262,7 @@ export const saidOfFlag = (artifact: Pick<Artifact, "fields">, name: string): bo
 
 /**
  * One-line live status for an accepted task that is not finished yet, using `prNextStep` and `flagSummary` as the single source of wording.
- * Nothing where one line could say something false: with several of a kind, one that cannot be read, or one that nobody confirmed.
+ * Nothing where one line could say something false: with several of an artifact type, one that cannot be read, or one that nobody confirmed.
  */
 export function onItsWay(taskId: string, artifacts: ArtifactSummary[] | undefined): { says: string; wrong?: true } | undefined {
   const linked = artifacts?.filter((one) => one.links.some((link) => link.taskId === taskId && link.confirmed)) ?? [];

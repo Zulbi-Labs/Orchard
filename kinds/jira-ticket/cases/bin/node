@@ -1,5 +1,0 @@
-#!/bin/sh
-# check-kind gives a token without an address, and this kind needs to know whose token it is.
-PATH=${PATH#*:}
-export ORCHARD_TOKEN="${ORCHARD_TOKEN},acme.atlassian.net,kim@acme.example;of-the-cafe,jira.cafe.example/work"
-exec node "$@"

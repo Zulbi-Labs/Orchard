@@ -18,8 +18,10 @@ export const delivered = (task: Task) => (task.phaseDetails.every(isFinished) ? 
 /** The phase whose accepted result is in the open pull request. More work there begins with opening it again. */
 export function inPull(task: Task) {
   const sent = task.pullRequest;
-  if (sent?.state !== "opened" || sent.stands !== "open" || task.stage === "dropped" || (delivered(task) ?? sent.resultId) !== sent.resultId) return undefined;
-  return task.phaseDetails.find((phase) => phase.status === "done" && phase.result?.id === sent.resultId);
+  if (sent?.state !== "opened" || sent.stands !== "open" || task.stage === "dropped") return undefined;
+  const result = delivered(task);
+  if (result && !sent.holdsAccepted) return undefined;
+  return task.phaseDetails.find((phase) => phase.status === "done" && phase.result?.id === (result ?? sent.resultId));
 }
 
 /** The titles of other tasks, once they are here. */

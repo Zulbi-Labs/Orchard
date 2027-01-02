@@ -1028,6 +1028,25 @@ impl Desk {
 
 /// What can still happen while a task is dropped, and why.
 const STILL: &[(&str, &str)] = &[
+    (
+        "begin_review",
+        "only on a live task with the same accepted work",
+    ),
+    (
+        "may_read_reviews",
+        "a dropped task loses the approval to start",
+    ),
+    (
+        "begin_review_repair",
+        "requires live approval and accepted work on an open draft",
+    ),
+    ("reviews_to_read", "no brief after the drop"),
+    ("assess_reviews", "no assessment after the drop"),
+    (
+        "send_review_answer",
+        "a dropped task loses the permission to answer",
+    ),
+    ("refer_review", "only about work that is still open"),
     ("offer_result", "refused, see lead-accepts.rs"),
     ("give_unreadable", "only gives a result to the owner"),
     ("accept_as_lead", "refused, see lead-accepts.rs"),
@@ -1233,13 +1252,13 @@ const STILL: &[(&str, &str)] = &[
     ("start_check", "refused, see change-checks.rs"),
     ("end_check", "a check that began before"),
     ("record_given", "a branch that was on its way"),
-    ("agree_to_kind", "about a kind of artifact"),
-    ("take_back_kind", "about a kind of artifact"),
+    ("agree_to_kind", "about an artifact type"),
+    ("take_back_kind", "about an artifact type"),
     ("set_priority", "only says how important it is"),
     ("sort_home", "about the first page"),
     ("look_at_answers", "only says that the owner looked"),
     ("next_try_waits", "only says that a rule waits"),
-    ("set_override", "about a kind of artifact"),
+    ("set_override", "about an artifact type"),
     ("confirm_place", "about a thing outside, which has no task"),
     (
         "say_yes_after_draft",
@@ -1272,10 +1291,13 @@ const STILL: &[(&str, &str)] = &[
     ),
     ("end_action", "how an action from before went"),
     ("cut_off_actions", "how an action from before went"),
-    ("forget_moments", "about what a kind wants to hear"),
+    (
+        "forget_moments",
+        "about what an artifact type wants to hear",
+    ),
     (
         "begin_moment",
-        "a kind hears that its task was dropped, and nothing older, see below",
+        "an artifact type hears that its task was dropped, and nothing older, see below",
     ),
     ("moment_failed", "about a program outside"),
     ("moment_was_not_told", "about the Host"),
@@ -1404,7 +1426,7 @@ async fn a_dropped_task_stands_still() -> Result<()> {
     };
     let (of_undecided, of_asks) = (phase(&undecided, 0).await?, phase(&asks, 0).await?);
     let of_half = phase(&half, 1).await?;
-    // What was sent of it is open, and no kind found that yet.
+    // What was sent of it is open, and no artifact type found that yet.
     let open = "INSERT INTO sendings (space,id,task,result,kind,host,repository,public,base,branch,
         parent,files,author,title,text,credit,at,sent_by,commit_id,state,number,stood,request_there,
         line)
@@ -1601,6 +1623,7 @@ async fn a_dropped_task_stands_still() -> Result<()> {
         .await?;
     check("revise_design", said == Tapped::Refused(NO)).await?;
     let brief = AcceptBrief {
+        limits: None,
         revision: 1,
         text: None,
         newest: 1,
@@ -1718,8 +1741,12 @@ async fn a_dropped_task_stands_still() -> Result<()> {
     check("start_by_itself", said == Tapped::Refused(NO)).await?;
     let said = store.ask_first(tap(), &undecided, 1).await?;
     check("ask_first", said == Tapped::Refused(NO)).await?;
+    let said = store.end_review_reads(tap(), &undecided, 1).await?;
+    check("end_review_reads", said == Tapped::Refused(NO)).await?;
     let said = store.end_drafts(tap(), &undecided, 1).await?;
     check("end_drafts", said == Tapped::Refused(NO)).await?;
+    let said = store.leave_repair(tap(), &undecided, "r1", 2, 1).await?;
+    check("leave_repair", said == Tapped::Refused(NO)).await?;
     let shown = Shown {
         generation: 1,
         base: "base",
@@ -1909,7 +1936,7 @@ async fn a_dropped_task_stands_still() -> Result<()> {
     )
     .await?;
 
-    // What a kind did not hear before the drop is over.
+    // What an artifact type did not hear before the drop is over.
     for one in moments {
         let begun = store.begin_moment("home", one.number, i64::MAX / 2).await?;
         check("begin_moment", !begun).await?;
@@ -1929,7 +1956,7 @@ async fn a_dropped_task_stands_still() -> Result<()> {
     let back = sqlx::query(back).bind(deadline).bind(&question);
     back.execute(&desk.raw).await?;
 
-    // A kind still hears of the drop.
+    // An artifact type still hears of the drop.
     let moments = store.moments("home", i64::MAX).await?;
     let names: Vec<_> = moments.iter().map(|one| one.name.as_str()).collect();
     assert_eq!(names, ["task_dropped"]);
@@ -2120,6 +2147,20 @@ async fn a_right_opens_nothing_for_a_task_that_was_dropped_meanwhile() -> Result
     let rest = store.resting_rules("home", at).await?.remove(0);
     assert_eq!(rest.then, goes_on);
     desk.lets_rules_act(&of.task).await?;
+    // The sending is free now. Lifting a different project's pause must not list it.
+    let elsewhere = new_project(store).await?;
+    done(
+        store
+            .pause(tap(), &elsewhere, 0, orchard_store::Running::MayFinish)
+            .await?,
+    );
+    assert!(
+        store
+            .after_pause("home", &elsewhere, 1, &[], 0)
+            .await?
+            .retries
+            .is_empty()
+    );
     let said = store.send_on_by_rule("home", &of.task, shown).await?;
     assert!(said.is_some(), "they let it, so it goes on");
 

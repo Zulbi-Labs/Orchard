@@ -481,13 +481,13 @@ pub(crate) async fn close_run_for(
     Ok(true)
 }
 
-/// `workers w` with their phases `p` and the task `t` that each is for. Whoever reads the logs of a flag
-/// is for the task of that flag.
+/// `workers w` with their phases `p` and the task `t` that each is for, including
+/// readers of logs and review requests. A thread is never a project.
 macro_rules! workers {
     () => {
         "workers w JOIN phases p ON p.space=w.space AND p.id=w.phase
-        LEFT JOIN rollouts o ON o.space=p.space AND o.id=p.rollout
-        LEFT JOIN tasks t ON t.space=p.space AND t.id=coalesce(p.task,o.task)"
+        JOIN phase_owners own ON own.space=w.space AND own.phase=w.phase
+        LEFT JOIN tasks t ON t.space=p.space AND t.id=own.task"
     };
 }
 pub(crate) use workers;

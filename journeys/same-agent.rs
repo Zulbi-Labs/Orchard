@@ -214,6 +214,106 @@ fn whoever_is_asked_for_changes_still_knows_what_it_did() {
     orchard.stop();
 }
 
+fn ready_for_review() -> Story {
+    let (story, orchard) = Story::with_a_result();
+    story.script_the_others();
+    orchard.accept(&story.task, PART, true);
+    orchard.start_phase(&story.task, "Verify");
+    orchard.until_status(&story.task, "Verify", "result");
+    orchard.accept(&story.task, "Verify", true);
+    until_it_is_over(&orchard, &story);
+    orchard.stop();
+    story
+}
+
+fn hold_first_cleanup(story: &Story) -> (Orchard, Hold) {
+    let (at, held) = Hold::at(&story.place, "conversations checked");
+    held.on();
+    let orchard = Orchard::start_as(&story.place, Some(("ORCHARD_HOLD_AT", &at)));
+    held.until_there();
+    (orchard, held)
+}
+
+#[test]
+fn accepting_after_the_last_worker_stopped_removes_its_conversations() {
+    let story = ready_for_review();
+    // Let the startup sweep pass so only the final worker can ask for the next look.
+    let (orchard, held) = hold_first_cleanup(&story);
+    held.go_on();
+
+    held.on();
+    orchard.start_phase(&story.task, "Review");
+    orchard.until_status(&story.task, "Review", "result");
+    until_it_is_over(&orchard, &story);
+    held.until_there();
+    // The query saw an unaccepted result. Acceptance must get another look even during cleanup.
+    assert_eq!(story.conversations().len(), 3);
+    orchard.accept(&story.task, "Review", true);
+    held.go_on();
+    story.until_kept(0);
+    orchard.stop();
+}
+
+#[test]
+fn leaving_out_the_rest_removes_the_conversation_of_the_accepted_step() {
+    let (story, orchard) = Story::with_a_result();
+    orchard.accept(&story.task, PART, true);
+    until_it_is_over(&orchard, &story);
+    orchard.stop();
+
+    let (orchard, held) = hold_first_cleanup(&story);
+    assert_eq!(story.conversations().len(), 1);
+    let rest = orchard.task(&story.task)["rest"].clone();
+    let path = format!("/api/tasks/{}/leave-out", story.task);
+    orchard.tap(&path, &json!({ "rest": rest }));
+    held.go_on();
+    story.until_kept(0);
+    orchard.stop();
+}
+
+#[test]
+fn dropping_after_the_worker_stopped_removes_its_conversation() {
+    let (story, orchard) = Story::with_a_result();
+    until_it_is_over(&orchard, &story);
+    orchard.stop();
+    let (orchard, held) = hold_first_cleanup(&story);
+    assert_eq!(story.conversations().len(), 1);
+    let task = orchard.task(&story.task);
+    orchard.tap(&format!("/api/tasks/{}/drop", story.task), &dropping(&task));
+    held.go_on();
+    story.until_kept(0);
+    orchard.stop();
+}
+
+#[test]
+fn confirming_a_stop_on_retry_removes_the_last_conversation() {
+    let story = ready_for_review();
+    let orchard = Orchard::start_and_die_at(&story.place, Some("run ended"));
+    orchard.start_phase(&story.task, "Review");
+    orchard.died();
+
+    // Fail the startup repair once. The sweep retries it while the Host takes requests.
+    let fail = story.place.path("fail");
+    fs::write(&fail, "").unwrap();
+    let failure = format!("end recorded={}", fail.display());
+    let (at, held) = Hold::at(&story.place, "run ended");
+    held.on();
+    let orchard = Orchard::start_with(
+        &own(env!("CARGO_BIN_EXE_orchard")),
+        &story.place,
+        &[("ORCHARD_FAIL_AT", &failure), ("ORCHARD_HOLD_AT", &at)],
+    );
+    held.until_there();
+    assert!(!fail.exists());
+    orchard.accept(&story.task, "Review", true);
+    // Only the unconfirmed worker still needs its conversation.
+    story.until_kept(1);
+    held.go_on();
+    until_it_is_over(&orchard, &story);
+    story.until_kept(0);
+    orchard.stop();
+}
+
 #[test]
 fn an_agent_that_lost_its_brief_gets_all_of_it_again() {
     let (story, orchard) = Story::with_a_result();

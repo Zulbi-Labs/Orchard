@@ -155,6 +155,7 @@ async fn next_of(
     };
     let row = sqlx::query(
         "SELECT f.files, n.reason, n.signed_in, p.read_only, f.generation<=f.redo_after AS undone,
+        EXISTS(SELECT 1 FROM review_repairs fix WHERE fix.space=f.space AND fix.phase=f.phase AND fix.generation=f.generation) AS repair,
         p.read_only=0 AND NOT EXISTS (SELECT 1 FROM phases l WHERE l.space=p.space
             AND l.task=p.task AND l.line=p.line AND l.position>p.position AND l.read_only=0
             AND NOT EXISTS (SELECT 1 FROM steps_off x WHERE x.space=l.space AND x.phase=l.id))
@@ -172,7 +173,8 @@ async fn next_of(
     .await?;
     // The owner opened earlier work again since. Or it ran for somebody else than the yes names, or
     // nobody knows for whom.
-    if row.try_get("undone")?
+    if row.try_get("repair")?
+        || row.try_get("undone")?
         || row.try_get::<Option<String>, _>("signed_in")? != one.on(phase).signed_in
     {
         return Ok(Next::Nothing);

@@ -135,6 +135,7 @@ pub enum NextAfterLimit {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhyAsks {
+    Review(&'static str),
     /// They tapped "Ask me instead".
     Wanted,
     Over(Over),
@@ -993,6 +994,7 @@ async fn busy_model(
 
 /// One row of `after_limits` whose phase had no other worker since.
 struct Waiting {
+    review: Option<&'static str>,
     check_account: Option<crate::CheckSignIn>,
     task: String,
     phase: String,
@@ -1019,6 +1021,9 @@ struct Waiting {
 impl Waiting {
     fn next(&self) -> NextAfterLimit {
         let asks = NextAfterLimit::Asks;
+        if let Some(why) = self.review {
+            return asks(WhyAsks::Review(why));
+        }
         match (self.over, self.rule) {
             _ if self.asked => asks(WhyAsks::Wanted),
             (_, Some(why)) => asks(WhyAsks::Rule(why)),
@@ -1031,7 +1036,11 @@ impl Waiting {
 
     /// When it goes on by itself, whether a person has to start it here or not.
     fn may_go_on(&self) -> Option<i64> {
-        let is_free = !self.asked && !self.changed && !self.taps && self.check_account.is_none();
+        let is_free = self.review.is_none()
+            && !self.asked
+            && !self.changed
+            && !self.taps
+            && self.check_account.is_none();
         (is_free && self.over.is_none() && self.rule.is_none()).then_some(self.at)
     }
 }
@@ -1044,7 +1053,8 @@ async fn read(
     phase: Option<&str>,
 ) -> Result<Vec<Waiting>> {
     let rows = sqlx::query(concat!(
-        "SELECT p.task, a.phase, a.generation, a.choice, c.step, c.account AS own, c.onto,
+        "SELECT p.task, a.phase, a.generation,
+            a.choice, c.step, c.account AS own, c.onto,
             c.ended, c.sign_in_end, sign.name AS check_account,
             iif(r.signed_in IS NULL AND c.account=r.account AND c.known_as IS NOT NULL,NULL,",
         crate::beforehand::sign_in_change!("sign", "r.signed_in", "r.sign_outs", "r.allowed_as"),
@@ -1120,6 +1130,15 @@ async fn read(
         let rule: Option<&str> = row.try_get("asks")?;
         let phase: String = row.try_get("phase")?;
         all.push(Waiting {
+            review: Box::pin(crate::review_requests::repair_stop(
+                tx,
+                space,
+                row.try_get("task")?,
+                &phase,
+                row.try_get("generation")?,
+                Some(&account),
+            ))
+            .await?,
             check_account: crate::CheckSignIn::read(row)?,
             needs: held(tx, space, Action::Start, About::Phase(&phase)).await?,
             task: row.try_get("task")?,
@@ -1147,6 +1166,25 @@ async fn read(
         });
     }
     Ok(all)
+}
+
+/// A sign-in can return after Resume. Only dispatch needs it now.
+pub(crate) async fn waiting_after_pause(
+    tx: &mut SqliteConnection,
+    space: &str,
+    tasks: &BTreeSet<String>,
+) -> Result<Vec<(String, String, String)>> {
+    let mut waits = vec![];
+    for one in read(tx, space, None, None).await? {
+        if !tasks.contains(&one.task) {
+            continue;
+        }
+        match one.next() {
+            NextAfterLimit::GoesOn(_) => waits.push((one.task, one.phase, one.account)),
+            NextAfterLimit::Asks(_) | NextAfterLimit::Taps => continue,
+        }
+    }
+    Ok(waits)
 }
 
 /// Everything that goes on by itself, now or later. With `paused` only what the pause of this project

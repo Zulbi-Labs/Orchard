@@ -103,7 +103,7 @@ impl Orchard {
         shown: LetRulesAct,
     ) -> Reply<()> {
         // What a rule would do and has not asked yet is not on screen either, so it asks now and the tap is late. What no
-        // rule can ask now asks after the tap. Before the turn, because the programs of kinds take their time.
+        // rule can ask now asks after the tap. Before the turn, because the programs of artifact types take their time.
         let tasks: Vec<_> = shown.tasks.iter().map(|one| &*one.task_id).collect();
         for artifact in self.artifacts_of(&tasks).await? {
             self.only_ask(&artifact).await;

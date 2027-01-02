@@ -5,7 +5,7 @@
 use orchard_core::{
     artifact::{Value, Values},
     merging::Place,
-    merging::confirmed::{Changed, Next, Progress, Reading, Repository, Reviewed, Step},
+    merging::confirmed::{Changed, Next, Progress, Reading, Repository, Reviewed, Step, Waiting},
 };
 use sqlx::{Result, Row, SqliteConnection};
 
@@ -236,7 +236,7 @@ impl Confirmation {
         )
     }
 
-    fn expected(&self) -> Reviewed<'_> {
+    pub(super) fn expected(&self) -> Reviewed<'_> {
         Reviewed {
             task: &self.task,
             change: &self.artifact,
@@ -264,8 +264,14 @@ impl Confirmation {
         at: &ReviewAt<'_>,
         progress: Progress,
     ) -> Result<Next> {
+        if crate::artifacts::place_rest_in(tx, space, at.artifact)
+            .await?
+            .is_some()
+        {
+            return Ok(Next::Wait(Waiting::Reading));
+        }
         let Some(basis) = at.read(tx, space).await? else {
-            return Ok(Next::Wait);
+            return Ok(Next::Wait(Waiting::Evidence));
         };
         let design = basis.design.to_string();
         let reviewed = Reviewed {
@@ -288,12 +294,12 @@ impl Confirmation {
         }
         let now = holds::says_now(tx, space, at.artifact).await?;
         let Some(repository) = repository(&now, &at.target.base) else {
-            return Ok(Next::Wait);
+            return Ok(Next::Wait(Waiting::Reading));
         };
         let kind = ("orchard/pull-request", at.kind);
         let input = at.target.input(Step::Merge);
         if !holds::merges(kind, "merge", &input) {
-            return Ok(Next::Wait);
+            return Ok(Next::Wait(Waiting::Kind));
         }
         let merging = self.merging(&basis, at.kind, &now);
         let next = self.expected().next(
@@ -306,7 +312,7 @@ impl Confirmation {
             }),
         );
         if matches!(next, Next::Start(_)) && basis.paused {
-            return Ok(Next::Wait);
+            return Ok(Next::Wait(Waiting::Paused));
         }
         Ok(next)
     }
@@ -322,8 +328,19 @@ pub struct ConfirmedStep<'a> {
 }
 
 impl Store {
-    /// Releasing a hold on another card at the same address can unblock this approval too.
     pub async fn confirmation_pending(&self, space: &str, artifact: &str) -> Result<bool> {
+        Ok(!self
+            .confirmations_after_hold(space, artifact)
+            .await?
+            .is_empty())
+    }
+
+    /// Each pending confirmation at the same address, including ones waiting for a return.
+    pub async fn confirmations_after_hold(
+        &self,
+        space: &str,
+        artifact: &str,
+    ) -> Result<Vec<orchard_core::effective::Where>> {
         let mut tx = self.0.begin().await?;
         let cards: Vec<String> = sqlx::query_scalar(&format!(
             "SELECT artifact FROM merge_yes WHERE space=?1 AND artifact IN {SAME} AND ended IS NULL"
@@ -332,15 +349,16 @@ impl Store {
         .bind(artifact)
         .fetch_all(&mut *tx)
         .await?;
+        let mut at = Vec::new();
         for card in cards {
             if let Some(yes) = latest(&mut tx, space, &card).await?
                 && yes.can_withdraw
                 && yes.progress != Progress::Ended
             {
-                return Ok(true);
+                at.push(crate::artifacts::place_in(&mut tx, space, &card).await?);
             }
         }
-        Ok(false)
+        Ok(at)
     }
 
     pub async fn confirmation(&self, space: &str, artifact: &str) -> Result<Option<Confirmation>> {

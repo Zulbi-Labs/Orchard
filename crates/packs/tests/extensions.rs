@@ -1,5 +1,5 @@
 // Guards room, rights: a hostile program of a kind gets nothing and ends, and a run that ends badly is never a pass
-// Runs with: kinds
+// Runs with: artifact-types
 // In Orchard: yes
 //! Real programs, most of them hostile.
 #![cfg(unix)]
