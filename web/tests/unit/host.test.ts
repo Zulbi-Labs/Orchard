@@ -3493,6 +3493,15 @@ test("an open review waits for the reading after an action before requesting a n
   await settle();
   assert.equal(path(3), undefined);
   assert.equal(path(4), read.artifactDiff("item", "link", 4));
+  wire.held.add(`POST ${item}/look`);
+  const look = host.change(`${item}/look`, {});
+  await settle();
+  assert.equal(path(4), undefined);
+  wire.posts().at(-1)!.answer(200, {});
+  await look;
+  wire.calls.filter((one) => one.path === item).at(-1)!.answer(200, { reading: 5 });
+  await settle();
+  assert.equal(path(5), read.artifactDiff("item", "link", 5));
   close();
   stop();
 });

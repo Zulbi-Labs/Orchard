@@ -100,14 +100,17 @@ function Reviews({ artifact, parts, supported, entries }: { artifact: Artifact; 
   if (!rows.length && !notices.length) return null;
   const counts = outcomes(artifact, "review");
   const { visible, folded } = counts.length ? reviewGroups(rows, artifact.version, github) : { visible: rows, folded: [] };
-  const list = (group: Review[]) => <ul className="grid w-full list-none divide-y divide-border/60">{group.map(({ name, type, pending, votes, requests, waiting: owed }, index) => (
+  const list = (group: Review[]) => <ul className="grid w-full list-none divide-y divide-border/60">{group.map(({ name, type, pending, votes, requests, waiting: owed }, index) => {
+    const comment = owed && artifact.version && votes.findLast((item) => item.vote === "commented" && item.version === artifact.version && !item.title);
+    const needs = waiting(pending, owed && !comment);
+    return (
       <li key={index} className="grid gap-1 py-1.5">
         <div className="flex items-baseline justify-between gap-3">
           <span className="font-medium">{type && <span className="text-xs font-normal text-muted-foreground">{type === "team" ? "Team" : type === "app" ? "App" : "Person"} </span>}<Inert text={name} /></span>
           <div className="grid gap-1 text-right">
-            {waiting(pending, owed) && <span>{waiting(pending, owed)}</span>}
+            {needs && <span>{needs}</span>}
             {votes.map((vote, i) => <span key={i} className={vote.vote === "opposed" && currentVote(vote, artifact.version, github) ? "font-semibold text-destructive" : undefined}>
-              <Inert text={voteText(vote)} />{vote.counts === "no" && " · doesn’t count"}{vote.counts === "unknown" && " · eligibility unknown"}
+              <Inert text={vote === comment ? "Commented · approval needed" : voteText(vote)} />{vote.counts === "no" && " · doesn’t count"}{vote.counts === "unknown" && " · eligibility unknown"}
               <RevisionOf version={vote.version} artifact={artifact} />
             </span>)}
           </div>
@@ -117,11 +120,14 @@ function Reviews({ artifact, parts, supported, entries }: { artifact: Artifact; 
           <RevisionOf version={entry.about} artifact={artifact} />
         </p>)}
       </li>
-    ))}</ul>;
+    );
+  })}</ul>;
   return <Block title="Reviews" count={<ReviewCounts counts={counts} />}>
     {notices.map((name) => <Notice key={name} name={name} part={parts[name]} />)}
-    {visible.length > 0 && list(visible)}
-    {folded.length > 0 && <More title="Approvals" summaryClassName="text-xs font-normal text-muted-foreground">{() => list(folded)}</More>}
+    {rows.length > 0 && <section aria-label="Reviewers" className="grid gap-1">
+      {visible.length > 0 && list(visible)}
+      {folded.length > 0 && <More title="Approvals" summaryClassName="text-xs font-normal text-muted-foreground">{() => list(folded)}</More>}
+    </section>}
   </Block>;
 }
 

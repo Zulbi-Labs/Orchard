@@ -388,7 +388,7 @@ export class Host {
     const current = this.peek(item).value?.reading;
     if (current !== undefined && current !== reading) return undefined;
     if (this.#entries.get(path)?.users) return path;
-    if (this.isBusy(`${item}/act`) || this.isBusy(`${item}/confirm-merge`) || this.isRenewing()) return undefined;
+    if (this.isRenewing() || ["act", "confirm-merge", "look"].some((action) => this.isBusy(`${item}/${action}`))) return undefined;
     return path;
   }
 

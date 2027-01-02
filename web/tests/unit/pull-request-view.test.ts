@@ -426,6 +426,28 @@ test("a failed check on the review card never gets a tick, even after merge", as
   assert.doesNotMatch(legacy, /12 passed/);
 });
 
+test("a comment keeps the outstanding approval visible beside the reviewer", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  artifact.version = "head";
+  artifact.details = JSON.stringify({ parts: {
+    reviewers: { status: "complete", items: [] },
+    votes: { status: "complete", items: [{ voterType: "person", voter: "account", vote: "commented", version: "head", counts: "no" }] },
+  } });
+  const draw = (waiting: boolean) => {
+    artifact.data = JSON.stringify({ accounts: [{ id: "person/account", name: "reader7", waiting }] });
+    return renderScreen("ArtifactReview", "ArtifactReview", {
+      artifact, support: { family: "change_request", parts: ["reviewers", "votes"], terminal: [] },
+      retry: () => {}, stateShown: false,
+    }, [], { "/api/session": { signedIn: true, owner: "owner" } });
+  };
+  const asked = await draw(true);
+  assert.match(asked, /aria-label="Reviewers"/);
+  assert.match(textOf(asked), /reader7.*Commented · approval needed/);
+  assert.doesNotMatch(textOf(await draw(false)), /approval needed/);
+});
+
 test("the review headings lead with failures while successes fold below the open rows", async () => {
   const mock = new Mock();
   mock.artifacts.fill();
