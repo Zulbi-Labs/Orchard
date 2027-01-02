@@ -2629,9 +2629,13 @@ CREATE TRIGGER IF NOT EXISTS projects_limits AFTER UPDATE OF task_limit, token_l
 END;
 
 CREATE VIEW IF NOT EXISTS project_runs AS
-SELECT w.space, w.phase, w.generation, w.stopped, coalesce(p.project,t.project) AS project,
+-- A worker replaced before launch frees capacity. This is not proof of a stop for reusing a conversation.
+SELECT w.space, w.phase, w.generation,
+    w.stopped OR (w.state='replaced' AND NOT w.own_logins AND NOT o.let_go) AS ended,
+    coalesce(p.project,t.project) AS project,
     t.id AS task, r.reported_tokens, r.charge_micros
 FROM workers w JOIN runs r USING(space,phase,generation)
+JOIN ran_on o USING(space,phase,generation)
 JOIN phases p ON p.space=w.space AND p.id=w.phase
 JOIN phase_owners x ON x.space=w.space AND x.phase=w.phase
 LEFT JOIN tasks t ON t.space=x.space AND t.id=x.task;

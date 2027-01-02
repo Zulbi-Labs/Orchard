@@ -1037,16 +1037,12 @@ pub(crate) async fn follow(
         phase,
         generation,
     } = old;
-    // Replacement requires proof of the stop or a fence before launch.
-    sqlx::query(
-        "UPDATE workers SET state='replaced', stopped=1
-        WHERE space=? AND phase=? AND generation=?",
-    )
-    .bind(space)
-    .bind(phase)
-    .bind(generation)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("UPDATE workers SET state='replaced' WHERE space=? AND phase=? AND generation=?")
+        .bind(space)
+        .bind(phase)
+        .bind(generation)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query(
         "UPDATE deliveries SET generation=NULL, state='pending'
         WHERE space=? AND phase=? AND state='leased'",

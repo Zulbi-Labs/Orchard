@@ -285,11 +285,6 @@ SELECT r.space, r.phase, r.generation, p.plugin, p.run, p.after, p.room,
     r.process_group IS NOT NULL OR p.go_at IS NOT NULL AS let_go
 FROM runs r LEFT JOIN plugin_runs p USING (space, phase, generation);
 
--- A replacement used to leave a worker fenced before launch waiting for a stop that could never arrive.
-UPDATE workers AS w SET stopped=1 WHERE state='replaced' AND stopped=0 AND own_logins=0
-    AND EXISTS(SELECT 1 FROM ran_on o WHERE o.space=w.space AND o.phase=w.phase
-        AND o.generation=w.generation AND NOT o.let_go);
-
 CREATE TRIGGER IF NOT EXISTS kept_insert AFTER INSERT ON kept BEGIN
     INSERT INTO changes (space, project, task)
         SELECT space, project, task FROM phase_owners

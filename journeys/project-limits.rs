@@ -291,14 +291,21 @@ async fn a_replacement_before_launch_releases_the_place() -> Result<()> {
     let next = done(desk.start(&task, 0).await?).worker;
     end(&desk, &next).await?;
     assert!(usage(&desk).await?.limits.running.is_empty());
-    // The earlier Host never confirmed an unlaunched worker after it was replaced.
-    sqlx::query("UPDATE workers SET stopped=0 WHERE state='replaced'")
-        .execute(&desk.raw)
-        .await?;
-    desk.restart().await?;
-    let read = usage(&desk).await?;
-    assert_eq!(read.ended, 2);
-    assert!(read.limits.running.is_empty());
+    for restart in [false, true] {
+        if restart {
+            desk.restart().await?;
+        }
+        let stopped: bool =
+            sqlx::query_scalar("SELECT stopped FROM workers WHERE state='replaced'")
+                .fetch_one(&desk.raw)
+                .await?;
+        assert!(!stopped);
+        desk.store.report_usage(&first, Some(100), None).await?;
+        let read = usage(&desk).await?;
+        assert_eq!(read.limits.used, 0);
+        assert_eq!(read.ended, 2);
+        assert!(read.limits.running.is_empty());
+    }
     done(desk.start(&desk.ready("Other").await?, 0).await?);
     Ok(())
 }

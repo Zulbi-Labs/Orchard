@@ -60,15 +60,15 @@ pub(crate) async fn read(
     }
     // A worker can hand in its result before its tool prints the final total.
     let rows = sqlx::query_as::<_, (Option<String>, bool, Option<i64>, Option<i64>)>(
-        "SELECT task,stopped,reported_tokens,charge_micros FROM project_runs
+        "SELECT task,ended,reported_tokens,charge_micros FROM project_runs
          WHERE space=? AND project=?",
     )
     .bind(space)
     .bind(project)
     .fetch_all(&mut *tx)
     .await?;
-    for (task, stopped, reported, charge) in rows {
-        if !stopped {
+    for (task, ended, reported, charge) in rows {
+        if !ended {
             usage.limits.running.extend(task);
             continue;
         }
@@ -92,7 +92,7 @@ pub(crate) async fn read(
             "SELECT r.phase,p.name,r.generation,t.title,r.reported_tokens FROM project_runs r
              JOIN phases p ON p.space=r.space AND p.id=r.phase
              LEFT JOIN tasks t ON t.space=r.space AND t.id=r.task
-             WHERE r.space=? AND r.project=? AND r.stopped
+             WHERE r.space=? AND r.project=? AND r.ended
              ORDER BY r.reported_tokens IS NOT NULL,r.phase,r.generation",
         )
         .bind(space)
@@ -185,7 +185,7 @@ impl Store {
         let report = sqlx::query(
             "UPDATE runs SET reported_tokens=?1, charge_micros=iif(paid_key,?2,NULL)
              WHERE space=?3 AND phase=?4 AND generation=?5 AND reported_tokens IS NULL AND charge_micros IS NULL
-             AND EXISTS (SELECT 1 FROM workers WHERE space=?3 AND phase=?4 AND generation=?5 AND stopped=0)",
+             AND EXISTS (SELECT 1 FROM workers WHERE space=?3 AND phase=?4 AND generation=?5 AND stopped=0 AND state<>'replaced')",
         )
         .bind(tokens)
         .bind(charge_micros)
