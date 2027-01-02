@@ -1115,6 +1115,11 @@ fn two_small_requests_both_have_an_outcome_after_the_draft_moves() {
 }
 
 #[test]
+fn a_project_limit_keeps_the_review_and_repair_for_later() {
+    review_permissions(Some(true), Some("project_limit"));
+}
+
+#[test]
 fn a_repair_waits_for_money_without_spending_a_try_or_losing_the_request() {
     for budget in ["spent", "not_set"] {
         review_permissions(Some(true), Some(&format!("budget_{budget}")));
@@ -1363,6 +1368,7 @@ finish
     let repair = reset
         || before
         || stop.is_some_and(|s| s.starts_with("owed_") || s == "outdated")
+        || stop == Some("project_limit")
         || wait.is_some()
         || manual
         || question
@@ -1671,6 +1677,10 @@ finish
             review_rows(&now, &[]);
         }
     }
+    let limits = format!("/api/projects/{project}/limits");
+    if stop == Some("project_limit") {
+        orchard.tap(&limits, &json!({"field":"tokens","value":1}));
+    }
     orchard.stop();
     place.sql("UPDATE artifact_news SET at=at-60000 WHERE sort='line_comment'");
     if stop == Some("moved") {
@@ -1700,6 +1710,12 @@ finish
     if let Some((_, _, change)) = wait {
         place.rows(&format!("CREATE TRIGGER make_repair_wait AFTER UPDATE OF opinion ON review_questions WHEN new.opinion='inside' BEGIN {change}; END"));
     }
+    if stop == Some("project_limit") {
+        place.rows(
+            "CREATE TRIGGER hold_repair AFTER UPDATE OF opinion ON review_questions
+            WHEN new.opinion='inside' BEGIN UPDATE projects SET token_limit=1; END",
+        );
+    }
     let (at, hold) = Hold::at(&place, "repair prepared");
     let orchard = if preparing {
         hold.on();
@@ -1707,6 +1723,35 @@ finish
     } else {
         start()
     };
+    if stop == Some("project_limit") {
+        let waiting = || {
+            until("the conversation shows the project limit", || {
+                orchard.task(&task)["artifacts"][0]["conversations"]
+                    .as_array()
+                    .is_some_and(|all| {
+                        all.iter()
+                            .any(|c| c["projectLimit"] == "Token total unknown")
+                    })
+            });
+            assert_eq!(place.number("SELECT count(*) FROM review_repairs"), Some(0));
+            assert_eq!(
+                place.number("SELECT count(*) FROM review_referrals WHERE thread='thread-0'"),
+                Some(0)
+            );
+        };
+        waiting();
+        assert_eq!(place.number("SELECT count(*) FROM review_batches"), Some(0));
+        let remove = || orchard.tap(&limits, &json!({"field":"tokens","value":0,"was":1}));
+        remove();
+        until("the review reader is counted", || {
+            orchard.get("/api/projects")[0]["limits"]["readings"]
+                .as_array()
+                .is_some_and(|all| all.iter().any(|run| run["name"] == "Read the review"))
+        });
+        waiting();
+        assert_eq!(place.number("SELECT count(*) FROM review_batches"), Some(1));
+        remove();
+    }
     if stop == Some("moved") {
         until("the review is read", || {
             place.number("SELECT count(*) FROM review_questions WHERE opinion='question'")

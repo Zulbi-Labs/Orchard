@@ -120,15 +120,21 @@ pub(crate) async fn check(
     phase: &str,
     automatic: bool,
 ) -> Result<()> {
-    let place = sqlx::query_as("SELECT project,task,rollout FROM phases WHERE space=? AND id=?")
-        .bind(space)
-        .bind(phase)
-        .fetch_one(&mut *tx)
-        .await?;
+    let place = sqlx::query_as(
+        "SELECT project,task,rollout,review_task FROM phases WHERE space=? AND id=?",
+    )
+    .bind(space)
+    .bind(phase)
+    .fetch_one(&mut *tx)
+    .await?;
     let (project, task) = match is_for(place) {
         RunFor::Thread => return Ok(()),
         RunFor::Task { project, task } => (project, Some(task)),
         RunFor::Lead { project } => (project, None),
+        RunFor::ReviewRequest { task } => {
+            let project = crate::tasks::project_of(tx, space, &task).await?.ok_or(Error::RowNotFound)?;
+            (project, Some(task))
+        }
         RunFor::Logs { rollout } => sqlx::query_as(
             "SELECT t.project,o.task FROM rollouts o JOIN tasks t ON t.space=o.space AND t.id=o.task
              WHERE o.space=? AND o.id=?",

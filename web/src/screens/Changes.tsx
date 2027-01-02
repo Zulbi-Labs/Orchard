@@ -1,3 +1,4 @@
+import { ChangeLimit } from "./ProjectLimits.tsx";
 import { madeCommit, Commit, comparisonOf, ExactLink } from "../ui/comparison.tsx";
 import { useRef, useState, type ReactNode } from "react";
 import type { Phase, SentPullRequest, Task } from "../api/types.ts";
@@ -207,10 +208,11 @@ function There({ sent, view, artifacts: { open } }: { sent: SentPullRequest; vie
         <div className="px-4 pb-2">
           {conversationsUnread && <p className="note">{shown ? "Some review conversations are unavailable." : "Cannot read review conversations now."}</p>}
           {!shown && conversationCount !== undefined && <p>{conversationsUnread ? "Last seen · " + count(total, "review conversation") : titleOfReviews}</p>}
-          <More key={sent.artifactId} hidden={!shown} title={titleOfReviews + (conversations?.some((one) => one.needsOwner) ? " · Needs you" : "")}>{() => conversations?.map(({ id, resolved, outdated, partial, comments, place, assessment, needsOwner, answered }) => (
+          <More key={sent.artifactId} hidden={!shown} title={titleOfReviews + (conversations?.some((one) => one.needsOwner) ? " · Needs you" : "")}>{() => conversations?.map(({ id, resolved, outdated, partial, comments, place, assessment, needsOwner, projectLimit, answered }) => (
             <section key={id} className="grid min-w-0 gap-2">
               <h4 className="font-semibold">{resolved ? "Resolved" : "Open"}{outdated && " · Line changed"}{answered && " · Answered"}{!comments.length ? " · Comments unavailable" : partial && " · Some comments missing"}</h4>
               {!comments.length && place && <code className="wrap-anywhere"><Inert text={place} /></code>}
+              {projectLimit && <p className="note"><Inert text={projectLimit} /> · <ChangeLimit projectId={task.projectId} /></p>}
               {needsOwner && <p className="note"><b>Needs you</b> · <Inert text={needsOwner} /></p>}
               {assessment && !answered && <p><b>Builder</b> · <Inert text={assessment} /></p>}
               {comments.map((comment) => <Entry key={comment.id} entry={comment} outside />)}

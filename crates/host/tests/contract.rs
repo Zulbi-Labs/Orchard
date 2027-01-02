@@ -1213,6 +1213,7 @@ fn things_outside() -> Vec<(&'static str, Vec<Value>)> {
             vec![
                 json(&review_conversation()),
                 json(&ReviewConversation {
+                    project_limit: Some(s("1 task running")),
                     answered: None,
                     assessment: None,
                     needs_owner: None,
