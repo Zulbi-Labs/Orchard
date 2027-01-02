@@ -4098,8 +4098,11 @@ async fn the_feed_names_what_changed_and_nothing_from_another_space() -> Result<
     for lost in [-1, 1_000_000] {
         assert!(changed(Some(lost)).await?.0, "{lost}");
     }
+    let both = (false, vec![team.task.clone()], vec![team.project.clone()]);
     let worker = team.start(build).await?;
-    assert_eq!(changed(None).await?, the_task());
+    assert_eq!(changed(None).await?, both);
+    let usage = async || Ok::<_, sqlx::Error>(team.two.projects("home").await?.remove(0).usage);
+    assert_eq!(usage().await?.limits.running, [team.task.clone()].into());
     for step in 0..7 {
         match step {
             0 => _ = team.one.log(&worker, &[(LogKind::Said, "x")]).await?,
@@ -4117,6 +4120,11 @@ async fn the_feed_names_what_changed_and_nothing_from_another_space() -> Result<
         }
         assert_eq!(changed(None).await?, the_task(), "step {step}");
     }
+    assert!(team.one.confirm_stopped(&worker).await?);
+    assert_eq!(changed(None).await?, both);
+    let after = usage().await?;
+    assert!(after.limits.running.is_empty());
+    assert_eq!(after.ended, 1);
     let set = team
         .one
         .set_lead(tap(), &team.project, Some("codex"), true, None, None);
@@ -4126,7 +4134,6 @@ async fn the_feed_names_what_changed_and_nothing_from_another_space() -> Result<
     let id = team.view().await?.closes.remove(0);
     let order = on("codex", 0);
     done(team.ask_lead(&id, 1, order).await?);
-    let both = (false, vec![team.task.clone()], vec![team.project.clone()]);
     assert_eq!(changed(None).await?, both);
     set_budget(&team.one, "codex", Budget::Spent).await?;
     assert!(changed(None).await?.0, "an account belongs to everything");
