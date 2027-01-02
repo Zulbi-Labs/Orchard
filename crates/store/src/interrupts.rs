@@ -51,8 +51,7 @@ impl Until {
     }
 }
 
-/// For how many seconds the tap counts. Orchard ends a run and goes on within a minute, so more than that is
-/// a time in which it was closed. Nobody who comes back the next day expects an agent to start by itself.
+/// For how many seconds the tap counts, including time spent waiting for a task place.
 const COUNTS: i64 = 60 * 60;
 
 /// What stands in the log of the saves. The agent made these edits and had not saved them.
@@ -80,7 +79,7 @@ pub enum Over {
     SignedIn,
     /// Nobody could prove that the run is over.
     NotConfirmed,
-    /// Orchard was away for so long that the tap is not of now any more.
+    /// Too much time passed since the tap.
     TooLate,
     /// What the agent had not saved is not all there.
     Edits,
@@ -204,6 +203,8 @@ pub struct Interrupt {
     pub asks: Asks,
     /// Nothing started because of it, and nothing will.
     pub is_over: bool,
+    /// Time left on the original tap when this was read.
+    pub time_left: Duration,
     /// Nothing of the run is left, and Orchard looked for what it had not saved.
     pub settled: bool,
     /// How many files it changed after its last save that the next run has to have. Nothing in the folder
@@ -340,25 +341,23 @@ async fn begin(
         // The reason that it ended for stays.
         return Ok(Err(Over::Overtaken));
     };
-    let (is_proven, is_old, signed_in, publication): (bool, bool, Option<String>, i64) =
-        sqlx::query_as(
-            "SELECT w.stopped=1 AND NOT EXISTS (SELECT 1 FROM unproven_ends u WHERE u.space=w.space
+    let (is_proven, signed_in, publication): (bool, Option<String>, i64) = sqlx::query_as(
+        "SELECT w.stopped=1 AND NOT EXISTS (SELECT 1 FROM unproven_ends u WHERE u.space=w.space
             AND u.phase=w.phase AND u.generation=w.generation),
-            unixepoch(i.at)<unixepoch()-?, r.signed_in, r.publication
+            r.signed_in, r.publication
         FROM workers w JOIN runs r USING(space,phase,generation)
         JOIN interrupts i USING(space,phase,generation)
         WHERE space=? AND phase=? AND generation=?",
-        )
-        .bind(COUNTS)
-        .bind(space)
-        .bind(&old.phase)
-        .bind(old.generation)
-        .fetch_one(&mut *tx)
-        .await?;
+    )
+    .bind(space)
+    .bind(&old.phase)
+    .bind(old.generation)
+    .fetch_one(&mut *tx)
+    .await?;
     if !is_proven || !one.settled {
         return Ok(Err(Over::NotConfirmed));
     }
-    if is_old {
+    if one.time_left.is_zero() {
         return Ok(Err(Over::TooLate));
     }
     let is_moved: bool = sqlx::query_scalar(
@@ -641,7 +640,8 @@ pub(crate) async fn waits(tx: &mut SqliteConnection, space: &str, phase: &str) -
 async fn read(tx: &mut SqliteConnection, worker: &Worker) -> Result<Option<Interrupt>> {
     use sqlx::Row;
     let row = sqlx::query(concat!(
-        "SELECT i.ended IS NOT NULL AS is_over, r.account, r.asked_model, r.asked_effort, ",
+        "SELECT i.ended IS NOT NULL AS is_over, r.account, r.asked_model, r.asked_effort,
+            max(0,unixepoch(i.at)+?+1-unixepoch()) AS time_left, ",
         crate::read::settled!(),
         " AS settled, iif(",
         takes_edits!(),
@@ -651,6 +651,7 @@ async fn read(tx: &mut SqliteConnection, worker: &Worker) -> Result<Option<Inter
         JOIN phases p ON p.space=i.space AND p.id=i.phase
         WHERE i.space=? AND i.phase=? AND i.generation=? AND i.started IS NULL"
     ))
+    .bind(COUNTS)
     .bind(&worker.space)
     .bind(&worker.phase)
     .bind(worker.generation)
@@ -669,6 +670,7 @@ async fn read(tx: &mut SqliteConnection, worker: &Worker) -> Result<Option<Inter
         account: row.try_get("account")?,
         asks: Asks::from(&row)?,
         is_over: row.try_get("is_over")?,
+        time_left: Duration::from_secs(row.try_get::<i64, _>("time_left")?.unsigned_abs()),
         settled: row.try_get("settled")?,
         edits: row.try_get("edits")?,
     }))

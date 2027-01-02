@@ -1083,6 +1083,7 @@ pub(crate) async fn insert_worker(
         phase,
         generation,
     } = &handed.worker;
+    crate::project_limits::check(tx, space, phase, automatic).await?;
     sqlx::query(
         "INSERT INTO workers(space,phase,generation,state,automatic,own_logins)
         VALUES (?,?,?,'active',?,?)",
@@ -1095,8 +1096,8 @@ pub(crate) async fn insert_worker(
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "INSERT INTO runs(space,phase,generation,account,publication,base,asked_model,asked_effort,sign_outs,allowed_as)
-        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,(SELECT sign_outs FROM accounts WHERE space=?1 AND id=?4),
+        "INSERT INTO runs(space,phase,generation,account,publication,base,asked_model,asked_effort,paid_key,sign_outs,allowed_as)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,(SELECT by_use IS NOT NULL FROM accounts WHERE space=?1 AND id=?4),(SELECT sign_outs FROM accounts WHERE space=?1 AND id=?4),
             CASE WHEN ?9 THEN (SELECT coalesce(j.lead_known_as,l.known_as) FROM phases p
                 LEFT JOIN projects j ON j.space=p.space AND j.id=p.project AND j.lead_account=?4
                 LEFT JOIN log_readers l ON l.space=p.space AND l.phase=p.id AND l.account=?4

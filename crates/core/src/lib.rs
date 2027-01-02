@@ -26,6 +26,7 @@ pub mod pace;
 pub mod phase;
 pub mod point;
 pub mod priority;
+pub mod project_limits;
 pub mod question;
 #[cfg(test)]
 mod random;

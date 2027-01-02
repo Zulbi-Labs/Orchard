@@ -11,6 +11,8 @@ pub struct Tap<'a> {
     pub owner: &'a str,
     /// Made by the client for this tap, and sent again if the tap is repeated.
     pub request: &'a str,
+    /// On an owner's start, the warning the page showed (which can be absent).
+    pub warning: Option<&'a Option<String>>,
     pub sign_ins: &'a [(String, Option<i64>)],
 }
 
@@ -37,12 +39,36 @@ impl crate::Store {
 }
 
 impl<'a> Tap<'a> {
+    pub fn starting(mut self, warning: &'a Option<String>) -> Self {
+        self.warning = Some(warning);
+        self
+    }
+
+    pub fn when_starting(self, starts: bool, warning: &'a Option<String>) -> Self {
+        if starts || warning.is_some() {
+            self.starting(warning)
+        } else {
+            self
+        }
+    }
+
+    fn compared<'b>(&self, what: &'b str) -> std::borrow::Cow<'b, str> {
+        // Keep the earlier fields in place. Start history also reads taps with a model choice.
+        match (what.strip_suffix(']'), self.warning) {
+            (Some(open), Some(Some(warning))) => {
+                format!("{open},{}]", crate::values::json(&("warning", warning))).into()
+            }
+            _ => what.into(),
+        }
+    }
+
     pub fn new(space: &'a str, owner: &'a str, request: &'a str) -> Self {
         Self {
             space,
             owner,
             request,
             sign_ins: &[],
+            warning: None,
         }
     }
 
@@ -238,9 +264,22 @@ impl Touches<'_> {
 
     /// Why nobody can change it now. `None` also if there is no such thing.
     pub async fn refused(self, tx: &mut SqliteConnection, space: &str) -> Result<Option<Refusal>> {
+        self.checked(tx, space, None).await
+    }
+
+    async fn checked(
+        self,
+        tx: &mut SqliteConnection,
+        space: &str,
+        warning: Option<&Option<String>>,
+    ) -> Result<Option<Refusal>> {
         let of_task = "SELECT project, id FROM tasks WHERE space=?1 AND id=?2";
         let (of, id) = match self {
-            Self::NoWork => return Ok(None),
+            Self::NoWork => {
+                return Ok(warning
+                    .is_some_and(Option::is_some)
+                    .then_some(Refusal::Outdated));
+            }
             Self::Project(id) => ("SELECT ?2, NULL", id),
             Self::Initiative(id) => (
                 "SELECT project, NULL FROM initiatives WHERE space=?1 AND id=?2",
@@ -262,20 +301,29 @@ impl Touches<'_> {
                 id,
             ),
         };
-        let found: Option<(bool, bool, Option<String>)> = sqlx::query_as(&format!(
+        let found: Option<(bool, bool, Option<String>, Option<String>)> = sqlx::query_as(&format!(
             "WITH touched (project, task) AS ({of})
             SELECT EXISTS (SELECT 1 FROM archived_projects j WHERE j.space=?1 AND j.project=o.project),
             EXISTS (SELECT 1 FROM drops WHERE space=?1 AND task=o.task AND taken_up IS NULL),
             (SELECT i.name FROM members m JOIN initiatives i
                 ON i.space=m.space AND i.id=m.initiative
-                WHERE m.space=?1 AND m.task=o.task AND i.confirmed IS NOT NULL)
+                WHERE m.space=?1 AND m.task=o.task AND i.confirmed IS NOT NULL), o.project
             FROM touched o"
         ))
         .bind(space)
         .bind(id)
-        .fetch_optional(tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        let (archived, dropped, complete) = found.unwrap_or_default();
+        let (archived, dropped, complete, project) = found.unwrap_or_default();
+        if let (Some(seen), Some(project)) = (warning, project) {
+            let current = match crate::project_limits::read(tx, space, &project, false).await {
+                Err(sqlx::Error::RowNotFound) => return Ok(Some(Refusal::Missing)),
+                other => other?,
+            };
+            if &current.limits.warning().map(|why| why.to_string()) != seen {
+                return Ok(Some(Refusal::Outdated));
+            }
+        }
         Ok(match self {
             _ if archived => Some(Refusal::ProjectArchived),
             Self::Around(_) => None,
@@ -310,7 +358,7 @@ impl Tap<'_> {
             "SELECT owner=? AND what=?, about FROM commands WHERE space=? AND request=?",
         )
         .bind(self.owner)
-        .bind(what)
+        .bind(self.compared(what))
         .bind(self.space)
         .bind(self.request)
         .fetch_optional(&mut *tx)
@@ -334,7 +382,10 @@ impl Tap<'_> {
                         return Ok(Some(Earlier::Refused(Refusal::SignedOut)));
                     }
                 }
-                touches.refused(tx, self.space).await?.map(Earlier::Refused)
+                touches
+                    .checked(tx, self.space, self.warning)
+                    .await?
+                    .map(Earlier::Refused)
             }
         })
     }
@@ -353,7 +404,7 @@ impl Tap<'_> {
             .bind(self.space)
             .bind(self.request)
             .bind(self.owner)
-            .bind(what)
+            .bind(self.compared(what))
             .bind(about)
             .execute(&mut *tx)
             .await?;

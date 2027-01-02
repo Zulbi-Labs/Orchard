@@ -577,6 +577,7 @@ fn through(by_use: &ByUse, model: &str, folder: &Path) -> Vec<(String, String)> 
 
 #[derive(Default)]
 struct ClaudeReader {
+    usage: super::usage::Reports,
     ending: Option<Ending>,
     /// The category Claude Code gave the last failed request.
     category: String,
@@ -599,6 +600,9 @@ struct ClaudeReader {
 }
 
 impl Reader for ClaudeReader {
+    fn usage(&self) -> crate::Usage {
+        self.usage.usage()
+    }
     fn command_state(&self) -> crate::CommandState {
         use crate::CommandState::*;
         if self.ran_command {
@@ -684,6 +688,7 @@ impl Reader for ClaudeReader {
                 Vec::new()
             }
             ("result", _) => {
+                self.usage.report(crate::Usage::claude(&event));
                 self.ending = Some(self.result(&event));
                 Vec::new()
             }

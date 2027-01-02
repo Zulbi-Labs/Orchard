@@ -1,3 +1,4 @@
+import { ProjectWait } from "./ProjectLimits.tsx";
 import { useState, type ReactNode } from "react";
 import * as paths from "../api/paths.ts";
 import { Button } from "../components/button.tsx";
@@ -70,7 +71,7 @@ function Current({ project, lead, accepts, may }: { project: Project; lead: Lead
   return (
     <>
       <ListsWait project={project.id} />
-      {lead.detail && <p className="note"><Inert text={lead.detail} /></p>}
+      {lead.detail && lead.detail === project.limits?.warning ? <ProjectWait project={project} /> : lead.detail && <p className="note"><Inert text={lead.detail} /></p>}
       {lead.status === "working" && run && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <StopLead project={project} generation={run.generation} />

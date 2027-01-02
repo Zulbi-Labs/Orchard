@@ -53,7 +53,7 @@ export function factsToGoOn(phase: Phase, task: Task, project: Project | undefin
   // Before the project is there, nobody knows whether a pause holds it or which branches it goes on from.
   const loaded = accounts !== undefined && project !== undefined;
   return {
-    run: run && { accountId: run.accountId, ...(run.asks && { asks: run.asks }) }, plan: task.plan.version, account: account && terms(account),
+    warning: project?.limits?.warning, run: run && { accountId: run.accountId, ...(run.asks && { asks: run.asks }) }, plan: task.plan.version, account: account && terms(account),
     newest: task.design.latest.number, without: phase.startsWithout?.says, pause: loaded ? { now: pauseFor(project, task) } : undefined, from: loaded ? branchesOf(project) : undefined,
   };
 }
@@ -61,7 +61,7 @@ type ToGoOn = ReturnType<typeof factsToGoOn>;
 
 /** Without `goes` the tap lets nobody go on, so only who made it counts. */
 export const namesToGoOn = (goes: boolean, word: string): Names<ToGoOn> => ({
-  run: "the last worker", plan: () => (goes ? "what this task waits for" : undefined),
+  warning: () => (goes ? "the project’s token limit" : undefined), run: "the last worker", plan: () => (goes ? "what this task waits for" : undefined),
   account: (was, now) => (goes && was && now ? accountsChanged([was], [now]) : undefined),
   newest: () => (goes ? `the newest revision of the ${word}` : undefined), without: (_, now) => (goes && now !== undefined ? "which merged code it may not get" : undefined),
   pause: (was, now) => (goes && was && now ? pauseChanged(was.now, now.now) : undefined),
@@ -69,8 +69,8 @@ export const namesToGoOn = (goes: boolean, word: string): Names<ToGoOn> => ({
 });
 
 /** The same tap lets the worker go on. */
-export const continuing = ({ run, account, plan, newest, without, pause, from }: ToGoOn): { continues: Continues } | undefined =>
-  (run && account && from && { continues: { ...run, ...chosenAccount(account), plan, newest, ...(without !== undefined && { without }), ...pause?.now, ...from } });
+export const continuing = ({ run, account, plan, newest, without, pause, from, warning }: ToGoOn): { continues: Continues } | undefined =>
+  (run && account && from && { continues: { ...(warning && { warning }), ...run, ...chosenAccount(account), plan, newest, ...(without !== undefined && { without }), ...pause?.now, ...from } });
 
 /** What became of the phase that the tap let go on. */
 export function wentOn(now: Task, { id, name }: Phase): string {
@@ -111,7 +111,7 @@ function factsOf(of: Answered) {
   const loaded = accounts !== undefined && project !== undefined;
   return {
     questions: asked.map(asks), receiver: worker(phase), outdates: undecided(phase), plan: task.plan.version, newest: task.design.latest.number, without: phase.startsWithout?.says,
-    run: run && { accountId: run.accountId, ...(run.asks && { asks: run.asks }) }, account: account && terms(account), pause: loaded ? { now: pauseFor(project, task) } : undefined, from: loaded ? branchesOf(project) : undefined,
+    warning: project?.limits?.warning, run: run && { accountId: run.accountId, ...(run.asks && { asks: run.asks }) }, account: account && terms(account), pause: loaded ? { now: pauseFor(project, task) } : undefined, from: loaded ? branchesOf(project) : undefined,
   };
 }
 export type Facts = ReturnType<typeof factsOf>;
@@ -129,7 +129,7 @@ export function useAnswering(of: Answered | undefined, before?: ReadBefore) {
   const { next, receives } = of ? follows(of) : { next: "older", receives: true };
   const now = of && factsOf(of);
   return useShown(now, {
-    questions: questionsChanged, receiver: workerChanged, outdates: () => (of?.replaces ? "the result that waits for you" : undefined), run: "the last worker",
+    warning: () => (next === "continues" ? "the project’s token limit" : undefined), questions: questionsChanged, receiver: workerChanged, outdates: () => (of?.replaces ? "the result that waits for you" : undefined), run: "the last worker",
     // One at work gets the answer, whatever it costs and waits for.
     plan: (_, now) => (receives ? undefined : now === undefined ? undefined : "what this task waits for"),
     newest: () => (next === "continues" ? "the newest revision" : undefined),
@@ -147,13 +147,13 @@ export interface Said extends Pick<MoreAnswer, "wording" | "responseId" | "note"
  * One tap answers one question or several, and all of them or none. Everything else that it sends is from what was read. With
  * `continues` the same tap lets the worker go on.
  */
-export function answering({ questions, receiver, outdates, run, plan, newest, without, account, pause, from }: Facts, next: Next, said: [Said, ...Said[]], replaces = false): Omit<Answer, "requestId"> {
+export function answering({ questions, receiver, outdates, run, plan, newest, without, account, pause, from, warning }: Facts, next: Next, said: [Said, ...Said[]], replaces = false): Omit<Answer, "requestId"> {
   const [first, ...more] = said.map(({ id, ...says }) => {
     const { version, publication } = questions.find((one) => one.id === id)!;
     return { id, says: { version, publication, ...says } };
   });
   return {
     ...first!.says, ...receiver, ...(more.length > 0 && { more: more.map(({ id, says }) => ({ questionId: id, ...says })) }), ...(replaces && outdates && { outdates: outdates.id }),
-    ...(next === "continues" && continuing({ run, account, plan, newest, without, pause, from })),
+    ...(next === "continues" && continuing({ run, account, plan, newest, without, pause, from, warning })),
   };
 }

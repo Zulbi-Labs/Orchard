@@ -6,7 +6,7 @@ import { asksFor } from "../talk/Ways.tsx";
 import type { Way } from "../talk/way.ts";
 import { Act, Field, OldWords } from "../ui/parts.tsx";
 import { useNothingShown, useShown, type Shown } from "../ui/shown.ts";
-import { useChange, useDraft, useHost, useSending, useSent, useUnsure, useWords, VoiceContext } from "../ui/use.ts";
+import { useChange, useDraft, useHost, useRead, useSending, useSent, useUnsure, useWords, VoiceContext } from "../ui/use.ts";
 import { GOES_ON_SOON } from "../ui/words.ts";
 import { designChanged, undecided, worker, workerChanged, yesFor } from "./facts.ts";
 import { Outdates } from "./Question.tsx";
@@ -46,7 +46,8 @@ export function useNote(phase: Phase, task: Task) {
   const [words, write] = useWords(key, `${design?.number}`);
   const change = useChange(`phase ${phase.id}`, true);
   const nothing = useNothingShown();
-  const now = useShown(design && { design, receiver, outdates }, { design: designChanged, receiver: workerChanged, outdates: "the result that waits for you" });
+  const warning = useRead(paths.read.projects).value?.find((one) => one.id === task.projectId)?.limits?.warning;
+  const now = useShown(design && { design, receiver, outdates, warning }, { warning: "the project’s token limit", design: designChanged, receiver: workerChanged, outdates: "the result that waits for you" });
   const at = `${paths.phase(phase.id)}/notes`;
   const text = words.text.trim();
   const [told, tell] = useDraft<Told>(`${key} sent`);
@@ -83,7 +84,7 @@ export function useNote(phase: Phase, task: Task) {
   const send = async (was: NonNullable<typeof shown.facts>, { focus, way }: { focus?: string[]; way?: Way } = {}) => {
     if (host.isBusy(at)) return; // Or this would pass for what is on its way.
     const body = "again" in was ? was.again : {
-      text, publication: was.design.number, ...was.receiver, ...(was.outdates ? { outdates: was.outdates.id } : {}), ...asksFor(way),
+      ...(way === "interrupt" && was.warning && { warning: was.warning }), text, publication: was.design.number, ...was.receiver, ...(was.outdates ? { outdates: was.outdates.id } : {}), ...asksFor(way),
     };
     const onSend = (receipt: string) => tell({ text, publication: body.publication, receipt });
     await change.send<Task, NoteBody>(at, body, { onSend, say: body.interrupt ? `Interrupted. ${GOES_ON_SOON}` : body.steer ? "Sent. The worker reads it at its next step" : "Note left for the worker", shows: paths.read.task(task.id), sent: key, done: over, again: "again" in was, refused: (why) => { if (why.error !== "signed_out") over(); }, ...(focus !== undefined && { focus }) });

@@ -162,6 +162,11 @@ impl StandInReader {
 }
 
 impl Reader for StandInReader {
+    fn usage(&self) -> crate::Usage {
+        self.repeats
+            .as_ref()
+            .map_or_else(crate::Usage::default, |(_, reader)| reader.usage())
+    }
     fn line(&mut self, stream: Stream, line: &[u8]) -> Vec<LogLine> {
         let event = match (stream, serde_json::from_slice::<Value>(line)) {
             (Stream::Out, Ok(event)) if event.is_object() => event,

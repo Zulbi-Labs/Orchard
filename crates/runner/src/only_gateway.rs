@@ -110,6 +110,9 @@ struct Both {
 }
 
 impl Reader for Both {
+    fn usage(&self) -> crate::Usage {
+        self.reader.usage()
+    }
     fn command_state(&self) -> crate::CommandState {
         self.reader.command_state()
     }

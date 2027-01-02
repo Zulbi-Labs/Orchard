@@ -1683,3 +1683,72 @@ pub(super) async fn after_move(action: &str, step: moved_place::Movement) -> Res
     assert_eq!(menu.wrote, [10.0, 50.0]);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_log_reader_counts_toward_its_task_and_project() -> Result<()> {
+    let menu = Menu::reads().await?;
+    let store = &menu.desk.store;
+    let before = store.projects("home").await?.remove(0).usage;
+    assert!(before.limits.running.contains(&menu.task));
+    store.report_usage(menu.reader(), Some(37), None).await?;
+    menu.ends_as(Ending::Finished, "").await?;
+    let after = store.projects("home").await?.remove(0).usage;
+    assert!(!after.limits.running.contains(&menu.task));
+    assert_eq!(after.limits.used, before.limits.used + 37);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_log_reader_waits_for_its_task_place_and_the_token_limit() -> Result<()> {
+    use orchard_store::ProjectLimit::{Tasks, Tokens};
+    let mut menu = Menu::with_logs().await?;
+    done(menu.lets_go("codex", true).await?);
+    done(menu.approve(1, 1, 0, true).await?);
+    menu.merge().await?;
+    menu.runs = Contains::Yes;
+    menu.look_at_place().await?;
+    assert_eq!(menu.tick().await?, watching(0, DAY));
+    let other = menu.desk.ready("Other").await?;
+    let running = done(menu.desk.start(&other, 0).await?).worker;
+    done(
+        menu.desk
+            .store
+            .set_project_limit(tap(), &menu.desk.project, Tasks, 1, None)
+            .await?,
+    );
+    menu.now += DAY;
+    let Err(sqlx::Error::Configuration(wait)) = menu.tick().await else {
+        panic!("reader did not wait")
+    };
+    assert_eq!(wait.to_string(), "1 task running");
+    assert_eq!(menu.agents().await?, 1);
+    menu.desk
+        .store
+        .report_usage(&running, Some(42), None)
+        .await?;
+    menu.desk
+        .store
+        .end_run(&running, Ending::Finished, "", None)
+        .await?;
+    menu.desk.store.confirm_stopped(&running).await?;
+    done(
+        menu.desk
+            .store
+            .set_project_limit(tap(), &menu.desk.project, Tokens, 42, None)
+            .await?,
+    );
+    let Err(sqlx::Error::Configuration(wait)) = menu.tick().await else {
+        panic!("reader did not wait")
+    };
+    assert_eq!(wait.to_string(), "Token limit reached");
+    assert_eq!(menu.agents().await?, 1);
+    done(
+        menu.desk
+            .store
+            .set_project_limit(tap(), &menu.desk.project, Tokens, 0, Some(42))
+            .await?,
+    );
+    assert_eq!(menu.tick().await?, Next::Stands(Why::LogsAreRead));
+    assert_eq!(menu.agents().await?, 2);
+    Ok(())
+}

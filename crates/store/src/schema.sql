@@ -112,6 +112,9 @@ CREATE TABLE IF NOT EXISTS projects (
     agent_account TEXT,
     agent_model TEXT,
     agent_effort TEXT,
+    task_limit INTEGER CHECK (task_limit >= 0),
+    token_limit INTEGER CHECK (token_limit >= 0),
+    reviewed_missing INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (space, id),
     FOREIGN KEY (space, lead_account) REFERENCES accounts (space, id),
     CHECK (lead_account IS NOT NULL OR lead_starts_itself = 0)
@@ -1671,6 +1674,9 @@ CREATE TABLE IF NOT EXISTS runs (
     asked_model TEXT,
     asked_effort TEXT,
     approved_by INTEGER,
+    reported_tokens INTEGER CHECK (reported_tokens >= 0),
+    paid_key INTEGER NOT NULL DEFAULT 0,
+    charge_micros INTEGER CHECK (charge_micros >= 0),
     -- Missing on older runs. Only a matching identity can confirm those.
     sign_outs INTEGER,
     -- A name given separately by the tool. It follows a wait even across a run without a name.
@@ -2616,6 +2622,32 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS projects_settings AFTER UPDATE OF name, base, checks ON projects BEGIN
     INSERT INTO changes (space, project) VALUES (new.space, new.id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS projects_limits AFTER UPDATE OF task_limit, token_limit, reviewed_missing ON projects BEGIN
+    INSERT INTO changes (space, project) VALUES (new.space, new.id);
+END;
+
+CREATE VIEW IF NOT EXISTS project_runs AS
+-- A worker replaced before launch frees capacity. This is not proof of a stop for reusing a conversation.
+SELECT w.space, w.phase, w.generation,
+    w.stopped OR (w.state='replaced' AND NOT w.own_logins AND NOT o.let_go) AS ended,
+    coalesce(p.project,t.project) AS project,
+    t.id AS task, r.reported_tokens, r.charge_micros
+FROM workers w JOIN runs r USING(space,phase,generation)
+JOIN ran_on o USING(space,phase,generation)
+JOIN phases p ON p.space=w.space AND p.id=w.phase
+JOIN phase_owners x ON x.space=w.space AND x.phase=w.phase
+LEFT JOIN tasks t ON t.space=x.space AND t.id=x.task;
+
+CREATE TRIGGER IF NOT EXISTS project_run_started AFTER INSERT ON runs BEGIN
+    INSERT INTO changes (space, project) SELECT space, project FROM project_runs
+        WHERE space=new.space AND phase=new.phase AND generation=new.generation AND project IS NOT NULL;
+END;
+
+CREATE TRIGGER IF NOT EXISTS project_run_stopped AFTER UPDATE OF stopped ON workers WHEN new.stopped <> old.stopped BEGIN
+    INSERT INTO changes (space, project) SELECT space, project FROM project_runs
+        WHERE space=new.space AND phase=new.phase AND generation=new.generation AND project IS NOT NULL;
 END;
 
 CREATE TRIGGER IF NOT EXISTS projects_agent AFTER UPDATE OF agent_account, agent_model, agent_effort ON projects BEGIN

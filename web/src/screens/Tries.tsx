@@ -86,7 +86,7 @@ function Next({ phase, task, accounts, said }: { phase: Phase; task: Task; accou
   return (
     <>
       <p><Inert text={next.says} /></p>
-      {stuck && <Stuck kept={task.kept} what="It could not go back yet:" says={stuck} account={accounts?.find((one) => one.id === (yes && agentFor(yes, phase.id).accountId))} />}
+      {stuck && <Stuck projectId={task.projectId} taskId={task.id} kept={task.kept} what="It could not go back yet:" says={stuck} account={accounts?.find((one) => one.id === (yes && agentFor(yes, phase.id).accountId))} />}
       {yes && <AskMeFirst task={task} number={yes.number} focus="title" />}
     </>
   );

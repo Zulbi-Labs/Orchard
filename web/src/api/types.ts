@@ -140,6 +140,7 @@ export type Receiver = Omit<Note, "text" | "publication">;
  * POST   /api/requests/:id/answer Answer → Task        Also corrects the Lead's interpretation
  * POST   /api/requests/:id/take  {version} → Task    The owner takes it over from the Lead
  * POST   /api/requests/:id/ask-lead AskLead → Task     Starts the Lead for it, on the owner's tap
+ * POST   /api/projects/:id/limits SetProjectLimit → Project
  * POST   /api/projects/:id/agent SetAgent → Project   Who does new work, unless the owner chooses another one there
  * POST   /api/projects/:id/lead  SetLead → Project
  * POST   /api/projects/:id/lead/stop {generation} → Project

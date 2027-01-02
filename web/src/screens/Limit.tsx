@@ -6,6 +6,7 @@ import { Inert } from "../text/Text.tsx";
 import { When } from "../ui/parts.tsx";
 import { href } from "../ui/route.ts";
 import { useHost, useRead } from "../ui/use.ts";
+import { fullFor, ProjectWait } from "./ProjectLimits.tsx";
 import { Why } from "./NeedsPerson.tsx";
 
 /** The longest that a browser can wait. Beyond that it would not wait at all. */
@@ -36,7 +37,7 @@ export function Limit({ account, work }: { account: Account; work?: boolean }) {
     {account.limit && (
       <p className="note">
         <b><Inert text={account.name} /> is at its usage limit,</b> probably until <When at={account.limit.until} />.
-        {account.limit.guessed && " The tool named no time, so this is a guess."}
+        {account.limit.guessed && " The tool named no time, so this is a guess."}{" "}<a href={href(["accounts"])}>Agents and plans</a>
       </p>
     )}
     {work && account.waitingAtLimit?.length ? <div>
@@ -60,9 +61,11 @@ export function Unspent({ account: { name, budget }, step }: { account: Account;
 }
 
 /** Why nothing started by itself yet, in the Host's words. If the money is still to decide, the way there stands with it. */
-export function Stuck({ what, says, account, kept }: { what: string; says: string; account: Account | undefined; kept: KeptForPerson[] }) {
+export function Stuck({ projectId, taskId, what, says, account, kept }: { projectId: string; taskId: string; what: string; says: string; account: Account | undefined; kept: KeptForPerson[] }) {
+  const project = useRead(paths.read.projects).value?.find((one) => one.id === projectId);
+  if (says === (fullFor(project, taskId) ?? project?.limits?.warning)) return <ProjectWait project={project} task={taskId} />;
   // What a setting keeps for a person waits for the tap, and nothing is tried again.
   if (kept.some((one) => says.includes(one.says))) return <p className="note"><b>It waits for your tap.</b> <Why text={says} kept={kept} /></p>;
   const asks = account?.budget === "not_set" ? "Decide what it may spend" : account?.budget === "spent" ? "Allow it more" : undefined;
-  return <p className="note"><b>{what}</b> <Inert text={says} /> Orchard tries again.{asks && <> <a href={href(["accounts"])}>{asks}</a></>}</p>;
+  return <p className="note"><b>{what}</b> <Inert text={says} /> Orchard tries again.{account && <> <a href={href(["accounts"])}>{asks ?? "Agents and plans"}</a></>}</p>;
 }

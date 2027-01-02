@@ -1370,6 +1370,17 @@ async fn two_changes_at_the_same_commit_have_separate_reviewers_and_repairs() ->
 #[tokio::test]
 async fn three_reviews_start_together_and_the_last_word_counts() -> Result<()> {
     let mut desk = Desk::open().await?;
+    done(
+        desk.store
+            .set_project_limit(
+                tap(),
+                &desk.project,
+                orchard_store::ProjectLimit::Tasks,
+                1,
+                None,
+            )
+            .await?,
+    );
     let (task, ids) = review_task(&desk).await?;
     let starts: Vec<_> = ids.iter().map(|id| (id.clone(), 0)).collect();
     assert!(matches!(
@@ -1423,10 +1434,15 @@ async fn three_reviews_start_together_and_the_last_word_counts() -> Result<()> {
     }
     let mut results = vec![];
     for handed in runs.into_iter().rev() {
+        let usage = desk.store.projects("home").await?.remove(0).usage;
+        assert_eq!(usage.limits.running, [task.clone()].into());
         assert!(desk.store.to_start("home").await?.is_empty());
         let result = accept_review(&desk, &handed, handed.worker.phase == ids[2]).await?;
         results.push(result);
     }
+    let usage = desk.store.projects("home").await?.remove(0).usage;
+    assert!(usage.limits.running.is_empty());
+    assert_eq!(usage.ended, 4);
     assert_eq!(desk.store.to_start("home").await?[0].phase, ids[4]);
     let saves = ids[1..4]
         .iter()

@@ -828,3 +828,74 @@ fn a_limit_that_it_ran_into_at_the_same_moment_counts() {
         orchard.stop();
     }
 }
+
+fn interrupt_without_a_place() -> (Story, Orchard, Hold, String) {
+    let kept = std::cell::RefCell::new(None);
+    let (story, orchard) = Story::at_work(|place| {
+        let (at, hold) = Hold::at(place, "interrupt is due");
+        kept.replace(Some(hold));
+        let limits = format!("{LIMITS}|interrupt=6000");
+        Orchard::start_with(
+            &own(env!("CARGO_BIN_EXE_orchard")),
+            place,
+            &[("ORCHARD_HOLD_AT", &at), ("ORCHARD_LIMITS", &limits)],
+        )
+    });
+    let limits = format!("/api/projects/{}/limits", story.project);
+    orchard.tap(&limits, &json!({"field":"tasks","value":1}));
+    let other = orchard.add_task(&story.project, "Other");
+    let hold = kept.take().unwrap();
+    hold.on();
+    let (path, body) = story.tap(&orchard);
+    orchard.tap(&path, &body);
+    hold.until_there();
+    orchard.start_phase(&other, PART);
+    (story, orchard, hold, limits)
+}
+
+#[test]
+fn a_proven_interrupt_waits_for_a_task_place() {
+    let (story, orchard, hold, limits) = interrupt_without_a_place();
+    hold.go_on();
+    sleep(Duration::from_secs(7));
+    let shown = story.part(&orchard);
+    assert_eq!(
+        shown["run"]["interrupted"]["goesOn"], true,
+        "{}",
+        shown["run"]["interrupted"]
+    );
+    assert_eq!(story.runs(), 2);
+    let why = "1 task running. It goes on when a place is free.";
+    assert_eq!(shown["run"]["interrupted"]["why"], why);
+    assert_eq!(shown["run"]["interrupted"]["projectLimit"], true);
+    let inbox = orchard.get("/api/inbox");
+    let item = inbox["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|one| one["phaseId"] == shown["id"])
+        .unwrap();
+    assert_eq!(item["detail"], why);
+    orchard.tap(&limits, &json!({"field":"tasks","value":2,"was":1}));
+    let task = orchard.until_status(&story.task, PART, "result");
+    assert_eq!(phase(&task, PART)["run"]["generation"], 2);
+    assert_eq!(story.runs(), 3);
+    orchard.stop();
+}
+
+#[test]
+fn waiting_for_a_place_does_not_renew_an_interrupt() {
+    let (story, orchard, hold, limits) = interrupt_without_a_place();
+    story
+        .place
+        .sql("UPDATE interrupts SET at=strftime('%Y-%m-%dT%H:%M:%fZ','now','-3597 seconds')");
+    hold.go_on();
+    // Nothing else changes in the project before this tap expires.
+    assert_eq!(story.until_over(&orchard), "It waited too long.");
+    orchard.tap(&limits, &json!({"field":"tasks","value":2,"was":1}));
+    story.nothing_starts(&orchard, 2);
+    orchard.resume(&story.task, PART);
+    orchard.until_status(&story.task, PART, "result");
+    assert_eq!(story.runs(), 3);
+    orchard.stop();
+}

@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { Account, InterruptWith, InterruptWithNote, Run } from "../api/types.ts";
 import { Bolt } from "../components/icons.tsx";
-import { type Approved, designChanged } from "../screens/facts.ts";
+import { designChanged } from "../screens/facts.ts";
 import { WithChips } from "../screens/Chip.tsx";
 import { Act } from "../ui/parts.tsx";
 import { useShown } from "../ui/shown.ts";
@@ -40,13 +40,13 @@ export function Tray({ to, all, waiting, account }: { to: Pick<Partner, "atWork"
 }
 
 /** The agent at work ends and goes on with this message, which stays the same one. */
-function InterruptNow({ message: { id, n, text }, run, to: { interrupts, shows, design }, account, box }: { message: Line; run: Run; to: Rewords; account: Account | undefined; box: string }) {
+function InterruptNow({ message: { id, n, text }, run, to: { interrupts, shows, design, warning }, account, box }: { message: Line; run: Run; to: Rewords; account: Account | undefined; box: string }) {
   const change = useChange();
-  const shown = useShown<{ text: string; run: { generation: number }; design: Approved | undefined }>({ text, run: { generation: run.generation }, design }, { text: "your message", run: "which agent is at work", design: designChanged });
+  const shown = useShown({ text, run: { generation: run.generation }, design, warning }, { warning: "the project’s token limit", text: "your message", run: "which agent is at work", design: designChanged });
   const off = account ? account.cannot.interrupt : "Off until it is known what this agent can do.";
   return (
     <Act size="sm" look="stop" change={change} shown={shown} off={off} hush title={off ?? "It stops what it does now and goes on with these words, in the same thread."} onAct={(was) =>
-      void change.send<unknown, InterruptWith | InterruptWithNote>(interrupts, { message: id ?? `${n}`, was: was.text, ...was.run, ...(was.design && { publication: was.design.number }) }, {
+      void change.send<unknown, InterruptWith | InterruptWithNote>(interrupts, { message: id ?? `${n}`, was: was.text, ...was.run, ...(was.warning && { warning: was.warning }), ...(was.design && { publication: was.design.number }) }, {
         say: `Interrupted. ${GOES_ON_SOON}`, focus: box, ...(shows && { shows }),
       })}><Bolt />Interrupt now</Act>
   );

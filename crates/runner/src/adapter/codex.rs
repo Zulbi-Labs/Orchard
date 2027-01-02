@@ -761,6 +761,7 @@ impl Adapter for Codex {
 
 #[derive(Default)]
 struct CodexReader {
+    usage: super::usage::Reports,
     ending: Option<Ending>,
     trouble: Trouble,
     model: Option<Answered>,
@@ -771,6 +772,9 @@ struct CodexReader {
 }
 
 impl Reader for CodexReader {
+    fn usage(&self) -> crate::Usage {
+        self.usage.usage()
+    }
     fn line(&mut self, stream: Stream, line: &[u8]) -> Vec<LogLine> {
         let event = match (stream, serde_json::from_slice::<Value>(line)) {
             (Stream::Out, Ok(event)) => event,
@@ -835,6 +839,10 @@ impl CodexReader {
                 }
             }
             "turn.completed" => {
+                self.usage.report(crate::Usage {
+                    tokens: super::usage::tokens(&event["usage"], false),
+                    cost_micros: None,
+                });
                 self.ending = Some(Ending::Finished);
                 Vec::new()
             }

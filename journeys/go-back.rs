@@ -2470,3 +2470,62 @@ fn upgrading_each_step_from_task_limits_to_review_repairs_keeps_a_rollback_copy(
         assert_eq!(place.rows("SELECT id FROM tasks"), [task]);
     }
 }
+
+#[test]
+fn project_limits_belong_to_the_copy_that_had_them() {
+    for older in [117, 118] {
+        upgrade_without_project_limits(older);
+    }
+}
+
+fn upgrade_without_project_limits(older: i64) {
+    let place = Place::new();
+    let orchard = Orchard::start(&place);
+    let project = orchard.add_project(&place);
+    let task = orchard.add_task(&project, "Already approved");
+    let approval = orchard.task(&task)["design"]["publication"].clone();
+    assert!(approval.is_object());
+    let path = format!("/api/projects/{project}/limits");
+    orchard.stop();
+    for change in [
+        "DROP TRIGGER projects_limits",
+        "DROP TRIGGER project_run_started",
+        "DROP TRIGGER project_run_stopped",
+        "DROP VIEW project_runs",
+        "ALTER TABLE projects DROP COLUMN task_limit",
+        "ALTER TABLE projects DROP COLUMN token_limit",
+        "ALTER TABLE projects DROP COLUMN reviewed_missing",
+        "ALTER TABLE runs DROP COLUMN paid_key",
+        "ALTER TABLE runs DROP COLUMN reported_tokens",
+        "ALTER TABLE runs DROP COLUMN charge_micros",
+    ] {
+        place.rows(change);
+    }
+    place.rows(&format!("PRAGMA user_version = {older}"));
+    let orchard = Orchard::start(&place);
+    assert_eq!(number(&place), orchard_store::VERSION);
+    assert_eq!(copies(&place), [format!("data-{older}")].into());
+    assert!(place.rows("PRAGMA foreign_key_check").is_empty());
+    assert!(orchard.get("/api/projects")[0]["limits"].is_null());
+    let current = orchard.task(&task);
+    assert_eq!(current["design"]["publication"], approval);
+    assert_eq!(phase(&current, PART)["status"], "ready");
+    assert!(current["startsItself"].is_null());
+    let changed = orchard.tap(&path, &json!({"field":"tokens","value":12000}));
+    assert_eq!(changed["limits"]["tokens"], 12000);
+    orchard.stop();
+    went_back(&place, &[], &format!("{older}\n"));
+    assert_eq!(number(&place), older);
+    assert!(
+        place
+            .rows("SELECT name FROM pragma_table_info('projects') WHERE name='token_limit'")
+            .is_empty()
+    );
+    let orchard = Orchard::start(&place);
+    assert!(orchard.get("/api/projects")[0]["limits"].is_null());
+    let current = orchard.task(&task);
+    assert_eq!(current["design"]["publication"], approval);
+    assert_eq!(phase(&current, PART)["status"], "ready");
+    assert!(current["startsItself"].is_null());
+    orchard.stop();
+}

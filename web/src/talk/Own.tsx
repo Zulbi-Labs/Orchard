@@ -53,7 +53,7 @@ export function OwnWords({ message }: { message: Line }) {
 }
 
 /** Where a change of the owner's words goes, and what the Host answers with. */
-export interface Rewords { path: string; /** Where an agent at work ends and goes on with one that waits. */ interrupts: string; shows?: Read<unknown> | undefined; over?: boolean; /** The words count under the one that the owner saw. */ design?: Approved | undefined; /** The Host takes no longer words there. */ longest?: number }
+export interface Rewords { warning?: string | undefined; path: string; /** Where an agent at work ends and goes on with one that waits. */ interrupts: string; shows?: Read<unknown> | undefined; over?: boolean; /** The words count under the one that the owner saw. */ design?: Approved | undefined; /** The Host takes no longer words there. */ longest?: number }
 
 /** `first` is the ID that the message had before it got other words, if those gave it another one. */
 interface Mine { message: string; first?: string | undefined; text: string; fate: Fate; to: Rewords }

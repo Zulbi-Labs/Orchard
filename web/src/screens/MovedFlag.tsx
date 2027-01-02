@@ -11,7 +11,7 @@ import { Act, More, Place, When } from "../ui/parts.tsx";
 import { useCard } from "../ui/settings.ts";
 import { artifactPanel } from "../ui/tabs.ts";
 import { useShown } from "../ui/shown.ts";
-import { useChange } from "../ui/use.ts";
+import { useChange, useRead } from "../ui/use.ts";
 import { KindIcon } from "./Artifact.tsx";
 import { tapped, type Opens } from "./Artifacts.tsx";
 import { sentAsks, type Takes } from "./Asks.tsx";
@@ -19,6 +19,7 @@ import { approved } from "./facts.ts";
 import { EndOf } from "./FlagEnd.tsx";
 import { LogsBefore, LogsNow, type LogReaders, ReadsBefore, useLogReaders } from "./LogReader.tsx";
 import { useStanding } from "./TaskHead.tsx";
+import { ChangeLimit, fullFor } from "./ProjectLimits.tsx";
 import { Why } from "./NeedsPerson.tsx";
 
 const CARD = "grid scroll-mt-16 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-border px-4 py-2.5";
@@ -90,6 +91,9 @@ const isWrong = ({ state, end, placeWarning }: Rollout) => state === "off" || st
  */
 export function MovedFlag({ task, of, accounts, alone, chosen, open, to }: { task: Task; of: Rollout; accounts: Account[] | undefined; alone: boolean } & Opens) {
   const { id, artifactId, flag, state, steps, share, was, now, since, numbers, moves, notEnough, cleanUp, says, by, at, can, paused, logs, nextAt, end } = of;
+  const project = useRead(paths.read.projects).value?.find((one) => one.id === task.projectId);
+  const wait = fullFor(project, task.id) ?? project?.limits?.warning;
+  const held = logs && wait && now === `The log reader waits. ${wait}`;
   const source = end && state === "done" ? task.artifacts.find(({ artifact }) => artifact.id === artifactId)?.artifact.theirs : undefined;
   const title = source ? `${flag} at ${source}` : flag;
   const asks = useAsking(task).some((one) => one.id === id);
@@ -133,7 +137,7 @@ export function MovedFlag({ task, of, accounts, alone, chosen, open, to }: { tas
         {!gone && <span className="shrink-0 text-sm">{state === "done" && (!end || end.over) ? <span className="flex items-center gap-1"><Check className="size-4 text-done" />Done</span> : share === undefined ? "Not known who has it" : <>{share} have it{was && `, was ${was}`}</>}</span>}
       </div>
       {!gone && <Steps steps={steps} flag={flag} still={state !== "opens"} end={end} />}
-      {end && state === "done" ? <EndOf task={task} taskId={task.id} of={of} end={end} heading={heading} chosen={chosen} open={open} to={to} /> : <p><Why text={now} kept={of.kept && [of.kept]} /><Due at={nextAt} />{since && <span className="text-sm text-muted-foreground"> Since <When at={since} />.</span>}</p>}
+      {end && state === "done" ? <EndOf task={task} taskId={task.id} of={of} end={end} heading={heading} chosen={chosen} open={open} to={to} /> : <p><Why text={now} kept={of.kept && [of.kept]} />{held && <> · <ChangeLimit projectId={task.projectId} /></>}<Due at={nextAt} />{since && <span className="text-sm text-muted-foreground"> Since <When at={since} />.</span>}</p>}
       {of.placeWarning && (
         <p role="status" className="note">
           <Inert text={of.placeWarning} />{of.placeReadAt && <> Last read <When at={of.placeReadAt} />.</>}

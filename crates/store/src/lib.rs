@@ -50,6 +50,7 @@ mod overrides;
 mod own_words;
 mod pauses;
 mod plugins;
+mod project_limits;
 mod projects;
 mod proposals;
 mod read;
@@ -173,6 +174,7 @@ pub use pauses::{
     StartAfterPause, UncheckedRule,
 };
 pub use plugins::{LeftRun, Named, OfPlugin, PluginRun, Steered, Wrote};
+pub use project_limits::{ProjectLimit, ProjectUsage, RunReading};
 pub use projects::{Agent, Allows, LeadSetting, NewProject, Settings};
 pub use proposals::{
     Accept, Decision, Line, LineWait, List, Misfit, NotAccepted, On, OpenList, PackOrigin,
@@ -285,7 +287,7 @@ const FOR_OTHERS: Duration = Duration::from_secs(30);
 /// `CREATE … IF NOT EXISTS` cannot do, such as another column, is a step in [`upgrade`]. The name of
 /// the change stands behind the number, so that two with the same one conflict in Git. Then whoever
 /// is merged second takes the next free number.
-pub const VERSION: i64 = 117; // repairs requested in a conversation on the draft
+pub const VERSION: i64 = 119; // project task and token limits
 
 /// The version from which on no plugin starts agents any more.
 const WITHOUT_PLUGINS: i64 = 76;
@@ -604,6 +606,12 @@ async fn upgrade(options: &SqliteConnectOptions) -> Result<()> {
     let mut older_waits = false;
     let mut earlier_sign_ins = false;
     let additions = [
+        ("runs", "reported_tokens", "INTEGER CHECK (reported_tokens >= 0)"),
+        ("runs", "paid_key", "INTEGER NOT NULL DEFAULT 0"),
+        ("runs", "charge_micros", "INTEGER CHECK (charge_micros >= 0)"),
+        ("projects", "task_limit", "INTEGER CHECK (task_limit >= 0)"),
+        ("projects", "token_limit", "INTEGER CHECK (token_limit >= 0)"),
+        ("projects", "reviewed_missing", "INTEGER NOT NULL DEFAULT 0"),
         ("accounts", "checked_name", "TEXT"),
         ("projects", "lead_known_as", "TEXT"),
         ("log_readers", "known_as", "TEXT"),

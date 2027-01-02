@@ -39,6 +39,11 @@ use crate::{
     types::*,
 };
 
+pub struct StartWait {
+    pub why: String,
+    pub project_limit: bool,
+}
+
 /// What a view needs beside the store's answer.
 pub struct Around {
     /// The name of each account, by ID.
@@ -69,8 +74,8 @@ pub struct Around {
     pub no_room: BTreeMap<String, String>,
     /// The same for the checks of the project.
     pub checks_wait: Option<String>,
-    /// Why a phase that should start by itself does not, by phase, with its task.
-    pub stuck: BTreeMap<String, (String, String)>,
+    /// Why a phase that should start by itself does not, by phase.
+    pub stuck: BTreeMap<String, StartWait>,
     /// The wait of the last run of a phase for something outside, by phase.
     pub news_waits: BTreeMap<String, store::NewsWaitView>,
     /// News of artifacts that the owner has to look at.
@@ -151,7 +156,7 @@ impl Around {
     }
 
     fn stuck(&self, phase: &str) -> Option<String> {
-        self.stuck.get(phase).map(|(_, why)| why.clone())
+        self.stuck.get(phase).map(|wait| wait.why.clone())
     }
 }
 
@@ -1280,7 +1285,16 @@ fn phase(
         },
         limit_is_over: (ask == Some(store::AskAfterLimit::Over)).then_some(true),
         tries: tries(line),
-        run: runs.next(),
+        run: runs.next().map(|mut run| {
+            if let Some(interrupt) = &mut run.interrupted
+                && interrupt.goes_on
+                && let Some(wait) = around.stuck.get(&line.id)
+            {
+                interrupt.why = Some(wait.why.clone());
+                interrupt.project_limit = wait.project_limit.then_some(true);
+            }
+            run
+        }),
         history: runs.collect(),
         save: full.save.as_ref().map(|save| Save {
             number: save.number,
@@ -1502,10 +1516,12 @@ pub fn run(run: &store::RunView) -> Run {
 fn interrupted(what: &store::InterruptView) -> Interrupted {
     match what {
         store::InterruptView::GoesOn => Interrupted {
+            project_limit: None,
             goes_on: true,
             why: None,
         },
         store::InterruptView::Over(over, says) => Interrupted {
+            project_limit: None,
             goes_on: false,
             why: Some(not_gone_on(*over, says)),
         },
@@ -1528,7 +1544,7 @@ fn not_gone_on(over: store::Over, says: &str) -> String {
         Over::Limit => "Its account has reached its limit.",
         Over::SignedIn => "Another person is signed in to its account now, or nobody can say who.",
         Over::NotConfirmed => "It is not confirmed that it ended.",
-        Over::TooLate => "Orchard was closed for too long meanwhile.",
+        Over::TooLate => "It waited too long.",
         Over::Edits => "What it had not saved is not all there.",
         Over::NotSame => "The same agent could not go on.",
         Over::Refused if says.is_empty() => "Its account cannot be used now.",
@@ -2242,6 +2258,45 @@ fn the_page_and_the_store_mean_the_same_icon() {
     assert_eq!(names, ICONS);
 }
 
+fn project_limits(usage: &store::ProjectUsage) -> Option<ProjectLimits> {
+    let limits = &usage.limits;
+    if usage.ended == 0
+        && limits.running.is_empty()
+        && limits.tasks.is_none()
+        && limits.tokens.is_none()
+    {
+        return None;
+    }
+    let readings = usage
+        .readings
+        .iter()
+        .map(|one| RunReading {
+            phase_id: one.phase.clone(),
+            name: one.name.clone(),
+            generation: one.generation,
+            title: one.title.clone(),
+            tokens: one.tokens.map(|n| n.to_string()),
+        })
+        .collect();
+    Some(ProjectLimits {
+        running: limits.running.iter().cloned().collect(),
+        ended: usage.ended,
+        used: limits.used.to_string(),
+        readings,
+        tasks: limits.tasks,
+        tokens: limits.tokens,
+        warning: limits.warning().map(|why| why.to_string()),
+        full: limits.full().map(|why| why.to_string()),
+        review: (limits.warning() == Some(orchard_core::project_limits::Wait::Unknown))
+            .then_some(limits.missing),
+        charge: usage.charge_micros.map(|n| {
+            let amount = format!("{}.{:06}", n / 1_000_000, n % 1_000_000);
+            let trimmed = amount.trim_end_matches('0');
+            amount[..trimmed.len().max(amount.len() - 4)].to_string()
+        }),
+    })
+}
+
 pub fn project(
     project: &store::ProjectView,
     asked: &Asked,
@@ -2257,6 +2312,7 @@ pub fn project(
     });
     let older: Vec<_> = older.collect();
     Project {
+        limits: project_limits(&project.usage),
         id: project.id.clone(),
         name: project.name.clone(),
         identity: identity(&project.identity),
@@ -3794,9 +3850,10 @@ fn phase_item(
         return Some(InboxItem {
             section: Section::Working,
             kind: InboxKind::Waiting,
-            detail:
+            detail: around.stuck(&phase.id).unwrap_or_else(|| {
                 "You interrupted it. It goes on with your words as soon as its end is confirmed."
-                    .into(),
+                    .into()
+            }),
             at: run.and_then(|run| run.ended_at.clone()).unwrap_or(base.at),
             ..base
         });
@@ -3880,7 +3937,7 @@ fn phase_item(
                         .stuck
                         .get(&phase.id)
                         .filter(|_| around.limits.sign_ins.contains_key(&phase.id))
-                        .map_or(&one.says, |(_, why)| why)
+                        .map_or(&one.says, |wait| &wait.why)
                 })
         });
     let stuck = match can && (waiting.is_some() || is_about_to(task, &phase.id)) {

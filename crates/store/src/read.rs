@@ -202,6 +202,7 @@ pub struct AtLimit {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProjectView {
+    pub usage: crate::ProjectUsage,
     pub id: String,
     pub name: String,
     pub identity: Identity,
@@ -1553,6 +1554,7 @@ impl Store {
             let (identity, earlier_keys) = identities::of(&identities, &id)?;
             let how_to_try = how_to_try(&mut tx, space, &id).await?;
             projects.push(ProjectView {
+                usage: crate::project_limits::read(&mut tx, space, &id, true).await?,
                 older,
                 identity,
                 earlier_keys,

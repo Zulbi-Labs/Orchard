@@ -8,6 +8,8 @@ mod models;
 mod probe;
 mod stand_in;
 mod steers;
+mod usage;
+pub use usage::Usage;
 
 use std::{
     env, fs,
@@ -481,6 +483,9 @@ pub enum CommandState {
 
 /// Turns one tool's output into log lines and an ending. Lines arrive without their line break.
 pub trait Reader: Send {
+    fn usage(&self) -> Usage {
+        Usage::default()
+    }
     fn command_state(&self) -> CommandState {
         CommandState::Clear
     }

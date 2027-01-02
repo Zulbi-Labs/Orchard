@@ -164,13 +164,27 @@ impl Orchard {
             if self.is_closing() {
                 break;
             }
+            if matches!(review.next, Next::Evaluate | Next::Repair)
+                && self
+                    .store
+                    .task_wait(SPACE, &review.task, true)
+                    .await?
+                    .is_some()
+            {
+                attempts.0.remove(&review.seq);
+                continue;
+            }
             if !seen.insert(review.artifact.clone())
                 || !attempts.ready(review.seq, review.next, Instant::now())
             {
                 continue;
             }
             if let Err(why) = self.handle_review(&review).await {
-                eprintln!("Orchard could not handle this review: {}", why.message);
+                if why.project_limit == Some(true) {
+                    attempts.0.remove(&review.seq);
+                } else {
+                    eprintln!("Orchard could not handle this review: {}", why.message);
+                }
             }
         }
         Ok(())
@@ -193,7 +207,9 @@ impl Orchard {
         match one.next {
             Next::Evaluate => {
                 if let Err(why) = self.start_reading_reviews(one).await {
-                    if matches!(why.error, Problem::Busy | Problem::Failed) {
+                    if why.project_limit == Some(true)
+                        || matches!(why.error, Problem::Busy | Problem::Failed)
+                    {
                         return Err(why);
                     }
                     self.refer_review(one, Owner::NoStart).await?;
@@ -201,7 +217,9 @@ impl Orchard {
             }
             Next::Repair => {
                 if let Err(why) = self.repair_review(one).await {
-                    if matches!(why.error, Problem::Busy | Problem::Failed) {
+                    if why.project_limit == Some(true)
+                        || matches!(why.error, Problem::Busy | Problem::Failed)
+                    {
                         return Err(why);
                     }
                     self.refer_review(one, Owner::Repair).await?;

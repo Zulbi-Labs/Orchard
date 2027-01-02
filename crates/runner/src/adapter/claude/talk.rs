@@ -87,6 +87,7 @@ impl TalkReader {
     fn begins_another_turn(&mut self) {
         self.is_over = false;
         self.reader.ending = None;
+        self.reader.usage = Default::default();
         self.reader.category.clear();
         self.reader.failed = None;
         self.reader.resets = None;
@@ -116,6 +117,9 @@ impl TalkReader {
 }
 
 impl Reader for TalkReader {
+    fn usage(&self) -> crate::Usage {
+        self.reader.usage()
+    }
     fn command_state(&self) -> crate::CommandState {
         self.reader.command_state()
     }

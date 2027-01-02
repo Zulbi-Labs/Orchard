@@ -353,11 +353,11 @@ export function Send({ to, talk, payer, paused, written, focus, change, tap, off
   const payee = payer.of(payer.facts), [bill, keep] = useState(payee);
   if (!same(bill, payee) && (starts || bill?.id !== payee?.id)) keep(payee);
   const shown = useShown(account ? {
-    payer: payer.facts, bill: starts ? payee : bill, run: { working: !starts, ...ranAs(run) }, newest: talk.at(-1)?.n ?? 0, pause: paused && { pause: paused.number }, thread: thread && { newest: written.told?.thread?.newest ?? thread.newest },
+    warning: to.rewords?.warning, payer: payer.facts, bill: starts ? payee : bill, run: { working: !starts, ...ranAs(run) }, newest: talk.at(-1)?.n ?? 0, pause: paused && { pause: paused.number }, thread: thread && { newest: written.told?.thread?.newest ?? thread.newest },
     about: about && { ...about.of, says: about.says }, mark: markBelow(talk), draft: draft && { number: draft.number },
     initiative: initiative && { id: initiative.id, name: initiative.name }, begins: begins?.aim,
   } : undefined, {
-    payer: (was, now) => (idle ? undefined : payer.changed(was, now, starts)), bill: billChanged,
+    warning: "the project’s token limit", payer: (was, now) => (idle ? undefined : payer.changed(was, now, starts)), bill: billChanged,
     // How the last run ended stands in the conversation.
     run: silent, newest: silent,
     // A line across the conversation says it too.
@@ -399,7 +399,7 @@ export function Send({ to, talk, payer, paused, written, focus, change, tap, off
       const way = written.told ? undefined : ways.take();
       if (!written.told && !way) return;
       const tapped: Told = written.told ?? {
-        ...(text && { text }), ...(thread && { requestId: host.newId(), ...(!written.text.trim() && { prompt: "" }) }), ...asksFor(way), ...chosenAccount(by), ...(starts && payer.more?.(was.payer)), generation: was.run.generation ?? 0, working: was.run.working, newest: was.newest, ...(was.mark !== undefined && { mark: was.mark }), ...was.pause,
+        ...((starts || way === "interrupt") && was.warning && { warning: was.warning }), ...(text && { text }), ...(thread && { requestId: host.newId(), ...(!written.text.trim() && { prompt: "" }) }), ...asksFor(way), ...chosenAccount(by), ...(starts && payer.more?.(was.payer)), generation: was.run.generation ?? 0, working: was.run.working, newest: was.newest, ...(was.mark !== undefined && { mark: was.mark }), ...was.pause,
         ...(text && was.about?.says !== undefined && { about: { ...was.about, says: was.about.says } }),
         ...(thread && was.thread && { thread: { threadId: thread.id, newest: was.thread.newest } }),
         ...(was.draft && { draft: was.draft.number }),

@@ -290,7 +290,7 @@ impl Orchard {
         with: &InterruptWith,
     ) -> Reply<()> {
         let message = number_of(of, &with.message)?;
-        let tap = tap(owner, &with.request_id);
+        let tap = tap(owner, &with.request_id).starting(&with.warning);
         // One that was made gets its answer, also if its Lead or its account is gone since.
         let phase = match self.store.was_made(tap).await? {
             true => None,

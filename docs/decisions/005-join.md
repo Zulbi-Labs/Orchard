@@ -58,15 +58,16 @@ Every tap of the owner carries what it rests on, and the store compares that wit
 | `POST /api/projects/:id/trials` | `newest` | `check` `base` |
 | `POST /api/projects/:id/trials/stop` | `trialId` | |
 | `POST /api/projects/:id/tasks` | `fingerprint` | `title` `outcome` `workflow` `design`, `initiative` if it belongs to one, which has to be an open one of this project, and `draft` or `thread` if they began with one. A draft still has to wait then, and a thread stays. |
-| `POST /api/projects/:id/reviews` | `look` `id` `version` `design` `signedIn` `pause` | `checks`, of those that the look offered, `accountId` `asks` |
+| `POST /api/projects/:id/reviews` | `warning` `look` `id` `version` `design` `signedIn` `pause` | `checks`, of those that the look offered, `accountId` `asks` |
+| `POST /api/projects/:id/limits` | `was` | `field` `value` |
 | `POST /api/projects/:id/agent` | `was` | `agent` |
 | `POST /api/projects/:id/lead` | `was` `working` | `accountId` `startsItself` `asks` |
 | `POST /api/projects/:id/lead/stop` | `generation` | |
 | `POST /api/projects/:id/lead/refresh` | `generation` `working` `newest` `mark` | |
-| `POST /api/projects/:id/lead/messages` | `accountId` `generation` `working` `newest` `mark` `about` | `text`, `thread` with the last message of it on screen, `draft` of a connected tool, which still has to wait, `initiative` that the wish is for, which has to be an open one of this project, or `newInitiative`, which the same tap makes for it, `interrupt`, which only ends an agent that was at work on screen and still is, `steer`, which only tells an agent that was at work on screen and still is, and `signedIn` and `pause`, which are compared only if the Lead was not at work |
-| `POST /api/beginnings` | `accountId` `signedIn` `pause`, and that a project named by `projectId` has no Lead | `projectId`, or `project` with the name and the folder of a new one. `text` `thread` `draft` `initiative` as above, `newInitiative` and `asks` |
+| `POST /api/projects/:id/lead/messages` | `warning` `accountId` `generation` `working` `newest` `mark` `about` | `text`, `thread` with the last message of it on screen, `draft` of a connected tool, which still has to wait, `initiative` that the wish is for, which has to be an open one of this project, or `newInitiative`, which the same tap makes for it, `interrupt`, which only ends an agent that was at work on screen and still is, `steer`, which only tells an agent that was at work on screen and still is, and `signedIn` and `pause`, which are compared only if the Lead was not at work |
+| `POST /api/beginnings` | `warning` `accountId` `signedIn` `pause`, and that a project named by `projectId` has no Lead | `projectId`, or `project` with the name and the folder of a new one. `text` `thread` `draft` `initiative` as above, `newInitiative` and `asks` |
 | `POST /api/projects/:id/lead/messages/change` | `message` `was` | `text` |
-| `POST /api/projects/:id/lead/messages/interrupt` | `message` `was` `generation` | |
+| `POST /api/projects/:id/lead/messages/interrupt` | `warning` `message` `was` `generation` | |
 | `POST /api/projects/:id/proposals/accept` | `limits` `proposal` `base` `flags` `startsFrom` `usual` `pause` `optional` `drafts` `checksAccept` | `requestChecks` `tries`, `leaves` for the tasks left out of the list that is compared already, and `starts`, which also carries the tool of each account on screen and who was signed in |
 | `POST /api/projects/:id/proposals/decline` | `proposal` | |
 | `POST /api/tasks/:id/design` | `after`, and `accepted` for a design | `text` `isDesign` |
@@ -81,13 +82,13 @@ Every tap of the owner carries what it rests on, and the store compares that wit
 | `POST /api/tasks/:id/end-drafts` | `number` | `reviewsOnly` |
 | `POST /api/tasks/:id/leave-repair` | `resultId`, `generation`, `save` | |
 | `POST /api/tasks/:id/checks` | `checks` `was` `acceptUnder` | |
-| `POST /api/phases/:id/start` | `signedIn` `commandWarning` `publication` `design` `plan` `generation` `baseCommit` `earlier` `waiting` `pause` `pace` | `accountId` `asks` `keep` |
-| `POST /api/phases/:id/continue` | `signedIn` `commandWarning` `publication` `design` `plan` `generation` `baseCommit` `earlier` `waiting` `save` `setAside` `newerBase` `pause` `pace` | `accountId` `asks` |
+| `POST /api/phases/:id/start` | `warning` `signedIn` `commandWarning` `publication` `design` `plan` `generation` `baseCommit` `earlier` `waiting` `pause` `pace` | `accountId` `asks` `keep` |
+| `POST /api/phases/:id/continue` | `warning` `signedIn` `commandWarning` `publication` `design` `plan` `generation` `baseCommit` `earlier` `waiting` `save` `setAside` `newerBase` `pause` `pace` | `accountId` `asks` |
 | `POST /api/phases/:id/stop` | `generation` | |
 | `POST /api/phases/:id/ask-at-limit` | `generation` | |
-| `POST /api/phases/:id/notes` | `publication` `generation` `working` `outdates` | `text`, `interrupt`, which only ends an agent that was at work on screen and still is, and `steer`, which only tells an agent that was at work on screen and still is |
+| `POST /api/phases/:id/notes` | `warning` `publication` `generation` `working` `outdates` | `text`, `interrupt`, which only ends an agent that was at work on screen and still is, and `steer`, which only tells an agent that was at work on screen and still is |
 | `POST /api/phases/:id/notes/change` | `message` `was` `publication` | `text` |
-| `POST /api/phases/:id/notes/interrupt` | `message` `was` `generation` `publication` | |
+| `POST /api/phases/:id/notes/interrupt` | `warning` `message` `was` `generation` `publication` | |
 | `POST /api/phases/:id/result` | `resultId` `commit` `publication` `checks` `finishes` (whether this acceptance finishes the change) `effects` (the whole list for this choice, including what can follow) `continues` `sends` `findings` (the review and which findings it has) | `decision` `despiteChecks` `note` |
 | `POST /api/phases/:id/result/take` | `resultId` | |
 | `POST /api/phases/:id/preview` | `resultId` `commit` `howToTry` `newest` | |
@@ -98,7 +99,7 @@ Every tap of the owner carries what it rests on, and the store compares that wit
 | `POST /api/phases/:id/checks/stop` | `commit` `name` `attempt` | |
 | `POST /api/requests/:id/answer` | `version` `publication` `generation` `working` `outdates` `continues` `more` | `wording` `responseId` `note` |
 | `POST /api/requests/:id/take` | `version` | |
-| `POST /api/requests/:id/ask-lead` | `version` `accountId` `signedIn` `generation` `working` `waiting` | `pause`, which is compared only if the Lead was not at work |
+| `POST /api/requests/:id/ask-lead` | `warning` `version` `accountId` `signedIn` `generation` `working` `waiting` | `pause`, which is compared only if the Lead was not at work |
 | `POST /api/accounts/:id/budget` | `was` `starts` `goesOn` `later` | `budget` |
 | `POST /api/accounts/:id/starts` | `byUse` | `starts` |
 | `POST /api/accounts/:id/at-limit` | `number` `holds`, and in `then` who is signed in to the account and to the one that goes on | the rest of `then` |
@@ -135,7 +136,7 @@ Every tap of the owner carries what it rests on, and the store compares that wit
 | `POST /api/threads` | `signedIn` `git` `commit` | `text` `accountId` `asks` `folder` |
 | `POST /api/threads/:id/messages` | `generation` `working` `newest` | `text` `asks`, `accountId`, which has to be the one of the agent at work if there is one, `interrupt`, which only ends an agent that was at work on screen and still is, `steer`, which only tells an agent that was at work on screen and still is, and `signedIn`, which is compared only if no agent was at work |
 | `POST /api/threads/:id/messages/change` | `message` `was` | `text` |
-| `POST /api/threads/:id/messages/interrupt` | `message` `was` `generation` | |
+| `POST /api/threads/:id/messages/interrupt` | `warning` `message` `was` `generation` | |
 | `POST /api/threads/:id/stop` | `generation` | |
 | `POST /api/threads/:id/seen` | | `newest`, which only ever goes up, and `back`, the end of the snooze whose reminder was on screen: the reminder of any other one stays |
 | `POST /api/threads/:id/away` | `generation` `working` `newest` | `away`, and `until` if it shall come back by itself |

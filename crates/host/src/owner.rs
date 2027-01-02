@@ -468,6 +468,7 @@ pub(crate) fn routes<D: OwnerDesk>() -> Vec<Route<D>> {
         tap!("/api/projects/{id}/identity", set_identity),
         tap!("/api/projects/{id}/upstream", set_upstream),
         tap!("/api/projects/{id}/how-to-try", set_how_to_try),
+        tap!("/api/projects/{id}/limits", set_project_limit),
         tap!("/api/projects/{id}/agent", set_agent),
         tap!("/api/projects/{id}/accepts", set_accepts),
         tap!("/api/projects/{id}/accepts/take-back", take_back_accepts),

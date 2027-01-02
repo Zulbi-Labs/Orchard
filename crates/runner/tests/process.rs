@@ -154,7 +154,7 @@ fn until(events: &Receiver<Event>, text: &str) {
 }
 
 /// Or how it ended before that.
-fn reaches(events: &Receiver<Event>, text: &str) -> Result<(), Ended> {
+fn reaches(events: &Receiver<Event>, text: &str) -> Result<(), Box<Ended>> {
     loop {
         match events
             .recv_timeout(20 * SECOND)
@@ -169,7 +169,7 @@ fn reaches(events: &Receiver<Event>, text: &str) -> Result<(), Ended> {
             | Event::Heard(_)
             | Event::Steered(_)
             | Event::Shortened => {}
-            Event::Ended(ended) => return Err(ended),
+            Event::Ended(ended) => return Err(Box::new(ended)),
         }
     }
 }

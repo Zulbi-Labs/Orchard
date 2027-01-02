@@ -83,6 +83,34 @@
         }
       ]
     },
+    "limits": {
+      "charge": "0.02",
+      "ended": 2,
+      "full": "1 task running",
+      "readings": [
+        {
+          "generation": 1,
+          "name": "Build",
+          "phaseId": "p-1",
+          "title": "A clock"
+        },
+        {
+          "generation": 1,
+          "name": "Review",
+          "phaseId": "p-2",
+          "title": "A clock",
+          "tokens": "120"
+        }
+      ],
+      "review": 1,
+      "running": [
+        "task-1"
+      ],
+      "tasks": 1,
+      "tokens": 150,
+      "used": "120",
+      "warning": "Token total unknown"
+    },
     "name": "Orchard",
     "olderChecks": [
       {
@@ -226,6 +254,34 @@
         }
       ]
     },
+    "limits": {
+      "charge": "0.02",
+      "ended": 2,
+      "full": "1 task running",
+      "readings": [
+        {
+          "generation": 1,
+          "name": "Build",
+          "phaseId": "p-1",
+          "title": "A clock"
+        },
+        {
+          "generation": 1,
+          "name": "Review",
+          "phaseId": "p-2",
+          "title": "A clock",
+          "tokens": "120"
+        }
+      ],
+      "review": 1,
+      "running": [
+        "task-1"
+      ],
+      "tasks": 1,
+      "tokens": 150,
+      "used": "120",
+      "warning": "Token total unknown"
+    },
     "name": "Orchard",
     "olderChecks": [
       {
@@ -344,6 +400,34 @@
           "text": "Where do tests live?"
         }
       ]
+    },
+    "limits": {
+      "charge": "0.02",
+      "ended": 2,
+      "full": "1 task running",
+      "readings": [
+        {
+          "generation": 1,
+          "name": "Build",
+          "phaseId": "p-1",
+          "title": "A clock"
+        },
+        {
+          "generation": 1,
+          "name": "Review",
+          "phaseId": "p-2",
+          "title": "A clock",
+          "tokens": "120"
+        }
+      ],
+      "review": 1,
+      "running": [
+        "task-1"
+      ],
+      "tasks": 1,
+      "tokens": 150,
+      "used": "120",
+      "warning": "Token total unknown"
     },
     "name": "Orchard",
     "olderChecks": [

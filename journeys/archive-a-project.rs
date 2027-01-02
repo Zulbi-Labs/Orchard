@@ -306,6 +306,14 @@ async fn a_page_from_before_the_archive_changes_nothing() -> Result<()> {
         account: "codex".into(),
         asks: Asks::default(),
     };
+    let limit = store.set_project_limit(
+        tap(),
+        &desk.project,
+        orchard_store::ProjectLimit::Tasks,
+        1,
+        None,
+    );
+    assert_eq!(limit.await?.err(), ARCHIVED);
     let agent = store.choose_agent(tap(), &desk.project, Some(&agent), None);
     assert_eq!(agent.await?.err(), ARCHIVED);
     let start = (store)

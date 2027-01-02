@@ -271,7 +271,9 @@ impl Orchard {
         }
         let aim = plans::new_aim(&new.new_initiative, &new.initiative)?;
         let sign_ins = self.store.sign_ins(SPACE, &[&new.account_id]).await?;
-        let tap = tap(owner, &new.request_id).checking(&sign_ins);
+        let tap = tap(owner, &new.request_id)
+            .checking(&sign_ins)
+            .starting(&new.warning);
         let asks = asks::asked(new.asks.as_ref());
         if !self.store.was_made(tap).await? {
             // This can ask a tool, so it comes before the lock.

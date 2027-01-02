@@ -23,6 +23,12 @@ use crate::types::{Problem, Refusal};
 const PATIENCE: Duration = Duration::from_secs(60);
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
+enum Next {
+    Done,
+    LookAgain,
+    Place(Duration),
+}
+
 /// Who pays for the run that the owner interrupts, as the Host knows it now.
 pub(super) struct Pays {
     policy: RoutePolicy,
@@ -107,7 +113,9 @@ impl Orchard {
     /// Waits for the end of this run and lets its agent go on. If Orchard closes before that, the next one
     /// does it.
     async fn go_on_after(&self, worker: &Worker) {
-        let until = Until::after(fault::limit("interrupt", PATIENCE));
+        let patience = fault::limit("interrupt", PATIENCE);
+        let mut until = Until::after(patience);
+        let mut changes = self.places_changed.subscribe();
         let mut closing = self.closing.subscribe();
         let mut is_told = false;
         loop {
@@ -115,9 +123,20 @@ impl Orchard {
                 return;
             }
             fault::point("interrupt is looked at");
+            changes.borrow_and_update();
             match self.look_at_interrupt(worker, until).await {
-                Ok(true) => return,
-                Ok(false) => {}
+                // The end was proven in time. A full project leaves the tap outstanding.
+                Ok(Next::Place(left)) => {
+                    tokio::select! {
+                        _ = changes.changed() => {}
+                        () = tokio::time::sleep(left) => {}
+                        _ = closing.wait_for(|closing| *closing) => return,
+                    }
+                    until = Until::after(patience);
+                    continue;
+                }
+                Ok(Next::Done) => return,
+                Ok(Next::LookAgain) => {}
                 // Whoever gave up here would leave the right open. So this looks until it can end it.
                 Err(refusal) if until.is_over() && !is_told => {
                     is_told = true;
@@ -132,10 +151,10 @@ impl Orchard {
         }
     }
 
-    /// True if there is nothing left to do.
-    async fn look_at_interrupt(&self, worker: &Worker, until: Until) -> Reply<bool> {
+    async fn look_at_interrupt(&self, worker: &Worker, until: Until) -> Reply<Next> {
+        let looked = tokio::time::Instant::now();
         let Some(one) = self.store.interrupt(worker).await? else {
-            return Ok(true);
+            return Ok(Next::Done);
         };
         if one.is_over {
             // Its Lead gives what it had to the owner, and may start again for what came since.
@@ -144,7 +163,7 @@ impl Orchard {
             if let RunFor::Lead { project } = &one.is_for {
                 self.wake_lead(project).await;
             }
-            return Ok(true);
+            return Ok(Next::Done);
         }
         if until.is_over() {
             // Also if its end is proven by now. The page promised no start after that.
@@ -155,15 +174,25 @@ impl Orchard {
                 .end_interrupt(worker, Over::NotConfirmed, "")
                 .await?;
         } else if one.settled && !self.live.has(worker) {
-            self.go_on(&one, until).await?;
+            if one.time_left.is_zero() {
+                self.store.end_interrupt(worker, Over::TooLate, "").await?;
+            } else if let Err(why) = self.go_on(&one, until).await {
+                if why.project_limit == Some(true) && !until.is_over() {
+                    return Ok(Next::Place(one.time_left.saturating_sub(looked.elapsed())));
+                }
+                return Err(why);
+            }
         }
         self.changed();
-        Ok(false)
+        Ok(Next::LookAgain)
     }
 
     /// Its run is over. Whatever is not as it was at the tap ends the right in the store.
     async fn go_on(&self, one: &Interrupt, until: Until) -> Reply<()> {
         let worker = &one.worker;
+        if let RunFor::Task { project, task } = &one.is_for {
+            self.project_room(project, task, false).await?;
+        }
         // Both can take long, so they come before the lock.
         let ready = async {
             self.ask_right_now(&one.account).await?;

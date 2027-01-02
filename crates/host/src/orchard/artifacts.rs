@@ -1309,6 +1309,14 @@ impl Orchard {
             .collect();
         let mut seen = BTreeSet::new();
         let notes = self.store.review_notes(SPACE, task, &artifact.id).await?;
+        let limit = self.store.task_wait(SPACE, task, true).await?;
+        let pending = if limit.is_some() {
+            self.store
+                .pending_reviews(SPACE, Some(task), super::runs::now())
+                .await?
+        } else {
+            Vec::new()
+        };
         let mut conversations = vec![];
         for thread in panel.conversations {
             if thread.id.is_empty() || !seen.insert(thread.id.clone()) {
@@ -1332,6 +1340,14 @@ impl Orchard {
                 None => file,
             });
             conversations.push(ReviewConversation {
+                project_limit: limit.clone().filter(|_| {
+                    pending.iter().any(|one| {
+                        use orchard_core::review_requests::Next;
+                        one.artifact == artifact.id
+                            && one.thread == thread.id
+                            && matches!(one.next, Next::Evaluate | Next::Repair)
+                    })
+                }),
                 place,
                 assessment: current.and_then(|one| one.words.clone()),
                 needs_owner: note
@@ -1483,7 +1499,10 @@ impl Orchard {
                 continue;
             };
             let stuck = lock(&self.stuck).get(&wait.phase).cloned();
-            let stuck = stuck.map(|(_, why)| why);
+            let stuck = match stuck {
+                Some((task, why)) => why.current(self, &task).await?,
+                None => None,
+            };
             let came = came(&wait, &task.artifacts);
             phase.waits_for = Some(shown_wait(&wait, titles, came, permission, stuck));
         }

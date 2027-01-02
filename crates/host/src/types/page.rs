@@ -224,14 +224,14 @@ const EXACT: u64 = (1 << 53) - 1;
 const COUNTED: &str = "acceptUnder accepted added after approval asks attempt choice commits confirmation design draft drafts earlier ended everyHours \
     files finding generation gone had holdsUp id later leftRuns mark merged message more n newest news now number numbers of onlyHere onto openTasks \
     others override pace pause plan proposal publication pullRequest questions reading removed revision round rule run save setting \
-    stayed steering takenBy tasks tries triesUsed unseen used version withdraw wording wordings working yes";
+    stayed steering takenBy tasks review tries triesUsed unseen used version withdraw wording wordings working yes";
 
 /// An agent can write any number here, so its contract has the bound.
 const WRITTEN: &str = "line";
 
 /// The program of an artifact type can say any number here. A reading with a larger one is refused, as
 /// `contracts/artifact/answer.schema.json` has it.
-const OUTSIDE: &str = "again atLeast atMost is step value was";
+const OUTSIDE: &str = "tokens again atLeast atMost is step value was";
 
 /// A conversation count fits in four bytes, including threads omitted from the reading.
 /// The runner and the rule of the pace hold these in one or four bytes, and the store the last one in four. A design

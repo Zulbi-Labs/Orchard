@@ -18,7 +18,7 @@ import { Act, IS_OFF, OldWords, When } from "../ui/parts.tsx";
 import { isReviewer } from "../ui/phases.ts";
 import { useShown } from "../ui/shown.ts";
 import { go, href, openPanel, type Params } from "../ui/route.ts";
-import { earlierWords, passages, useChange, useDraft, useHost, withWords, wordsAbout, type Words } from "../ui/use.ts";
+import { earlierWords, passages, useChange, useDraft, useHost, useRead, withWords, wordsAbout, type Words } from "../ui/use.ts";
 import { accountName, isGoingOn, isRunning, toolWord } from "../ui/words.ts";
 import { Silence } from "./Begin.tsx";
 import { approved, terms, undecided, whoGets } from "./facts.ts";
@@ -27,6 +27,7 @@ import { reopenKey } from "./Reopen.tsx";
 import { asksKey, backKey } from "./Result.tsx";
 import { notesOf, notesTo, PhaseLog, ToMade } from "./Shown.tsx";
 import { hasArrived, noteKey, takesNotes, useNote } from "./Note.tsx";
+import { ProjectWait } from "./ProjectLimits.tsx";
 import { NoRoom } from "./NoRoom.tsx";
 import type { TaskView } from "./Task.tsx";
 
@@ -54,6 +55,7 @@ export function AtWork({ phase, view: { task, accounts } }: { phase: Phase; view
 export function TalkOf({ phase, task, accounts }: { phase: Phase; task: Task; accounts: Account[] | undefined }) {
   // Until an interrupted agent has really ended, there is nobody to tell anything.
   const working = isRunning(phase) && !isGoingOn(phase.run) && task.stage !== "dropped";
+  const project = useRead(paths.read.projects).value?.find((one) => one.id === task.projectId);
   const others = task.phaseDetails.filter((one) => one.run && !isReviewer(task, one));
   const account = accounts?.find(({ id }) => id === phase.run?.accountId);
   const [rewords, notes] = [notesOf(phase, task), notesTo(phase)];
@@ -76,7 +78,8 @@ export function TalkOf({ phase, task, accounts }: { phase: Phase; task: Task; ac
         </nav>
       )}
       {phase.run ? <PhaseLog phase={phase} task={task} named={working && account !== undefined} trayed={trayed} /> : <p>Nobody has worked on this yet.</p>}
-      {(field || trayed && (waiting.length > 0 || isLate)) && <Decide above={trayed && <Tray to={{ atWork: working, run: phase.run, rewords }} all={notes} waiting={waiting} account={account} />}>{field && (working ? <Tell phase={phase} task={task} account={account} /> : <Later phase={phase} task={task} account={account} now={now} />)}</Decide>}
+      {working && <ProjectWait project={project} task={task.id} />}
+      {(field || trayed && (waiting.length > 0 || isLate)) && <Decide above={trayed && <Tray to={{ atWork: working, run: phase.run, rewords: { ...rewords, warning: project?.limits?.warning } }} all={notes} waiting={waiting} account={account} />}>{field && (working ? <Tell phase={phase} task={task} account={account} /> : <Later phase={phase} task={task} account={account} now={now} />)}</Decide>}
     </>
   );
 }

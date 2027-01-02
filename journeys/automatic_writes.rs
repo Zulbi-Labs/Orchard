@@ -164,6 +164,7 @@ pub const BY_ITSELF: &[(ByItself, &[&str])] = &[
             "lease",
             "save",
             "fence",
+            "report_usage",
             "confirm_stopped",
             "admit",
             "begins_now",

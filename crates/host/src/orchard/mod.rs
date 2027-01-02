@@ -186,8 +186,8 @@ pub struct Parts {
     flag_names: Mutex<HashMap<String, flag_ends::Named>>,
     /// Those whose logs somebody gets now.
     fetching: Mutex<BTreeSet<String>>,
-    lead_model_waits: Mutex<BTreeMap<String, String>>,
-    log_model_waits: Mutex<BTreeMap<String, String>>,
+    lead_model_waits: Mutex<BTreeMap<String, beforehand::WaitReason>>,
+    log_model_waits: Mutex<BTreeMap<String, beforehand::WaitReason>>,
     /// Something can be read now that could not be read before.
     look_soon: Notify,
     /// Something happened that an artifact type may want to hear.
@@ -237,7 +237,7 @@ pub struct Parts {
     /// A tap and the sweep take turns, so that one result gets one branch.
     giving: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Why a phase that should start by itself does not, by phase, with its task.
-    stuck: Mutex<BTreeMap<String, (String, String)>>,
+    stuck: Mutex<BTreeMap<String, (String, beforehand::WaitReason)>>,
     /// Since when a phase waits for the end of a worker that nobody has confirmed.
     unconfirmed: Mutex<BTreeMap<String, tokio::time::Instant>>,
     /// Results whose comparison or branch write is already under way.
@@ -248,6 +248,7 @@ pub struct Parts {
     asked_in_vain: Mutex<BTreeMap<String, limits::InVain>>,
     /// Something changed, so a phase may start by itself now.
     maybe_free: Notify,
+    places_changed: watch::Sender<()>,
     /// Set once the Host listens.
     outside: OnceLock<Outside>,
     news: Notify,
@@ -301,6 +302,14 @@ async fn runner<T: Send + 'static>(
 
 impl From<orchard_store::Error> for Refusal {
     fn from(error: orchard_store::Error) -> Self {
+        if let orchard_store::Error::Configuration(why) = &error
+            && why.is::<orchard_core::project_limits::Wait>()
+        {
+            return Self {
+                project_limit: Some(true),
+                ..Self::new(Problem::Blocked, why.to_string())
+            };
+        }
         if orchard_store::is_busy(&error) {
             let why = "Orchard was too busy to write this down. Try the same again in a minute.";
             return Self::new(Problem::Busy, why);
@@ -496,6 +505,7 @@ impl Orchard {
             interrupted: Mutex::default(),
             asked_in_vain: Mutex::default(),
             maybe_free: Notify::new(),
+            places_changed: watch::Sender::new(()),
             outside: OnceLock::new(),
             news: Notify::new(),
             work: watch::Sender::new(()),
@@ -602,6 +612,9 @@ impl Orchard {
                 continue;
             }
             cursor = changes.cursor;
+            if changes.everything || !changes.projects.is_empty() || !changes.tasks.is_empty() {
+                self.places_changed.send_replace(());
+            }
             self.maybe_free.notify_one();
             self.moments_soon.notify_one();
             let lists = [

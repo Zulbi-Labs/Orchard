@@ -76,6 +76,24 @@ fn functions_with(name: &str, folder: &Path, words: &[&str], all: &mut BTreeMap<
 }
 
 #[test]
+fn every_run_counts_in_the_write_that_starts_it() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../store/src");
+    for word in [
+        "INSERT INTO runs(",
+        "INSERT INTO workers(",
+        "project_limits::check(",
+    ] {
+        let mut found = BTreeMap::new();
+        functions_with("store", &source, &[word], &mut found);
+        assert_eq!(
+            found.into_keys().collect::<Vec<_>>(),
+            ["store/workers::insert_worker"],
+            "{word}"
+        );
+    }
+}
+
+#[test]
 fn every_way_to_start_is_known() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut found = BTreeMap::new();

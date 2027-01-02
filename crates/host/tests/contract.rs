@@ -1002,6 +1002,7 @@ fn samples() -> BTreeMap<&'static str, Vec<Value>> {
         [
             all(Problem::ALL, |error| json(&Refusal::new(error, "No."))),
             vec![json(&Refusal {
+                project_limit: Some(true),
                 archived_project: Some(s("tide")),
                 archive_blocked: Some(blocked),
                 ..Refusal::new(Problem::Blocked, "No.")
@@ -1212,6 +1213,7 @@ fn things_outside() -> Vec<(&'static str, Vec<Value>)> {
             vec![
                 json(&review_conversation()),
                 json(&ReviewConversation {
+                    project_limit: Some(s("1 task running")),
                     answered: None,
                     assessment: None,
                     needs_owner: None,
@@ -1341,6 +1343,8 @@ const PARTS: &[&str] = &[
     "ConditionHere",
     "CreateChoice",
     "FixedInput",
+    "ProjectLimits",
+    "RunReading",
     "InputLimit",
     "InputValue",
     "KeptHere",
@@ -1525,6 +1529,7 @@ fn the_host_reads_what_the_client_sends() {
             "TryCheck" => reads::<TryCheck>(name, &body, required),
             "ClearStorage" => reads::<ClearStorage>(name, &body, required),
             "SetLead" => reads::<SetLead>(name, &body, required),
+            "SetProjectLimit" => reads::<SetProjectLimit>(name, &body, required),
             "SetAgent" => reads::<SetAgent>(name, &body, required),
             "NewTask" => reads::<NewTask>(name, &body, required),
             "StartReview" => reads::<StartReview>(name, &body, required),

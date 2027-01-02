@@ -205,7 +205,7 @@ export const hasFailed = ({ ending, atLimit }: Run) => ending === "failed" && !a
 export const isGoingOn = (run: Run | undefined) => run?.interrupted?.goesOn === true;
 export const GOES_ON_SOON = "It goes on with your words as soon as its end is confirmed.";
 /** What came of the owner's interrupt of this run, if no other run began with that. */
-export const afterInterrupt = ({ interrupted }: Run) => interrupted && (interrupted.goesOn ? GOES_ON_SOON : `It did not go on. ${interrupted.why ?? ""}`.trim());
+export const afterInterrupt = ({ interrupted }: Run) => interrupted && (interrupted.goesOn ? interrupted.why ?? GOES_ON_SOON : `It did not go on. ${interrupted.why ?? ""}`.trim());
 
 /** Completes "The last worker …". */
 export const howItEnded = (run: Run) => (isStopping(run) ? "was told to stop" : run.atLimit ? "reached the limit of its account" : run.ending ? endedWord[run.ending] : "ended");
@@ -431,6 +431,8 @@ export function sayBytes(bytes: number): string {
   return bytes < 10 * GB ? `${(bytes / GB).toFixed(1)} GB` : `${Math.round(bytes / GB)} GB`;
 }
 
+const WHOLE = new Intl.NumberFormat("en");
+export const tokenCount = (total: string) => WHOLE.format(BigInt(total));
 const SHORT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const FULL = new Intl.NumberFormat("en", { maximumSignificantDigits: 6 });
 export const sayNumber = (value: number): string => FULL.format(value);

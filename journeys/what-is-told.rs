@@ -2039,6 +2039,7 @@ fn wrong(field: &str, right: Option<&Value>) -> Vec<Value> {
             other[0]["merge"] = json!(true);
             return vec![other];
         }
+        "warning" => json!("Token limit reached"),
         "commandWarning" => json!("another version"),
         "acceptUnder" => json!(99),
         "behind" => json!("another flag"),
@@ -3998,6 +3999,13 @@ finish
         &json!({ "identity": identity, "was": shown }),
     );
     let agent = json!({ "accountId": STAND_IN });
+    let path = format!("{project}/limits");
+    orchard.tap(&path, &json!({"field":"tasks","value":4}));
+    taps.tap(
+        "POST /api/projects/:id/limits",
+        &path,
+        &json!({"field":"tasks","value":0,"was":4}),
+    );
     let path = format!("{project}/agent");
     orchard.tap(&path, &json!({ "agent": agent }));
     let was = json!({ "was": agent });
@@ -6392,4 +6400,55 @@ fn the_plan_the_list_and_the_tap_use_the_same_workflow_copy() {
     let new = send(&second).unwrap();
     host.tap(&accept, &yes(&new["proposal"]));
     assert_eq!(place.rows("SELECT snapshot FROM tasks INTERSECT SELECT snapshot FROM workflow_versions WHERE revision=2").len(),1);
+}
+
+#[test]
+fn a_start_compares_the_project_warning_the_owner_saw() {
+    let (_place, orchard, project, first) = a_task("call get_brief {}\nfinish\n");
+    orchard.start_phase(&first, BUILD);
+    let task = orchard.add_task(&project, "Another bell");
+    let before = orchard.until(&task, BUILD, |phase| phase["baseCommit"].is_string());
+    let (path, mut body) = start(&before, BUILD);
+    let limits = format!("/api/projects/{project}/limits");
+    let until = Instant::now() + Duration::from_secs(20);
+    while orchard.get("/api/projects")[0]["limits"]["ended"] != 1 {
+        assert!(Instant::now() < until);
+        sleep(Duration::from_millis(50));
+    }
+    let now = orchard.tap(&limits, &json!({"field":"tokens","value":10}));
+    let warning = &now["limits"]["warning"];
+    assert_eq!(warning, "Token total unknown");
+    assert_eq!(orchard.refused(&path, &body).0, 409);
+    assert!(phase(&orchard.task(&task), BUILD)["run"].is_null());
+    body["warning"] = warning.clone();
+    orchard.tap(&path, &body);
+    orchard.stop();
+}
+
+#[test]
+fn the_reason_is_current_while_the_next_start_is_still_preparing() {
+    let place = Place::new();
+    place.script("implement", "call get_brief {}\nhang\n");
+    let (orchard, hold) = Orchard::start_and_hold_at(&place, "project has room");
+    orchard.allow_spending();
+    let project = orchard.add_project(&place);
+    let limits = format!("/api/projects/{project}/limits");
+    orchard.tap(&limits, &json!({"field":"tasks","value":1}));
+    let first = orchard.add_task(&project, "First");
+    orchard.start_phase(&first, BUILD);
+    let task = orchard.add_task(&project, "Waiting");
+    let (path, body) = by_itself(&orchard, &orchard.task(&task), STAND_IN, &[BUILD]);
+    orchard.tap(&path, &body);
+    let until = Instant::now() + Duration::from_secs(20);
+    while orchard.task(&task)["startsItself"]["stuck"] != "1 task running" {
+        assert!(Instant::now() < until);
+        sleep(Duration::from_millis(50));
+    }
+    hold.on();
+    orchard.tap(&limits, &json!({"field":"tasks","value":2,"was":1}));
+    hold.until_there();
+    let read = orchard.task(&task);
+    hold.go_on();
+    assert_eq!(read["startsItself"]["stuck"], Value::Null);
+    orchard.stop();
 }

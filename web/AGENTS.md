@@ -16,7 +16,7 @@ One worker plays the tests of `tests/browser` in one page after the other, becau
 ## A tap means what was on screen
 
 - Every decision goes through `useShown` and `Act`. Give `useShown` all facts that the decision rests on, and send only what `onAct` hands you. A confirmation uses `useConfirmed`. Only the tap that takes another model or effort for the Lead on the same account goes without them ([003](../docs/decisions/003-dispatch.md)): the Host compares what was there before, no other account can pay for it, and the button shows what was taken.
-- The name, icon, color and default agent of a project use `usePreference`. These are the only automatic writes in project settings. Keep a draft per field in the tab and compare it with a fresh project read before retrying. Keys and executable settings still need a tap.
+- The name, icon, color, default agent and limits of a project use `usePreference`. These are the only automatic writes in project settings. Keep a draft per field in the tab and compare it with a fresh project read before retrying. Keys and executable settings still need a tap.
 - When the answer to a tap was lost, nobody knows whether it happened. The page says so, looks first, and never sends it again by itself.
 - What can start an agent also rests on the project's pause: `pauseFor` and `pauseChanged` in [`facts.ts`](src/screens/facts.ts). What a pause holds is never amber.
 - Only another account, or a newer message in a thread that is handed over, stops a tap that sends words to an agent. How its last run ended stands in the conversation ([017](../docs/decisions/017-threads.md#the-conversation)).

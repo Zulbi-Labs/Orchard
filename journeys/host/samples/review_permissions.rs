@@ -44,6 +44,7 @@ pub(super) fn permission() -> HandleReviews {
 
 pub fn review_conversation() -> ReviewConversation {
     ReviewConversation {
+        project_limit: None,
         assessment: Some(s("This needs a larger change.")),
         needs_owner: Some(s("This change goes beyond the design.")),
         answered: Some(false),

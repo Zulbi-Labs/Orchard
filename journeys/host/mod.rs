@@ -405,6 +405,7 @@ impl OwnerDesk for Desk {
         tap let_logs_go(LetLogsGo) -> Task = samples::full_task();
         tap move_rollout(MoveRollout) -> Task = samples::full_task();
         tap end_flag(EndFlag) -> Task = samples::full_task();
+        tap set_project_limit(SetProjectLimit) -> Project = samples::project(None);
         tap set_agent(SetAgent) -> Project = samples::project(None);
         tap set_upstream(SetUpstream) -> Project = samples::project(None);
         tap set_identity(SetIdentity) -> Project = samples::project(None);

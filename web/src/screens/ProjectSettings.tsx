@@ -24,6 +24,7 @@ import { acceptsWord, LeadArea, leadDrafts } from "./Lead.tsx";
 import { mayOpenDraft } from "./MayOpen.tsx";
 import { NeedsPersonGroup } from "./NeedsPerson.tsx";
 import { preference, usePreference } from "./Preference.tsx";
+import { Limits } from "./ProjectLimits.tsx";
 import { ProjectAgentPart } from "./ProjectAgent.tsx";
 import { opensDraft, upstreamDraft, UpstreamPart } from "./Upstream.tsx";
 import { added, agree, alike, broughtTo, commandOf, EMPTY, hasEmptyWord, isUntouched, nextId, pastedChecks, runsAlike, settled, typedOf, unsent, wantedOf, wrongChecks, type Draft, type Typed } from "./projectDraft.ts";
@@ -91,7 +92,7 @@ function Form({ project, group, at }: { project: Project; group: SettingsGroup; 
   const written: Record<SettingsGroup, boolean> = {
     general: useBegun(identityDraft(project.id), preference(project.id, "icon"), preference(project.id, "color")) || name.written,
     lead: useBegun(...leadDrafts(project.id)),
-    work: useBegun(preference(project.id, "agent"), howToTryDraft(project.id), pasteDraft(project.id)) || !nothing,
+    work: useBegun(preference(project.id, "tasks"), preference(project.id, "tokens"), preference(project.id, "agent"), howToTryDraft(project.id), pasteDraft(project.id)) || !nothing,
     person: false,
     connections: useBegun(upstreamDraft(project.id), opensDraft(project.id), mayOpenDraft(project.id)),
   };
@@ -125,6 +126,7 @@ function Form({ project, group, at }: { project: Project; group: SettingsGroup; 
           </Group>
         )}
         {group === "work" && <>
+          <Limits project={project} />
           <Group id="work" name="Work" named>
             <ProjectAgentPart project={project} />
             <Typed name="Work starts from" label="Branch new work starts from" says="What has not begun by then starts from the new branch." value={now.base} onChange={(base) => edit({ base })} all={branches} />

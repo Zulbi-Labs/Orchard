@@ -234,6 +234,7 @@ fn inventory(writes: &[(ByItself, &[&str])]) -> BTreeSet<Case> {
                     | "lease"
                     | "save"
                     | "fence"
+                    | "report_usage"
                     | "confirm_stopped"
                     | "admit"
                     | "begins_now"

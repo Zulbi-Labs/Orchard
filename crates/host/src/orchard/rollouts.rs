@@ -1638,8 +1638,10 @@ impl Orchard {
                     grants.schedule(source);
                 }
                 let mut shown = shown(one, &titles);
+                let wait = lock(&self.log_model_waits).get(&one.id).cloned();
                 if one.ended.is_none()
-                    && let Some(why) = lock(&self.log_model_waits).get(&one.id)
+                    && let Some(wait) = wait
+                    && let Some(why) = wait.current(self, &one.task).await?
                 {
                     shown.now = format!("The log reader waits. {why}");
                 }

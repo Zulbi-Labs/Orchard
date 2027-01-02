@@ -419,6 +419,8 @@ impl Orchard {
         if !self.has_settled(&one.phase, view.phases[position].blocked)? {
             return Ok(());
         }
+        self.project_room(&view.summary.project, &one.task, true)
+            .await?;
         let room = self.disk_for_start(&view.summary.project).await?;
         if let Some(why) = self.was_asked_in_vain(one) {
             return Err(why);

@@ -1808,3 +1808,43 @@ fn a_pause_keeps_the_time_to_ask_but_only_counts_the_step_once_it_is_due() {
     assert_eq!(ran(&orchard, &task), 1);
     orchard.stop();
 }
+
+#[test]
+fn a_lead_held_in_the_final_write_shows_the_current_limit() {
+    let place = Place::lasting();
+    let (orchard, hold) = Orchard::start_and_hold_at(&place, "the Lead has its notes");
+    let project = settle_in(&place, &orchard);
+    let path = format!("/api/projects/{project}");
+    place.script("implement", "call get_brief {}\nfinish\n");
+    let first = new_task(&orchard, &project, "First");
+    orchard.start_phase(&first, "Implement");
+    until("the first run ended", || {
+        orchard.get("/api/projects")[0]["limits"]["ended"] == 1
+    });
+    let lead = json!({ "accountId": STAND_IN, "startsItself": true });
+    orchard.tap(&format!("{path}/lead"), &lead);
+    place.script("lead", "call get_brief {}\nhang\n");
+    let now = place.path("ask");
+    place.script("implement", &asks_once_there(&place, &now));
+    let task = new_task(&orchard, &project, "Alarms");
+    orchard.start_phase(&task, "Implement");
+    hold.on();
+    std::fs::write(now, "").unwrap();
+    hold.until_there();
+    // The first look passed. Only the write can see this limit.
+    place.sql("UPDATE projects SET token_limit=10");
+    // Let the change reach the dispatcher before it knows to retry this Lead.
+    thread::sleep(Duration::from_secs(1));
+    hold.go_on();
+    until("the Lead waits", || {
+        orchard.get("/api/projects")[0]["lead"]["detail"] == "Token total unknown"
+    });
+    assert_eq!(leads(&place), Some(0));
+    let shown = orchard.tap(
+        &format!("{path}/limits"),
+        &json!({"field":"tokens","was":10,"value":0}),
+    );
+    assert_eq!(shown["lead"]["detail"], Value::Null);
+    until("the Lead starts", || leads(&place) == Some(1));
+    orchard.stop();
+}

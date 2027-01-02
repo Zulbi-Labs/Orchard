@@ -13,9 +13,9 @@ export const leadChanged = (was: Terms, now: Terms) =>
   (was.id === now.id ? accountsChanged([was], [now]) : `the Lead’s account, from ${was.name} to ${now.name}`);
 
 /** Without one, only what an earlier Lead wrote is left. */
-export const theLead = (project: Project["id"], lead: Lead | undefined): Answers => ({
+export const theLead = ({ id: project, limits }: Project, lead: Lead | undefined): Answers => ({
   is: "Lead", talk: paths.read.leadTalk(project), answers: paths.read.leadTalk(project), log: lead && paths.read.leadLog(project),
-  atWork: lead?.status === "working", run: lead?.run, stop: { path: `${paths.project(project)}/lead/stop` }, rewords: { path: `${paths.leadTalk(project)}/change`, interrupts: `${paths.leadTalk(project)}/interrupt`, shows: paths.read.leadTalk(project), longest: LONGEST_MESSAGE },
+  atWork: lead?.status === "working", run: lead?.run, stop: { path: `${paths.project(project)}/lead/stop` }, rewords: { warning: limits?.warning, path: `${paths.leadTalk(project)}/change`, interrupts: `${paths.leadTalk(project)}/interrupt`, shows: paths.read.leadTalk(project), longest: LONGEST_MESSAGE },
 });
 
 /** What sending to the Lead rests on, wherever that is. */

@@ -267,7 +267,7 @@ export function StartsItself({ task, accounts, retry }: { retry?: Id; task: Task
   const goesOn = task.phaseDetails.some((step) => now.phaseIds.includes(step.id) && (step.sharesAgent || step.sameAgent));
   return (
     <section aria-label="Starts by itself" id="itself" tabIndex={-1} className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      {now.stuck && <Stuck kept={task.kept} what="It could not start yet:" says={now.stuck} account={accounts?.find((one) => one.id === next.accountId)} />}
+      {now.stuck && <Stuck projectId={task.projectId} taskId={task.id} kept={task.kept} what="It could not start yet:" says={now.stuck} account={accounts?.find((one) => one.id === next.accountId)} />}
       <p><StartWords now={now} accounts={accounts} /></p>
       <AskMeFirst task={task} number={now.number} focus="title" />
       <More title="Who and what">{() => (

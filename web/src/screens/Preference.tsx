@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { same } from "../api/host.ts";
 import * as paths from "../api/paths.ts";
-import type { Project, RenameProject, SetAgent, SetIdentity } from "../api/types.ts";
+import type { Project, RenameProject, SetAgent, SetIdentity, SetProjectLimit } from "../api/types.ts";
 import { Button } from "../components/button.tsx";
 import { Inert } from "../text/Text.tsx";
 import { useDraft, useHost, useStatus } from "../ui/use.ts";
 
-type Request = Omit<RenameProject, "requestId"> | Omit<SetIdentity, "requestId"> | Omit<SetAgent, "requestId">;
+type Request = Omit<RenameProject, "requestId"> | Omit<SetIdentity, "requestId"> | Omit<SetAgent, "requestId"> | Omit<SetProjectLimit, "requestId">;
 interface Field<T> {
   read: (project: Project) => T;
   apply: (project: Project, value: T) => Project;
-  path: "name" | "identity" | "agent";
+  path: "name" | "identity" | "agent" | "limits";
   body: (value: T, was: T) => Request;
   describe: (value: T) => string;
   invalid?: (value: T) => string | undefined;
@@ -71,7 +71,7 @@ export function usePreference<T>(project: Project, field: string, spec: Field<T>
       const sending = { ...edit, sent };
       pending.add(sending);
       set(sending);
-      const outcome = await host.change<Project, RenameProject | SetIdentity | SetAgent>(
+      const outcome = await host.change<Project, RenameProject | SetIdentity | SetAgent | SetProjectLimit>(
         paths.project(project.id) + "/" + spec.path, spec.body(sent.value, edit.was), undefined, key,
       );
       // Never install an old whole-project response over newer reads or another field.

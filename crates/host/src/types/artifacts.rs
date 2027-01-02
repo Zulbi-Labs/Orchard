@@ -821,6 +821,8 @@ sent! {
         ;
         /// The file and line may still be known when all comments are missing.
         place: String,
+        /// Why the next review or repair is waiting for the project.
+        project_limit: String,
         /// The latest assessment that belongs to this task and conversation.
         assessment: String,
         /// Why this conversation needs the owner. Closed work never asks.

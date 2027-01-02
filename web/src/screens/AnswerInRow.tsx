@@ -13,6 +13,7 @@ import { newerIn } from "../ui/design.ts";
 import { useLittle } from "./Left.tsx";
 import { useAccounts } from "./Limit.tsx";
 import { ExtraAccess } from "./Paid.tsx";
+import { ProjectWait } from "./ProjectLimits.tsx";
 import { plainStart } from "./quick.ts";
 import { hasLimits } from "./whatIsLeft.ts";
 
@@ -45,7 +46,7 @@ export function useAnswerInRow(asks: { request: HelpRequest; phase: Phase; task:
       say: (now) => `Answered: ${plain(option.label)}.${went(now)}`, shows: paths.read.task(task.id), focus: row.focus, done: (now) => row.says(`“${option.label}”${starts ? `.${went(now)}` : ""}`),
     }).then(row.over);
   };
-  return { offered, who, shown, change, send, line: starts && offered && <GoesOn task={offered.task} phase={offered.phase} account={starts} /> };
+  return { offered, who, shown, change, send, line: starts && offered && <><ProjectWait project={project} task={offered.task.id} /><GoesOn task={offered.task} phase={offered.phase} account={starts} /></> };
 }
 
 /** The tap starts the worker, so who that is and who pays stands beside it. */
