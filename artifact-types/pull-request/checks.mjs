@@ -202,7 +202,10 @@ export async function whyFailed(host, repository, checks) {
   for (const check of first.slice(0, MOST_FAILED)) {
     const { says, link, ended } = check;
     const [, id] = link?.match(job) ?? [];
-    const log = id && await textOf(host, `/repos/${repository}/actions/jobs/${id}/logs`).catch(() => null);
+    const log = id && await textOf(host, `/repos/${repository}/actions/jobs/${id}/logs`).catch((error) => {
+      if (error.invalidSignIn) throw error;
+      return null;
+    });
     const end = log ? endOf(log) : says !== ended && says;
     if (end) all.push({ name: named(check), says: end });
   }

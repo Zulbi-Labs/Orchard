@@ -1,0 +1,39 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/plan",
+    "version": "1.0.0",
+    "title": "Rollout plan",
+    "description": "Recorded example for Rollout plan.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the stable reference.","example":"plan:17","starts":["plan:"]}],
+    "fields": [{"name":"state","title":"State","type":"choice","values":["draft","ready"]}],
+    "reaches": ["Reads the selected artifact at its source."],
+    "supports": {"family":"rollout_plan","state":{"field":"state"},"parts":["stages"]}
+  },
+  "answers": [
+    {
+      "id": "r2",
+      "reading": {
+        "title": "Launch plan",
+        "version": "v6",
+        "fields": {"state":"ready"},
+        "entries": [],
+        "details": {
+          "parts": {
+            "stages": {
+              "status": "complete",
+              "items": [
+                {"id":"s1","stage":"team"},
+                {"id":"s2","stage":"north","percent":100},
+                {"id":"s3","stage":"south","percent":5},
+                {"id":"s4","percent":100},
+                {"title":"Pause for inspection"}
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -55,7 +55,7 @@ impl Office {
         for name in [KIND, OTHER_KIND] {
             done(
                 store
-                    .agree_to_kind(tap(), name, "files", &BTreeMap::new())
+                    .agree_to_kind(tap(), name, "files", &BTreeMap::new(), None)
                     .await?,
             );
         }
@@ -5368,15 +5368,23 @@ async fn the_terms_include_the_agreed_version_of_the_kind() -> Result<()> {
     office.reads(&id, ADDRESS, "sent", Some(false)).await?;
     let store = &office.desk.store;
     let files = BTreeMap::new();
-    done(store.agree_to_kind(tap(), KIND, "files", &files).await?);
+    done(
+        store
+            .agree_to_kind(tap(), KIND, "files", &files, None)
+            .await?,
+    );
     done(office.says_yes(&id, "sent").await?);
     done(
         store
-            .agree_to_kind(tap(), OTHER_KIND, "files", &files)
+            .agree_to_kind(tap(), OTHER_KIND, "files", &files, None)
             .await?,
     );
     assert_eq!(office.acts().await?, std::slice::from_ref(&task));
-    done(store.agree_to_kind(tap(), KIND, "files", &files).await?);
+    done(
+        store
+            .agree_to_kind(tap(), KIND, "files", &files, None)
+            .await?,
+    );
     office.nothing_acts("the agreed version").await?;
     done(office.says_yes(&id, "sent").await?);
     assert_eq!(office.acts().await?, [task]);
@@ -5505,7 +5513,7 @@ async fn a_draft_yes_needs_the_agreed_kind_and_its_reading() -> Result<()> {
     let store = &office.desk.store;
     done(
         store
-            .agree_to_kind(tap(), KIND, "next", &BTreeMap::new())
+            .agree_to_kind(tap(), KIND, "next", &BTreeMap::new(), None)
             .await?,
     );
     assert!(matches!(

@@ -890,6 +890,7 @@ const DOES: &[(&str, &str)] = &[
     ("GET /api/artifacts/would", "would_act c1 c1 c1 c1"),
     ("POST /api/artifacts", "Drew link_artifact 1"),
     ("GET /api/artifacts/:id", "artifact x"),
+    ("GET /api/artifacts/:id/diff", "artifact_diff x c1 7"),
     ("POST /api/artifacts/:id/seen", "Drew see_news x 1"),
     ("POST /api/artifacts/:id/look", "Drew look_again x 1"),
     ("POST /api/artifacts/:id/place", "Drew confirm_place x 1"),
@@ -1282,6 +1283,7 @@ fn sample_of(answer: &str) -> Value {
             ))
         }
         "Artifact" => json!(samples::artifact()),
+        "ArtifactDiff" => json!(samples::artifact_diff()),
         "ChangeDecisions" => json!(samples::change_decisions()),
         "MergeReview" => json!(samples::merge_review()),
         "ArtifactAction" => {

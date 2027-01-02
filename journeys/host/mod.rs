@@ -321,6 +321,7 @@ impl OwnerDesk for Desk {
         read draft(draft: &str) -> Draft = samples::draft();
         read find_artifact(text: &str) -> Found = samples::found();
         read would_act(task: &str, kind: &str, theirs: &str, place: &str) -> WouldAct = samples::would_act();
+        read artifact_diff(artifact: &str, link: &str, reading: i64) -> ArtifactDiff = samples::artifact_diff();
         read artifact(artifact: &str) -> Artifact = samples::artifact();
         read merge_review(artifact: &str) -> MergeReview = samples::merge_review();
         read models(account: &str) -> Models = samples::models();

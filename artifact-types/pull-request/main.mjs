@@ -57,11 +57,11 @@ switch (asked.question) {
     for (const artifact of asked.artifacts) {
       // Orchard takes 4 MiB for all of them together.
       try {
-        say({ id: artifact.id, reading: await look(...place(artifact), 4_000_000 / asked.artifacts.length, artifact.follow, artifact.settings, undefined, artifact.whyFailed) });
+        say({ id: artifact.id, reading: await look(...place(artifact), 4_000_000 / asked.artifacts.length, artifact.follow, artifact.settings, undefined, artifact.whyFailed, artifact.diff) });
       } catch (error) {
         // Never `gone`: to GitHub a deleted repository and one that this account may not see are the same.
         const { message, notBefore } = error;
-        say({ id: artifact.id, unknown: message, ...(notBefore && { notBefore }) });
+        say({ id: artifact.id, unknown: message, ...(error.denied && { denied: true }), ...(notBefore && { notBefore }) });
       }
     }
     break;

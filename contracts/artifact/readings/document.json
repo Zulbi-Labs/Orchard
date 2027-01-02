@@ -1,0 +1,50 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/ietf",
+    "version": "1.0.0",
+    "title": "IETF document approval",
+    "description": "Recorded reading for IETF document approval.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the reference.","example":"ietf:17","starts":["ietf:"]}],
+    "fields": [{"name":"state","type":"choice","title":"State","values":["created_ballot","closed_ballot"]}],
+    "reaches": ["Reads the selected artifact."],
+    "supports": {"family":"change_request","state":{"field":"state","final":["closed_ballot"]},"parts":["votes","targets"]}
+  },
+  "answers": [
+    {
+      "id": "412",
+      "reading": {
+        "title": "draft-cafe-menu-format",
+        "version": "19",
+        "fields": {"state":"closed_ballot"},
+        "details": {
+          "parts": {
+            "votes": {
+              "status": "complete",
+              "items": [
+                {"voter":"reader-1","vote":"approved","title":"yes","version":"17"},
+                {"voter":"reader-2","vote":"unknown","title":"noobj","version":"16"},
+                {"voter":"reader-3","vote":"unknown","title":"norecord","version":"16"},
+                {"voter":"reader-1","vote":"unknown","title":"discuss","version":"16"},
+                {"voter":"reader-4","vote":"approved","title":"yes","version":"16"},
+                {"voter":"reader-5","vote":"unknown","title":"noobj","version":"16"},
+                {"voter":"reader-6","vote":"unknown","title":"noobj","version":"16"},
+                {"voter":"reader-7","vote":"unknown","title":"noobj","version":"16"},
+                {"voter":"reader-8","vote":"unknown","title":"noobj","version":"16"},
+                {"voter":"reader-9","vote":"approved","title":"yes","version":"16"},
+                {"voter":"reader-10","vote":"unknown","title":"noobj","version":"16"},
+                {"voter":"reader-11","vote":"unknown","title":"noobj","version":"16"},
+                {"voter":"reader-12","vote":"approved","title":"yes","version":"16"},
+                {"voter":"reader-13","vote":"approved","title":"yes","version":"16"},
+                {"voter":"reader-14","vote":"approved","title":"yes","version":"16"}
+              ]
+            },
+            "targets": {"status":"complete","items":[{"id":"/api/v1/doc/document/draft-cafe-menu-format/","version":"19"}]}
+          }
+        },
+        "changedAt": "2021-09-13T16:17:56Z"
+      }
+    }
+  ]
+}

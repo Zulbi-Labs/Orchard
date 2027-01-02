@@ -627,10 +627,11 @@ CREATE TABLE IF NOT EXISTS kind_yes (
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_kind_yes ON kind_yes (space, kind) WHERE ended_at IS NULL;
 
--- What is different for the owner at one kind, as the owner said yes to it. `files` are those of the kind
--- at the last yes for both. One never changes besides, and its number is never used again.
+-- What is different for the owner at one artifact type, as the owner said yes to it. `files` are those of the artifact type
+-- at the last yes for both. Changed terms put grants at rest until a new save. Restrictions remain.
 CREATE TABLE IF NOT EXISTS kind_overrides (
     space TEXT NOT NULL,
+    grants_rest INTEGER NOT NULL DEFAULT 0 CHECK (grants_rest IN (0, 1)),
     kind TEXT NOT NULL,
     number INTEGER NOT NULL CHECK (number > 0),
     text TEXT NOT NULL CHECK (json_valid(text)),
@@ -695,6 +696,11 @@ CREATE TABLE IF NOT EXISTS artifacts (
     more INTEGER NOT NULL DEFAULT 0 CHECK (more IN (0, 1)),
     none_of_more INTEGER NOT NULL DEFAULT 0 CHECK (none_of_more IN (0, 1)),
     data TEXT NOT NULL DEFAULT 'null',
+    review_entries TEXT CHECK (json_valid(review_entries)),
+    review_since INTEGER NOT NULL DEFAULT 0,
+    review_account_since INTEGER NOT NULL DEFAULT 0,
+    access_denied INTEGER NOT NULL DEFAULT 0 CHECK (access_denied IN (0, 1)),
+    details TEXT CHECK (json_valid(details)),
     digest TEXT NOT NULL DEFAULT '',
     changed_at INTEGER NOT NULL,
     read_at INTEGER,
@@ -803,6 +809,7 @@ CREATE TABLE IF NOT EXISTS artifact_entries (
     link TEXT,
     place TEXT,
     reply_to TEXT,
+    recipient TEXT CHECK (json_valid(recipient)),
     edited INTEGER NOT NULL DEFAULT 0 CHECK (edited IN (0, 1)),
     here INTEGER NOT NULL DEFAULT 1 CHECK (here IN (0, 1)),
     UNIQUE (space, artifact, id),
@@ -836,6 +843,7 @@ CREATE TABLE IF NOT EXISTS artifact_news (
     link TEXT,
     place TEXT,
     reply_to TEXT,
+    recipient TEXT CHECK (json_valid(recipient)),
     edited INTEGER NOT NULL CHECK (edited IN (0, 1)),
     -- The entry is about an older version, so it ends no wait.
     older INTEGER NOT NULL CHECK (older IN (0, 1)),
@@ -848,6 +856,21 @@ CREATE TABLE IF NOT EXISTS artifact_news (
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS artifact_news_by_artifact ON artifact_news (space, artifact, seq);
+
+CREATE VIEW IF NOT EXISTS visible_artifact_entries AS
+SELECT e.* FROM artifact_entries e JOIN artifacts a ON a.space=e.space AND a.id=e.artifact
+WHERE NOT a.access_denied AND e.here=1;
+
+-- A decision about a comment belongs to its exact account and words. After a denial
+-- the same account must confirm the entire entry again before it can be delivered.
+CREATE VIEW IF NOT EXISTS visible_artifact_news AS
+SELECT n.* FROM artifact_news n JOIN artifacts a ON a.space=n.space AND a.id=n.artifact
+WHERE NOT a.access_denied AND (n.entry IS NULL OR n.reading>=a.review_since
+    OR (n.reading>=a.review_account_since AND EXISTS (
+        SELECT 1 FROM visible_artifact_entries e
+        WHERE e.space=n.space AND e.artifact=n.artifact AND e.id=n.entry
+        AND (e.sort,e.text,e.about,e.by_id,e.by_name,e.at,e.link,e.place,e.reply_to,e.recipient)
+            IS (n.sort,n.text,n.about,n.by_id,n.by_name,n.written_at,n.link,n.place,n.reply_to,n.recipient))));
 
 -- What an artifact is for a task. `wants` has the events that come otherwise than the kind suggests.
 -- `phase` is there if only that one gets its news. `confirmed` means that the owner linked it or saw
@@ -938,6 +961,7 @@ CREATE TABLE IF NOT EXISTS artifact_actions (
     does TEXT CHECK (json_valid(does)),
     -- Only an unconfirmed link made this rule ask. A refusal still counts when the link ends.
     only_link INTEGER NOT NULL DEFAULT 0 CHECK (only_link IN (0,1)),
+    permission INTEGER,
     -- NULL for older actions and non-merges. Only final permission changes waiting to sent.
     merge_send TEXT CHECK (merge_send IN ('waiting','sent','stopped')),
     -- A reservation must not replace the grounds of the preceding try.
@@ -1431,12 +1455,13 @@ OR (a.gone=0 AND a.version=x.version AND coalesce(a.fields->>'state','') NOT IN 
 -- input may be, and `says` the same in words. An exception is for one task or one artifact, and the
 -- narrowest that is in force counts. `digest` stands for the files that the owner said it about.
 -- `lead_account` is that of the Lead who may, so the right ends with that Lead, as in `who_accepts`. A
--- rule never changes and its number is never used again. All times are Unix milliseconds.
+-- rule keeps its original terms and number. A resting grant needs a new save. Times are Unix milliseconds.
 -- `binds` is only there for one that opens something new: the place, its readers, the author and
 -- everything else that the sentence named. `turn` is when it was given on the one `clock`, because two
 -- times can be the same.
 CREATE TABLE IF NOT EXISTS action_rules (
     space TEXT NOT NULL,
+    grants_rest INTEGER NOT NULL DEFAULT 0 CHECK (grants_rest IN (0, 1)),
     project TEXT NOT NULL,
     number INTEGER NOT NULL CHECK (number > 0),
     kind TEXT NOT NULL,

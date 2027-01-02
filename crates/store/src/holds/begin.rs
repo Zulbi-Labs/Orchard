@@ -98,6 +98,16 @@ impl Start<'_> {
                 .execute(&mut *tx).await?;
             id
         };
+        // Reallowing identical files gives a different permission.
+        sqlx::query(
+            "UPDATE artifact_actions SET permission=(SELECT number FROM kind_yes
+            WHERE space=?1 AND kind=?3 AND ended_at IS NULL) WHERE space=?1 AND id=?2",
+        )
+        .bind(self.space)
+        .bind(&id)
+        .bind(self.kind.0)
+        .execute(&mut *tx)
+        .await?;
         if merge_send.is_none() {
             super::count_attempt(tx, self.space, self.artifact, rule.is_some()).await?;
         }

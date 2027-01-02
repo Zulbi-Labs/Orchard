@@ -86,6 +86,7 @@ desk! {
         /// this task. `place` is where the artifact type said that it is, and empty if it did not.
         would_act(task: &str, kind: &str, theirs: &str, place: &str) -> WouldAct;
         artifact(artifact: &str) -> Artifact;
+        artifact_diff(artifact: &str, link: &str, reading: i64) -> ArtifactDiff;
         /// Links it to a task and reads it for the first time.
         link_artifact(owner: &str, new: LinkArtifact) -> Artifact;
         see_news(owner: &str, artifact: &str, see: SeeNews) -> Artifact;

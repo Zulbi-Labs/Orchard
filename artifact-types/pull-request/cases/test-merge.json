@@ -19,6 +19,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -126,8 +128,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:00:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -166,9 +170,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"complete","items":[{"title":"build","version":"d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4","result":"failed","required":"no","testMerge":true},{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -238,6 +245,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -352,8 +361,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:01:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -392,9 +403,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"complete","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"yes"},{"title":"build","version":"d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4","result":"passed","required":"yes","testMerge":true}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -463,6 +477,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -577,8 +593,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:02:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -617,9 +635,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"yes"},{"title":"speed","version":"d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4","result":"passed","required":"no","testMerge":true}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -688,6 +709,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -774,8 +797,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:03:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -814,9 +839,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -873,6 +901,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -959,8 +989,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:04:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -999,9 +1031,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",

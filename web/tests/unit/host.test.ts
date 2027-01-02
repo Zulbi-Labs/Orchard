@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Host, together, type Read } from "../../src/api/host.ts";
 import { keptIn, type Kept } from "../../src/api/kept.ts";
+import { read } from "../../src/api/paths.ts";
 import { inMemory } from "../../src/api/key.ts";
 import { giveBack, letGo, sentAway, tappedOf, toldOf } from "../../src/talk/sent.ts";
 import type { LogLine } from "../../src/api/types.ts";
@@ -3468,4 +3469,146 @@ test("an answer with a state that the page does not know counts as none, from a 
   wire.posts().at(-1)!.answer(200, { stage: "unheard_of" });
   assert.equal((await another).kind, "done", "what the owner sent has happened");
   assert.equal(host.peek(task).value, undefined);
+});
+
+test("an open review waits for the reading after an action before requesting a new diff", async () => {
+  const { host, wire } = await open();
+  const item = read.artifact("item");
+  const path = (reading: number) => host.comparisonPath({ id: "item", reading }, "link");
+  const before = read.artifactDiff("item", "link", 2);
+  const close = host.watch(before);
+  const stop = host.watch(item);
+  await settle();
+  wire.held.add(`GET ${item}`);
+  wire.held.add(`POST ${item}/act`);
+  const action = host.change(`${item}/act`, {});
+  await settle();
+  assert.equal(path(2), before);
+  assert.equal(path(3), undefined);
+  wire.posts().at(-1)!.answer(200, {});
+  await action;
+  await settle();
+  assert.equal(path(3), undefined);
+  wire.calls.filter((one) => one.path === item).at(-1)!.answer(200, { reading: 4 });
+  await settle();
+  assert.equal(path(3), undefined);
+  assert.equal(path(4), read.artifactDiff("item", "link", 4));
+  wire.held.add(`POST ${item}/look`);
+  const look = host.change(`${item}/look`, {});
+  await settle();
+  assert.equal(path(4), undefined);
+  wire.posts().at(-1)!.answer(200, {});
+  await look;
+  wire.calls.filter((one) => one.path === item).at(-1)!.answer(200, { reading: 5 });
+  await settle();
+  assert.equal(path(5), read.artifactDiff("item", "link", 5));
+  close();
+  stop();
+});
+
+test("one open review shares a diff and never polls it or shows it after closing", async () => {
+  const { host, wire } = await open();
+  const path = read.artifactDiff("item", "link", 2);
+  wire.held.add(`GET ${path}`);
+  const first = host.watch(path);
+  const second = host.watch(path);
+  const requests = () => wire.calls.filter((call) => call.path === path);
+  await settle();
+  const part = JSON.stringify({ status: "complete", items: [{ patch: "text" }] });
+  requests()[0]!.answer(200, { part });
+  await settle();
+  first();
+  wire.streams[0]!.send('id: 1\ndata: {"tasks":[],"projects":[]}\n\n');
+  await settle();
+  assert.equal(requests().length, 1);
+  assert.equal(host.peek(path).value?.part, part);
+  second();
+  assert.equal(host.peek(path).value, undefined);
+  const close = host.watch(path);
+  await settle();
+  assert.equal(requests().length, 2);
+  requests()[1]!.answer(409, { error: "outdated", message: "Try again" });
+  await settle();
+  assert.equal(host.peek(path).value, undefined);
+  const fresh = { id: "item", reading: 2, state: "known" } as const;
+  host.retryOutdatedDiff({ ...fresh, reading: 3 }, "link");
+  host.retryOutdatedDiff({ ...fresh, state: "unknown" }, "link");
+  assert.equal(requests().length, 2);
+  host.retryOutdatedDiff(fresh, "link");
+  await settle();
+  assert.equal(requests().length, 3);
+  requests()[2]!.answer(200, { part: JSON.stringify({ status: "unknown" }) });
+  await settle();
+  host.retryOutdatedDiff(fresh, "link");
+  assert.equal(requests().length, 3);
+  void host.again(path);
+  await settle();
+  requests()[3]!.answer(200, { part });
+  await settle();
+  assert.equal(host.peek(path).value?.part, part);
+  close();
+});
+
+test("review access loss hides the previous reading, task, list and patch together", async () => {
+  const { host, wire } = await open();
+  const item = read.artifact("item"), task = read.task("task"), diff = read.artifactDiff("item", "link", 2);
+  const artifact = { id: "item", kindId: "sample/proposal", reading: 2, title: "Private title", data: "Private data", details: "Private comments",
+    links: [{ taskId: "task" }], entries: [{ text: "Private entry" }], state: "known" };
+  for (const [path, body] of [
+    [item, artifact], [read.artifacts, [artifact]], [task, { artifacts: [{ artifact, held: ["Private news"], waiting: ["Private event"], conversations: [{ text: "Private conversation" }], conversationCount: 5, conversationsUnread: false }] }],
+    [diff, { part: "Private patch" }],
+  ] as const) {
+    wire.held.add(`GET ${path}`);
+    host.watch(path);
+    await settle();
+    wire.calls.find((call) => call.path === path)!.answer(200, body);
+    await settle();
+    assert.match(JSON.stringify(host.peek(path as Read<unknown>)), /Private/);
+  }
+  const slow = host.again(item);
+  await settle();
+  host.withholdReview(host.peek(item).value!);
+  wire.calls.filter((call) => call.path === item).at(-1)!.answer(200, artifact);
+  await slow;
+  for (const path of [item, task, diff, read.artifacts]) {
+    assert.doesNotMatch(JSON.stringify(host.peek(path as Read<unknown>)), /Private/);
+  }
+  assert.equal(host.peek(item).value?.state, "unknown");
+  const row = host.peek(task).value?.artifacts[0];
+  assert.equal(row?.conversationsUnread, true);
+  assert.equal(row?.conversations, undefined);
+  assert.equal(row?.conversationCount, undefined);
+});
+
+test("a mixed comparison keeps its patch but withholds refused sections from cached tasks", async () => {
+  const { host, wire } = await open();
+  const item = read.artifact("item"), task = read.task("task"), diff = read.artifactDiff("item", "link", 2);
+  const entry = { id: "note", text: "Private comment" };
+  const artifact = { id: "item", kindId: "sample/proposal", reading: 2, title: "Proposal",
+    details: JSON.stringify({ parts: { discussion: { status: "complete", items: [{ entry: "note" }] },
+      targets: { status: "complete", items: [{ summary: "Private target" }] }, checks: { status: "complete", items: [] } } }),
+    links: [{ taskId: "task", id: "link" }], entries: [entry], news: [{ entry }], reviewEntries: ["note"], state: "known" };
+  const part = JSON.stringify({ status: "complete", items: [{ patch: "+Allowed" }], withheld: ["discussion", "targets"] });
+  const row = { artifact: { id: "item", reading: 2 }, held: [{ entry }], waiting: [{ entry }], conversations: [{ text: "Private" }], conversationCount: 5 };
+  for (const [path, body] of [[item, artifact], [task, { artifacts: [row] }], [diff, { part }]] as const) {
+    wire.held.add(`GET ${path}`);
+    host.watch(path);
+    await settle();
+    wire.calls.find((call) => call.path === path)!.answer(200, body);
+    await settle();
+  }
+  const slow = host.again(task);
+  await settle();
+  host.withholdReview(host.peek(item).value!, ["discussion", "targets"]);
+  wire.calls.filter((call) => call.path === task).at(-1)!.answer(200, { artifacts: [row] });
+  await slow;
+  assert.equal(host.peek(diff).value?.part, part);
+  assert.equal(host.peek(item).value?.state, "known");
+  assert.deepEqual(JSON.parse(host.peek(item).value!.details!).parts, {
+    discussion: { status: "denied" }, targets: { status: "denied" }, checks: { status: "complete", items: [] },
+  });
+  assert.deepEqual(host.peek(item).value?.reviewEntries, []);
+  assert.doesNotMatch(JSON.stringify(host.peek(item)), /Private/);
+  assert.doesNotMatch(JSON.stringify(host.peek(task)), /Private/);
+  assert.equal(host.peek(task).value?.artifacts[0]?.conversationsUnread, true);
 });

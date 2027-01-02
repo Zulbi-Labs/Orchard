@@ -1,5 +1,6 @@
 // Guards tap: when a merge is the button that helps next
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -166,6 +167,8 @@ before(async () => {
 });
 after(() => vite.close());
 
+const textOf = (html: string) => html.replace(/<[^>]+>/g, "");
+
 async function renderScreen(file: string, name: string, props: object, watched: string[], answers: Record<string, unknown>): Promise<string> {
   const screen = (await vite.ssrLoadModule(`/src/screens/${file}.tsx`))[name] as (props: object) => null;
   const { HostContext } = (await vite.ssrLoadModule("/src/ui/use.ts")) as typeof import("../../src/ui/use.ts");
@@ -200,8 +203,6 @@ test("screens 13, 14, and 15 render calmly with real mock data and zero broken v
     [paths.read.artifacts]: mock.artifacts.list(),
     [paths.read.kinds]: mock.artifacts.allKinds(),
   };
-
-  const textOf = (html: string) => html.replace(/<[^>]+>/g, "");
 
   // Screen 13: ReviewPage
   const reviewHtml = await renderScreen("Review", "ReviewPage", { projectId: "prj-orchard", link },
@@ -306,7 +307,14 @@ test("onItsWay reports live pull request or flag status when known, and nothing 
     links: [link("t1")],
     fields: fields.map((one) => ({ ...one, title: one.name, type: "text" as const })),
   });
-  assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "checks", value: "waiting" }])]), { says: "Checks running" });
+  const waiting = [{ name: "state", value: "open" }, { name: "checks", value: "waiting" }];
+  assert.deepEqual(onItsWay("t1", [pr([...waiting, { name: "checks_running", value: 1 }])]), { says: "Checks running" });
+  assert.deepEqual(onItsWay("t1", [pr(waiting)]), { says: "Checks pending" });
+  const old = JSON.parse(readFileSync(new URL("../../../artifact-types/pull-request/cases/old-run.json", import.meta.url), "utf8"));
+  const reading = old.steps[0].answers[0].reading;
+  const pending = pr(Object.entries<string | number | boolean>(reading.fields).flatMap(([name, value]) => value === null ? [] : [{ name, value }]));
+  assert.deepEqual(onItsWay("t1", [pending]), { says: "Checks pending" });
+  assert.match(prNextStep({ ...pending, actions: [], rules: [] }, parsePrData(JSON.stringify(reading.data))) ?? "", /1 required check did not start/);
   assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "checks", value: "failed" }])]), { says: "A check failed", wrong: true });
   assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "review", value: "needed" }])]), { says: "Waiting for approval" });
   assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "draft", value: true }])]), { says: "Not ready for review yet" });
@@ -315,6 +323,14 @@ test("onItsWay reports live pull request or flag status when known, and nothing 
   assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "draft", value: true }, failed])]), { says: "Not ready for review yet" });
   assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "in_queue", value: true }, failed])]), { says: "In merge queue" });
   assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "conflicts", value: true }, failed])]), { says: "Has merge conflicts" });
+  const ready = { ...pr([{ name: "state", value: "open" }, { name: "merge", value: "ready" }]), reviewFiles: "read" };
+  assert.deepEqual(onItsWay("t1", [ready]), { says: "Open pull request" });
+  const reached = (value: string) => ({
+    ...ready, fields: [...ready.fields, { name: "checks", title: "Checks", type: "choice" as const, value }],
+    steps: [{ title: "Checks", shows: "checks", reached: true }],
+  });
+  assert.deepEqual(onItsWay("t1", [reached("none")]), { says: "Open pull request" });
+  assert.deepEqual(onItsWay("t1", [reached("passed")]), { says: "Checks passed, not merged" });
   assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "merge", value: "ready" }])]), { says: "Checks passed, not merged" });
   assert.deepEqual(onItsWay("t1", [pr([{ name: "state", value: "open" }])]), { says: "Open pull request" });
   assert.equal(onItsWay("t1", [pr([{ name: "state", value: "open" }, { name: "checks", value: "waiting" }], "unknown")]), undefined);
@@ -355,4 +371,265 @@ test("check and review names stay when the Host offers no link", () => {
   const shown = parsePrData(raw, [link]);
   assert.equal(shown?.checks[0]?.link, link);
   assert.equal(shown?.reviews[0]?.link, link);
+});
+
+test("only an outage offers the last reading on the task card", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  artifact.state = "unknown";
+  const draw = () => renderScreen("OutsideCard", "OutsideCard", {
+    of: { artifact, held: [] }, taskId: artifact.links[0]!.taskId, to: () => "#", open: () => {},
+  }, [], { "/api/session": { signedIn: true, owner: "owner" } });
+  assert.match(await draw(), /This is how it was last/);
+  artifact.accessDenied = true;
+  artifact.title = "Access denied";
+  artifact.fields = [];
+  artifact.steps = [];
+  const denied = await draw();
+  assert.match(denied, /Access denied/);
+  assert.doesNotMatch(denied, /This is how it was last/);
+});
+
+test("a failed check on the review card never gets a tick, even after merge", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  const taskId = artifact.links[0]!.taskId;
+  const draw = () => renderScreen("OutsideCard", "OutsideCard", {
+    of: { artifact, held: [] }, taskId, to: () => "#", open: () => {},
+  }, [], { "/api/session": { signedIn: true, owner: "owner" } });
+  artifact.reviewFiles = "approved";
+  artifact.fields = [
+    { name: "state", title: "State", type: "choice", value: "open" },
+    { name: "drafts_again", title: "Times it became a draft again", type: "number", value: 7 },
+    { name: "checks", title: "Checks", type: "choice", value: "failed" },
+  ];
+  for (const merged of [false, true]) {
+    artifact.fields[0]!.value = merged ? "merged" : "open";
+    artifact.steps = [{ title: "Checks", shows: "checks", reached: merged }];
+    const card = await draw();
+    const bar = card.match(/<ol\b.*?<\/ol>/s)![0];
+    assert.doesNotMatch(card, /Times it became a draft|>State</);
+    assert.match(bar, /text-destructive"><span class="inert"[^>]*>Failed<\/span>/);
+    assert.doesNotMatch(bar, /<svg|bg-done/);
+  }
+  artifact.reviewCounts = { failed: 1, running: 2, passed: 12, opposed: 1, approved: 2 };
+  artifact.steps.push({ title: "Reviews", shows: "review", reached: true });
+  const counts = (await draw()).match(/<ol\b.*?<\/ol>/s)![0];
+  assert.match(counts, /text-destructive">1 failed<.*2 running.*12 passed/);
+  assert.match(counts, /text-destructive">1 asks for changes<.*2 approved/);
+  assert.doesNotMatch(counts, /<svg|bg-done/);
+  delete artifact.reviewFiles;
+  const legacy = await draw();
+  assert.match(legacy, /Times it became a draft/);
+  assert.doesNotMatch(legacy, /12 passed/);
+});
+
+test("a comment keeps the outstanding approval visible beside the reviewer", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  artifact.version = "head";
+  artifact.details = JSON.stringify({ parts: {
+    reviewers: { status: "complete", items: [] },
+    votes: { status: "complete", items: [{ voterType: "person", voter: "account", vote: "commented", version: "head", counts: "no" }] },
+  } });
+  const draw = (waiting: boolean) => {
+    artifact.data = JSON.stringify({ accounts: [{ id: "person/account", name: "reader7", waiting }] });
+    return renderScreen("ArtifactReview", "ArtifactReview", {
+      artifact, support: { family: "change_request", parts: ["reviewers", "votes"], terminal: [] },
+      retry: () => {}, stateShown: false,
+    }, [], { "/api/session": { signedIn: true, owner: "owner" } });
+  };
+  const asked = await draw(true);
+  assert.match(asked, /aria-label="Reviewers"/);
+  assert.match(textOf(asked), /reader7.*Commented · approval needed/);
+  assert.doesNotMatch(textOf(await draw(false)), /approval needed/);
+});
+
+test("the review headings lead with failures while successes fold below the open rows", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  artifact.version = "head";
+  artifact.reviewCounts = { failed: 1, passed: 12, opposed: 1, approved: 2 };
+  artifact.details = JSON.stringify({ parts: {
+    checks: { status: "complete", items: [
+      ...Array.from({ length: 12 }, (_, index) => ({ title: `Passed test ${index}`, result: "passed", version: artifact.version })),
+      { title: "Order total", result: "failed", version: artifact.version },
+    ] },
+    votes: { status: "complete", items: [
+      { voter: "berry", vote: "approved", version: artifact.version, counts: "yes" },
+      { voter: "sage", vote: "approved", version: artifact.version, counts: "yes" },
+      { voter: "mint", vote: "opposed", version: artifact.version, counts: "yes" },
+    ] },
+  } });
+  const html = await renderScreen("ArtifactReview", "ArtifactReview", {
+    artifact, support: { family: "change_request", parts: ["checks", "votes"], terminal: [] },
+    retry: () => {}, stateShown: false,
+  }, [], { "/api/session": { signedIn: true, owner: "owner" } });
+  const headings = html.match(/<h3\b.*?<\/h3>/gs) ?? [];
+  assert.equal(headings.length, 2);
+  assert.match(headings[0]!, /Reviews.*text-destructive">1 asks for changes<.* · .*2 approved/);
+  assert.match(headings[1]!, /Checks.*text-destructive">1 failed<.* · .*12 passed/);
+  assert.match(html, /mint.*<summary[^>]*font-normal.*Approvals/s);
+  assert.match(html, /Order total.*<summary[^>]*font-normal.*Passed checks/s);
+  assert.doesNotMatch(html, /Passed test 0|berry|sage/);
+});
+
+test("review evidence stays visible without inventing a revision or hiding the destination", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  const destination = "https://unrelated.example.org/comment/17";
+  artifact.entries = [{ id: "late", text: "Latest warning", link: destination, sort: "Comment", edited: false, ours: false }];
+  artifact.entries.push(...["first", "earlier"].map((id) => ({ id, text: id + " remark", sort: "Comment", edited: false, ours: false })));
+  artifact.entries.push({ id: "asked", text: "An old request", sort: "Request", reviewRequested: true,
+    recipient: JSON.stringify({ type: "team", id: "earlier team" }), edited: false, ours: false });
+  artifact.reviewEntries = ["late", "first"];
+  artifact.kindId = "orchard/pull-request";
+  artifact.data = JSON.stringify({ accounts: [{ id: "app/7", name: "helper" }, { id: "person/7", name: "reader" }] });
+  const parts = {
+    checks: { status: "complete", items: [{ title: "Build", testMerge: true, version: "trial", result: "failed" }] },
+    votes: { status: "complete", items: [
+      { voter: "7", voterType: "app", vote: "approved", counts: "no" },
+      { voter: "7", vote: "approved" },
+    ] },
+  };
+  artifact.reviewCounts = { failed: 1 };
+  const draw = (discussion?: object) => {
+    artifact.details = JSON.stringify({ parts: { ...parts, discussion } });
+    return renderScreen("ArtifactReview", "ArtifactReview", {
+      artifact, support: { parts: ["checks", "votes", "discussion"] }, retry: () => {},
+    }, [], { "/api/session": { signedIn: true, owner: "owner" } });
+  };
+  for (const section of [undefined, { status: "partial", items: [] }]) {
+    const text = await draw(section);
+    assert.match(text, /Latest warning/);
+    assert.equal(text.split(destination).length, 3);
+    assert.match(text, /test merge/);
+    assert.match(text, /version unknown/);
+    assert.doesNotMatch(text, /older version/);
+    assert.match(text, /1 failed/);
+  }
+  const shown = await draw({ status: "complete", items: [{ entry: "first" }] });
+  assert.match(shown, /first remark.*Other entries.*Latest warning.*Earlier/s);
+  assert.doesNotMatch(shown, /earlier remark|earlier team|An old request/);
+  assert.match(shown, /App <\/span>.*helper/s);
+  assert.doesNotMatch(shown, /Person |reader/);
+  assert.doesNotMatch(await draw({ status: "denied" }), /Latest warning|first remark|Earlier/);
+  parts.checks.status = "partial";
+  parts.checks.items[0]!.testMerge = false;
+  delete artifact.reviewCounts;
+  const partial = await draw();
+  assert.match(partial, /Only some checks are shown.*Build.*failed/s);
+  assert.doesNotMatch(partial, /1 passed|1 failed|test merge/);
+});
+
+test("a standing request for changes stays red after a push with its own revision", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  artifact.version = "new";
+  artifact.reviewCounts = { opposed: 1 };
+  artifact.details = JSON.stringify({ parts: { votes: { status: "complete", items: [
+    { voter: "one", vote: "approved", version: "old", counts: "no" },
+    { voter: "two", vote: "opposed", version: "old", counts: "yes" },
+  ] } } });
+  const html = await renderScreen("ArtifactReview", "ArtifactReview", {
+    artifact, support: { family: "change_request", parts: ["votes"], terminal: [] },
+    retry: () => {}, stateShown: false,
+  }, [], { "/api/session": { signedIn: true, owner: "owner" } });
+  assert.match(html, /font-semibold text-destructive"><span class="inert"[^>]*>asks for changes<\/span>/);
+  assert.ok(html.indexOf(">two<") < html.indexOf(">one<"));
+  assert.match(textOf(html), /asks for changes.*old/);
+});
+
+test("the checks step distinguishes skipped, absent and unread results", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const of = mock.artifacts.shown("art-pull");
+  of.reviewFiles = "allowed";
+  const draw = async (value?: string, valueTitle?: string) => {
+    of.steps = [{ title: "Checks", shows: "checks", reached: value !== undefined && value !== "waiting" }, { title: "Merged", reached: false }];
+    of.fields = value ? [{ name: "checks", title: "Checks", type: "choice", value, ...(valueTitle && { valueTitle }) }] : [];
+    return renderScreen("StepBar", "StepBar", { of }, [], { "/api/session": { signedIn: true, owner: "owner" } });
+  };
+  const skipped = await draw("passed_some_skipped", "passed, some skipped");
+  assert.match(skipped, /Passed, some skipped/);
+  assert.match(skipped, /<svg/);
+  const none = await draw("none", "none");
+  assert.match(none, /No checks/);
+  assert.doesNotMatch(none, /<svg|bg-done|Unknown/);
+  const current = none.split("</li>").find((step) => step.includes('aria-current="step"'));
+  assert.match(current ?? "", />Merged</);
+  assert.match(await draw(), /Unknown/);
+  of.reviewCounts = { passed: 2 };
+  const passed = await draw("passed", "passed");
+  assert.match(textOf(passed), /Checks\s*Passed \(2\)/);
+  assert.match(passed, /<svg/);
+  assert.match(textOf(await draw("passed_some_skipped", "passed, some skipped")), /Passed, some skipped \(2 passed\)/);
+  for (const state of ["waiting", "stopped"] as const) {
+    of.reviewCounts = { passed: 2, [state]: 1 };
+    const html = await draw("waiting");
+    assert.match(textOf(html), new RegExp(`1 ${state}.*2 passed`));
+    assert.doesNotMatch(html, /<svg|bg-done/);
+  }
+});
+
+test("a draft shows the GitHub login and falls back to the exact account ID", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  const id = "example.org/account-7";
+  artifact.actsAs = id;
+  const draw = async (data: object) => {
+    artifact.data = JSON.stringify(data);
+    return textOf(await renderScreen("Artifact", "ArtifactView", { id: artifact.id, task: mock.task("t-pays") },
+      [paths.read.artifact(artifact.id), paths.read.kinds],
+      { "/api/session": { signedIn: true, owner: "owner" }, [paths.read.kinds]: mock.artifacts.allKinds(), [paths.read.artifact(artifact.id)]: artifact }));
+  };
+  assert.match(await draw({ postingName: "writer", account: "account-7" }), /goes out as writer/);
+  for (const postingName of [undefined, "", "  ", 7]) {
+    assert.ok((await draw({ postingName })).includes("goes out as " + id));
+  }
+  assert.equal(artifact.actsAs, id);
+});
+
+test("a missing comparison revision hides a cached patch until the source supplies it", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  artifact.version = "head";
+  const path = paths.read.artifactDiff(artifact.id, "link", artifact.reading);
+  const draw = (base: string) => {
+    artifact.fields = [{ name: "target", type: "text", title: "Target", value: base }];
+    return renderScreen("ArtifactReview", "ArtifactReview", {
+      artifact, support: { family: "change_request", parts: ["diff"], basis: "target" }, link: "link", retry: () => {}, stateShown: true,
+    }, [path], { "/api/session": { signedIn: true, owner: "owner" }, [path]: {
+      part: JSON.stringify({ status: "complete", items: [{ path: "prices.txt", patch: "+3" }] }),
+    } });
+  };
+  const missing = textOf(await draw(" "));
+  assert.match(missing, /Couldn’t read diff.*Try again/);
+  assert.doesNotMatch(missing, /prices.txt/);
+  assert.match(textOf(await draw("base")), /prices.txt/);
+});
+
+test("the review renders an allowed patch without sections refused by the same comparison", async () => {
+  const mock = new Mock();
+  mock.artifacts.fill();
+  const artifact = mock.artifacts.shown("art-pull");
+  const sample = JSON.parse(readFileSync(new URL("../../../contracts/artifact/readings/outside-git.json", import.meta.url), "utf8"));
+  const { entries, details: { parts } } = sample.answers[0].reading;
+  const { diff, ...saved } = parts;
+  Object.assign(artifact, { kindId: "sample/proposal", entries: [{ ...entries[0], by: entries[0].by.name, sort: "Comment" }], reviewEntries: ["m2"], details: JSON.stringify({ parts: saved }) });
+  const path = paths.read.artifactDiff(artifact.id, "link", artifact.reading);
+  const html = await renderScreen("ArtifactReview", "ArtifactReview", {
+    artifact, support: sample.manifest.supports, link: "link", retry: () => {}, stateShown: true,
+  }, [path], { "/api/session": { signedIn: true, owner: "owner" }, [path]: { part: JSON.stringify({ ...diff, withheld: ["discussion", "targets"] }) } });
+  assert.match(textOf(html), /Seasonal/);
+  assert.match(textOf(html), /can’t read comments/);
+  assert.doesNotMatch(textOf(html), /Labels only|Change the label/);
 });

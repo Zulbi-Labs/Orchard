@@ -157,7 +157,11 @@ impl Change {
         // Without this the store lets nothing out at all.
         let (store, files) = (&change.desk.store, BTreeMap::new());
         for kind in ["letter", "card", "note"] {
-            done(store.agree_to_kind(tap(), kind, "files", &files).await?);
+            done(
+                store
+                    .agree_to_kind(tap(), kind, "files", &files, None)
+                    .await?,
+            );
         }
         change.reads(&good("one")).await?;
         change.lets_merge().await?;
@@ -4239,6 +4243,95 @@ async fn the_preview_of_both_ways_to_finish_matches_the_rule_after_the_tap() -> 
             );
         }
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn review_terms_end_unsent_merges_but_leave_sent_ones_for_reconciliation() -> Result<()> {
+    for sent in [true, false] {
+        let change = Change::open().await?;
+        let store = &change.desk.store;
+        let operation = outside::request();
+        let id = done(change.taps_as(MERGE, &operation).await?);
+        assert!(
+            store
+                .send_tapped("home", &id, &operation, &change.kind, 9)
+                .await?
+        );
+        if sent {
+            store
+                .may_still_merge("home", &id, &operation, &change.kind, None)
+                .await?
+                .unwrap();
+        }
+        let at = store
+            .kind_yeses("home")
+            .await?
+            .into_iter()
+            .find(|x| x.kind == "letter")
+            .unwrap()
+            .at;
+        done(store.take_back_kind(tap(), "letter", at).await?);
+        done(
+            store
+                .agree_to_kind(tap(), "letter", "files", &BTreeMap::new(), None)
+                .await?,
+        );
+        if !sent {
+            assert!(
+                store
+                    .may_still_merge("home", &id, &operation, &change.kind, None)
+                    .await?
+                    .is_err()
+            );
+        }
+        let state: String =
+            sqlx::query_scalar("SELECT merge_send FROM artifact_actions WHERE id=?")
+                .bind(&id)
+                .fetch_one(&change.desk.raw)
+                .await?;
+        assert_eq!(state, if sent { "sent" } else { "stopped" });
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn review_terms_a_tap_cannot_follow_a_change_and_return() -> Result<()> {
+    for action in ["remark", MERGE] {
+        let change = Change::open().await?;
+        let store = &change.desk.store;
+        let operation = outside::request();
+        let id = done(change.taps_as(action, &operation).await?);
+        for files in ["other", "files"] {
+            done(
+                store
+                    .agree_to_kind(tap(), "letter", files, &BTreeMap::new(), None)
+                    .await?,
+            );
+        }
+        assert!(
+            !store
+                .send_tapped("home", &id, &operation, &change.kind, 9)
+                .await?
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn review_terms_reverting_files_does_not_revive_a_project_grant() -> Result<()> {
+    let change = Change::open().await?;
+    assert!(change.plan().await?.is_some());
+    for files in ["other", "files"] {
+        done(
+            change
+                .desk
+                .store
+                .agree_to_kind(tap(), "letter", files, &BTreeMap::new(), None)
+                .await?,
+        );
+    }
+    assert!(change.plan().await?.is_none());
     Ok(())
 }
 

@@ -1,0 +1,16 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/log",
+    "version": "1.0.0",
+    "title": "Log source",
+    "description": "Recorded example for Log source.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the stable reference.","example":"log:17","starts":["log:"]}],
+    "fields": [{"name":"window","title":"Available window","type":"text"}],
+    "reaches": ["Reads the selected artifact at its source."],
+    "logs": true,
+    "supports": {"family":"log_source"}
+  },
+  "answers": [{"id":"service7","reading":{"title":"Service log","version":"offset19","fields":{"window":"Last hour"}}}]
+}

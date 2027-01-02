@@ -19,6 +19,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -129,8 +131,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:00:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -169,9 +173,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"complete","items":[{"title":"safety","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"waiting","required":"yes"},{"title":"other","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "safety",
@@ -240,6 +247,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -350,8 +359,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:01:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -390,9 +401,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"complete","items":[{"title":"safety","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"waiting","required":"yes"},{"title":"safety","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"no"},{"title":"other","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "safety",
@@ -473,6 +487,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -583,8 +599,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:02:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -623,9 +641,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"complete","items":[{"title":"safety","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"waiting","required":"yes"},{"title":"other","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "safety",
@@ -694,6 +715,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -804,8 +827,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:03:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -844,9 +869,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"complete","items":[{"title":"safety","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"passed","required":"yes"}]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "safety",
@@ -903,6 +931,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -992,8 +1022,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:04:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -1032,9 +1064,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[]},"discussion":{"status":"complete","items":[]}} },
             "entries": [],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [],

@@ -31,7 +31,7 @@ macro_rules! kind {
 type Files = &'static [(&'static str, &'static [u8])];
 const FLAG_FILE: Files = kind!("flag-file": "artifact-type.json" "main.py" "file.py" "panel.html");
 /// The real one, but the module that talks to GitHub is the demo's.
-const PULL_REQUEST: Files = kind!("pull-request": "artifact-type.json" "main.mjs" "look.mjs" "checks.mjs" "labels.mjs" "act.mjs" "create.mjs" "panel.html");
+const PULL_REQUEST: Files = kind!("pull-request": "artifact-type.json" "main.mjs" "look.mjs" "evidence.mjs" "checks.mjs" "labels.mjs" "act.mjs" "create.mjs" "panel.html");
 /// These are real, but `demo.mjs` stands before them. It begins the small server of the artifact type's own tests.
 const JIRA: Files = kind!("jira-ticket": "artifact-type.json" "main.mjs" "look.mjs" "act.mjs" "jira.mjs" "words.mjs" "stand-in.mjs" "panel.html");
 const SLACK: Files = kind!("slack-thread": "artifact-type.json" "main.mjs" "look.mjs" "act.mjs" "slack.mjs" "words.mjs" "stand-in.mjs" "panel.html");
@@ -452,6 +452,28 @@ mod tests {
 
         let [pull, flag, jira, slack, deployment, number] = demo.kinds();
         let node = &["node", "main.mjs"];
+        let labels = json!({ "hold_labels": "hold" });
+        let find =
+            json!({ "question": "find", "text": "https://github.com/ridgeline/web/pull/205" });
+        let id = ask(&pull, node, &find)["found"]["id"].clone();
+        let first = ask(
+            &pull,
+            node,
+            &json!({ "question": "look", "artifacts": [{ "id": id, "settings": labels }] }),
+        );
+        let reading = &first["reading"];
+        let basis = &reading["fields"]["base_revision"];
+        assert!(basis.as_str().is_some_and(|s| s.len() == 40), "{first}");
+        let diff = json!({ "question": "look", "artifacts": [{ "id": id, "settings": labels, "diff": reading["version"] }] });
+        let compared = ask(&pull, node, &diff);
+        assert_eq!(compared["reading"]["fields"]["base_revision"], *basis);
+        let patches = &compared["reading"]["details"]["parts"]["diff"];
+        assert_eq!(patches["status"], "complete", "{compared}");
+        assert!(
+            patches["items"][0]["patch"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("@@ "))
+        );
         // Orchard opens this one once its task is that far, and then two people and a bot write there.
         let open = json!({
             "title": "Send a reminder the evening before a class", "body": "", "head": "main",
@@ -483,7 +505,6 @@ mod tests {
         assert_eq!(numbers.len(), 4, "{numbers:?}");
         let find = json!({ "question": "find", "text": opened["html_url"] });
         let id = ask(&pull, node, &find)["found"]["id"].clone();
-        let labels = json!({ "hold_labels": "hold" });
         let look = json!({ "question": "look", "artifacts": [{ "id": id, "settings": labels }] });
         let reading = ask(&pull, node, &look)["reading"].clone();
         let fields = &reading["fields"];
@@ -513,6 +534,9 @@ mod tests {
             let before = look(json!([]));
             assert_eq!(before["place"], "github.com/ridgeline/doors", "{before}");
             assert_eq!(before["fields"]["checks_ended_well"], true, "{before}");
+            assert_eq!(before["fields"]["base_revision"], Value::Null);
+            assert_eq!(before["fields"]["files"], Value::Null);
+            assert_eq!(before["data"]["files"], json!([]));
             let part =
                 json!([{ "name": "doors/merge", "version": before["version"], "own": true }]);
             for (nth, ended) in ends.iter().enumerate() {

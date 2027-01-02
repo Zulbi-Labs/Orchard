@@ -554,7 +554,13 @@ impl Store {
         let news = given(&mut tx, worker).await?;
         tx.commit().await?;
         Ok(Some(Batch {
-            ids: leased.iter().map(|delivery| delivery.id).collect(),
+            ids: leased
+                .iter()
+                .filter(|delivery| {
+                    delivery.kind != NEWS || news.iter().any(|one| one.id == delivery.id)
+                })
+                .map(|delivery| delivery.id)
+                .collect(),
             messages: (leased.into_iter())
                 .filter(|delivery| delivery.kind != NEWS)
                 .collect(),

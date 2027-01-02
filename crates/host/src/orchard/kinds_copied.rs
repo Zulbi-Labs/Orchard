@@ -370,6 +370,13 @@ impl Orchard {
                 artifact_id: None,
             });
         }
+        for rule in Self::everywhere(known) {
+            uses.push(KindUse {
+                id: format!("rule override {} {:?}", rule.action, rule.place),
+                says: rule.says,
+                artifact_id: None,
+            });
+        }
         for project in self.store.projects(SPACE).await? {
             let rules = self.store.rules(SPACE, &project.id).await?.into_iter();
             let rules = rules.filter(|rule| rule.kind == *name && rule.choice.who != Who::Owner);

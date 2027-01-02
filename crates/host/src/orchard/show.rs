@@ -4199,6 +4199,7 @@ mod tests {
     fn unread() -> store::ArtifactView {
         store::ArtifactView {
             id: "a".into(),
+            access_denied: false,
             kind: "acme/pull".into(),
             held_at_source: false,
             theirs: "7".into(),
@@ -4210,6 +4211,8 @@ mod tests {
             fields: BTreeMap::new(),
             more: false,
             data: String::new(),
+            source_at: None,
+            details: None,
             digest: String::new(),
             changed_at: 0,
             read_at: None,

@@ -19,6 +19,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -152,8 +154,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:00:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -192,6 +196,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"approved","version":"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f","counts":"no","voterType":"person"},{"voter":"github.com/777","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"no","voterType":"person"},{"voter":"github.com/102","vote":"commented","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"no","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[{"entry":"review-401"},{"entry":"review-403"}]}} },
             "entries": [
               {
                 "id": "review-401",
@@ -214,6 +219,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"},{"id":"person/github.com/777","name":"stranger"}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [
@@ -278,6 +285,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -307,7 +316,7 @@
                 "mergeQueueEntry": null,
                 "labels": { "totalCount": 0, "nodes": [] },
                 "labeled": { "nodes": [] },
-                "reviewRequests": { "totalCount": 1, "nodes": [{ "asCodeOwner": false, "requestedReviewer": { "combinedSlug": "cafe/kitchen" } }] },
+                "reviewRequests": { "totalCount": 1, "nodes": [{ "asCodeOwner": false, "requestedReviewer": {"combinedSlug":"cafe/kitchen","__typename":"Team","databaseId":1004} }] },
                 "comments": { "pageInfo": { "hasPreviousPage": false }, "nodes": [] },
                 "reviews": {
                   "pageInfo": { "hasPreviousPage": false },
@@ -431,8 +440,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:01:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -471,6 +482,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[{"subject":{"type":"team","id":"github.com/1004"},"requested":true}]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"withdrawn","version":"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f","counts":"no","voterType":"person"},{"voter":"github.com/777","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"no","voterType":"person"},{"voter":"github.com/102","vote":"commented","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"no","voterType":"person"},{"voter":"github.com/103","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"},{"voter":"github.com/191","vote":"opposed","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"no","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[{"entry":"review-401"},{"entry":"review-403"},{"entry":"review-405"}]}} },
             "entries": [
               {
                 "id": "review-401",
@@ -502,6 +514,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"},{"id":"person/github.com/777","name":"stranger"},{"id":"person/github.com/103","name":"sam"},{"id":"person/github.com/191","name":"guest-1"},{"id":"team/github.com/1004","name":"cafe/kitchen"}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [

@@ -66,6 +66,11 @@
                   "maxLength": 200
                 }
               },
+              "diff": {
+                "$ref": "#/$defs/text",
+                "maxLength": 200,
+                "description": "Only on demand, the exact version shown."
+              },
               "whyFailed": {
                 "description": "Only for an artifact type with `checks`. Orchard wants to read what the checks that failed said.",
                 "const": true

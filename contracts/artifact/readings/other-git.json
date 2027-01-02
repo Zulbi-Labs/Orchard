@@ -1,0 +1,43 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/gitlab",
+    "version": "1.0.0",
+    "title": "GitLab merge request",
+    "description": "Recorded reading for GitLab merge request.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the reference.","example":"gitlab:17","starts":["gitlab:"]}],
+    "fields": [{"name":"state","type":"choice","title":"State","values":["opened","locked","merged","closed"]}],
+    "reaches": ["Reads the selected artifact."],
+    "supports": {
+      "family": "change_request",
+      "form": "pull_request",
+      "state": {"field":"state","final":["merged","closed"]},
+      "parts": ["reviewers","votes"]
+    }
+  },
+  "answers": [
+    {
+      "id": "202",
+      "reading": {
+        "title": "Show allergens beside each dish",
+        "version": "de28ac6a37e5404f3f19be2ab935c89e07f82eb1",
+        "fields": {"state":"merged"},
+        "details": {
+          "parts": {
+            "reviewers": {
+              "status": "complete",
+              "items": [
+                {"subject":{"type":"person","id":"berry"},"requested":false},
+                {"subject":{"type":"person","id":"sage"},"requested":false}
+              ]
+            },
+            "votes": {"status":"complete","items":[{"voter":"berry","vote":"approved"},{"voter":"sage","vote":"approved"}]}
+          }
+        },
+        "changedAt": "2026-12-31T17:41:49.801Z",
+        "link": "https://gitlab.example/cafe/menu/-/merge_requests/17"
+      }
+    }
+  ]
+}

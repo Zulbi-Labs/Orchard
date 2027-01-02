@@ -2041,6 +2041,54 @@ fn two_tasks_in_one_project_show_their_own_choices_until_the_ticket_is_stopped()
 }
 
 #[test]
+fn changed_terms_hold_an_inherited_grant_until_another_save() {
+    let desk = Desk::open(Orchard::start);
+    desk.write(
+        "menu",
+        json!({"ready": true, "agreed": true, "column": "Done"}),
+    );
+    let menu = desk.link("menu");
+    let mine = over(by_bot(json!({"may": "by_itself"})), json!({}));
+    desk.set(&mine);
+    desk.allow(&menu, "change");
+    let file = desk
+        .place
+        .data()
+        .join("artifact-types/ticket/artifact-type.json");
+    let before = fs::read_to_string(&file).unwrap();
+    fs::write(
+        &file,
+        before.replace("made-up company", "different company"),
+    )
+    .unwrap();
+    let uses = desk.kind()["uses"].clone();
+    desk.agree();
+    desk.allow(&menu, "change");
+    desk.change("menu", json!({"column": "Open", "version": 2}));
+    desk.waits(&menu);
+    assert!(desk.comments("menu").is_empty());
+    assert!(
+        uses.as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u["id"].as_str().unwrap().starts_with("rule ")),
+        "{uses}"
+    );
+    fs::write(&file, before).unwrap();
+    desk.agree();
+    desk.allow(&menu, "change");
+    desk.waits(&menu);
+    assert!(desk.comments("menu").is_empty());
+    desk.set(&mine);
+    desk.allow(&menu, "change");
+    desk.look(&menu);
+    until("asked the bot", || {
+        (desk.comments("menu") == ["/finish"]).then_some(())
+    });
+    desk.host.stop();
+}
+
+#[test]
 fn the_words_for_each_task_match_what_reaches_the_ticket() {
     // The same project can have two tasks with the same title. Either can be linked first.
     for (action, words, tick, count, projects, chosen, expected) in [
@@ -2553,6 +2601,49 @@ fn the_owner_can_send_the_rule_command_once() {
     assert_eq!(desk.host.refused(&path, &rule_answer(&ticket)).0, 409);
     assert_eq!(desk.comments("menu"), ["/merge"]);
     assert_eq!(desk.asked("act").len(), 1);
+    desk.host.stop();
+}
+
+#[test]
+fn changed_terms_hold_inherited_worker_grants_until_another_save() {
+    inherited_grant("worker");
+}
+
+#[test]
+fn changed_terms_hold_inherited_lead_grants_until_another_save() {
+    inherited_grant("lead");
+}
+
+fn inherited_grant(who: &str) {
+    let desk = Desk::open(Orchard::start);
+    desk.write("menu", json!({"ready": true, "agreed": true}));
+    let menu = desk.link("menu");
+    let mine = over(by_bot(json!({"may": who})), json!({}));
+    let allowed = || {
+        let now = desk.look(&menu);
+        now["rules"].as_array().unwrap().iter().any(|rule| {
+            rule["action"] == "finish" && rule["who"] == who && rule["from"] == "everywhere"
+        })
+    };
+    desk.set(&mine);
+    assert!(allowed(), "{who}");
+    let file = desk
+        .place
+        .data()
+        .join("artifact-types/ticket/artifact-type.json");
+    let before = fs::read_to_string(&file).unwrap();
+    fs::write(
+        &file,
+        before.replace("made-up company", "different company"),
+    )
+    .unwrap();
+    desk.agree();
+    assert!(!allowed(), "{who}");
+    fs::write(&file, before).unwrap();
+    desk.agree();
+    assert!(!allowed(), "{who}");
+    desk.set(&mine);
+    assert!(allowed(), "{who}");
     desk.host.stop();
 }
 

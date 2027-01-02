@@ -1025,6 +1025,8 @@ fn samples() -> BTreeMap<&'static str, Vec<Value>> {
 /// Artifact types and everything around them.
 fn things_outside() -> Vec<(&'static str, Vec<Value>)> {
     let new_kind = Kind {
+        service: Some(s("Example")),
+        supports: Some(support()),
         rename: Some("Rename kind.json to artifact-type.json.".into()),
         icon: None,
         token: None,
@@ -1039,6 +1041,13 @@ fn things_outside() -> Vec<(&'static str, Vec<Value>)> {
     };
     let updated = kinds().attached.remove(0);
     let new_one = ArtifactSummary {
+        access_denied: Some(false),
+        review_files: Some(s("files")),
+        review_counts: Some(ReviewCounts {
+            failed: Some(1),
+            passed: Some(12),
+            ..ReviewCounts::default()
+        }),
         icon: None,
         link: None,
         place: None,
@@ -1051,6 +1060,8 @@ fn things_outside() -> Vec<(&'static str, Vec<Value>)> {
     };
     let summaries = all(ArtifactState::ALL, |state| json(&artifact_summary(state)));
     let bare = Artifact {
+        review_entries: Some(vec![]),
+        details: Some(s(r#"{"parts":{"votes":{"status":"unknown"}}}"#)),
         summary: new_one.clone(),
         data_links: None,
         panel: None,
@@ -1073,6 +1084,9 @@ fn things_outside() -> Vec<(&'static str, Vec<Value>)> {
         ..artifact_step()
     };
     let entry = ArtifactEntry {
+        review_requested: Some(true),
+        recipient: Some(s(r#"{"type":"team","id":"catalog"}"#)),
+        about: Some(s("v1")),
         by: None,
         by_id: None,
         at: None,
@@ -1153,6 +1167,34 @@ fn things_outside() -> Vec<(&'static str, Vec<Value>)> {
     };
     vec![
         ("Kinds", vec![json(&kinds())]),
+        ("ArtifactDiff", vec![json(&artifact_diff())]),
+        (
+            "ReviewCounts",
+            vec![
+                json(&new_one.review_counts),
+                json(&ReviewCounts {
+                    stopped: Some(1),
+                    waiting: Some(2),
+                    running: Some(1),
+                    opposed: Some(1),
+                    approved: Some(2),
+                    ..ReviewCounts::default()
+                }),
+            ],
+        ),
+        (
+            "ArtifactSupport",
+            vec![
+                json(&support()),
+                json(&ArtifactSupport {
+                    form: None,
+                    state: None,
+                    again: None,
+                    basis: None,
+                    ..support()
+                }),
+            ],
+        ),
         ("Kind", vec![json(&updated), json(&new_kind)]),
         ("OverrideLook", vec![json(&override_look())]),
         ("Found", vec![json(&found())]),

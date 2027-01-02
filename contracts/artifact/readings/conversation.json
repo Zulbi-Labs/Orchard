@@ -1,0 +1,180 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "orchard/slack-thread",
+    "version": "1.0.0",
+    "title": "Slack thread",
+    "icon": "page",
+    "description": "One message in a channel of Slack with its answers: who began it, where, who answered, and what each of them wrote.",
+    "command": ["node","./main.mjs"],
+    "timeLimitSeconds": 180,
+    "every": 120,
+    "token": ["orchard-slack-sign-in"],
+    "finds": [
+      {
+        "says": "The link of a message, if the program orchard-slack-sign-in has a token for that workspace",
+        "example": "https://cafe.chat.example/archives/C123ABC456/p1482960137003543",
+        "starts": ["https://"]
+      }
+    ],
+    "place": {"title":"Channel","example":"cafe.chat.example/kitchen"},
+    "fields": [
+      {"name":"began_by","title":"Who began it","type":"text"},
+      {"name":"channel","title":"Channel","type":"text"},
+      {"name":"start","title":"First message","type":"choice","values":["there","deleted"]},
+      {"name":"answers","title":"Answers","type":"number"},
+      {"name":"answered_by","title":"Who answered","type":"text"},
+      {"name":"last_by","title":"Who wrote last","type":"text"},
+      {"name":"last_at","title":"Last message","type":"time"},
+      {"name":"private","title":"The channel is private","type":"yes_no"},
+      {"name":"shared","title":"The channel is shared with another company","type":"yes_no"},
+      {"name":"closed","title":"The channel is closed for new messages","type":"yes_no"},
+      {"name":"as_app","title":"Orchard writes as an app, not as a person","type":"yes_no"},
+      {"name":"calls_without_you","title":"Everybody may be called without you","type":"yes_no"}
+    ],
+    "entries": [{"name":"start","title":"First message"},{"name":"answer","title":"Answer"}],
+    "events": [
+      {
+        "name": "answer_written",
+        "says": "Somebody answered, or edited an answer",
+        "when": {"entry":"answer"},
+        "suggests": "wake"
+      },
+      {"name":"start_edited","says":"The first message was edited","when":{"entry":"start"},"suggests":"wake"},
+      {
+        "name": "start_deleted",
+        "says": "The first message was deleted",
+        "when": {"field":"start","becomes":"deleted"},
+        "suggests": "wake"
+      },
+      {
+        "name": "channel_closed",
+        "says": "The channel was closed for new messages",
+        "when": {"field":"closed","becomes":true},
+        "suggests": "batch"
+      },
+      {
+        "name": "channel_shared",
+        "says": "The channel was shared with another company, or one was invited",
+        "when": {"field":"shared","becomes":true},
+        "suggests": "batch"
+      },
+      {
+        "name": "changed",
+        "says": "A message, the channel or the account that writes is different",
+        "when": {"field":"version","changes":true},
+        "suggests": "observe"
+      }
+    ],
+    "actions": [
+      {
+        "name": "answer",
+        "title": "Answer",
+        "says": "Writes an answer into the thread. Everybody in the channel can read it, and whoever follows the thread gets a notice.",
+        "input": [{"name":"text","title":"Text","type":"long_text"}],
+        "changes": "This answer stands in the thread: {text}",
+        "protects": "The program checks right before that the messages, the channel and the account that writes are what you saw. It refuses a text with @here, @channel or @everyone.",
+        "risk": "If somebody writes in the same second, your answer is written all the same. Its notices cannot be taken back.",
+        "possibleIf": [{"field":"start","is":"there"},{"field":"closed","is":false}],
+        "always": [{"field":"as_app","is":true},{"field":"shared","is":false}],
+        "sets": ["answers","last_at"],
+        "didIt": true,
+        "seenByOthers": true,
+        "canBeUndone": true,
+        "canAsk": true
+      },
+      {
+        "name": "call",
+        "title": "Answer and call everybody",
+        "says": "Writes an answer with @here (who is active in the channel now), @channel (all of its people) or @everyone. All of them get a notice, also those who have nothing to do with the thread.",
+        "input": [{"name":"text","title":"Text with @here, @channel or @everyone","type":"long_text"}],
+        "changes": "Everybody there gets a notice, and this answer stands in the thread: {text}",
+        "protects": "The program checks right before that the messages, the channel and the account that writes are what you saw. No rule can allow this, so an agent can only prepare it for you.",
+        "risk": "The notices go to everybody at once, on their phones too, and nobody can take them back.",
+        "possibleIf": [{"field":"start","is":"there"},{"field":"closed","is":false}],
+        "always": [{"field":"calls_without_you","is":true}],
+        "sets": ["answers","last_at"],
+        "didIt": true,
+        "seenByOthers": true,
+        "canBeUndone": false,
+        "canAsk": true
+      },
+      {
+        "name": "react",
+        "title": "Add a reaction",
+        "says": "Puts an emoji below one message of the thread.",
+        "input": [
+          {"name":"message","title":"Message","type":"text","entries":["start","answer"]},
+          {"name":"emoji","title":"Emoji, or its name in Slack such as :eyes:","type":"text"}
+        ],
+        "changes": "Below the message {message} stands this reaction: {emoji}",
+        "protects": "The program checks right before that the messages, the channel and the account that writes are what you saw.",
+        "risk": "If somebody edits the message in the same second, your reaction stands below the new words.",
+        "possibleIf": [{"field":"closed","is":false}],
+        "always": [{"field":"as_app","is":true}],
+        "didIt": true,
+        "seenByOthers": true,
+        "canBeUndone": true,
+        "canAsk": true
+      }
+    ],
+    "reaches": [
+      "Reads the threads that you link, the names of their channels and of the people in them, in each workspace that orchard-slack-sign-in has a token for. It reads no other messages.",
+      "Writes an answer or a reaction there only for an action that was allowed.",
+      "Writes as whoever the token belongs to: an app, or a person. Each question says which.",
+      "The token comes from orchard-slack-sign-in, a small program that you write yourself. README.md of this artifact type says how.",
+      "Each token goes only to slack.com.",
+      "Writes no file."
+    ],
+    "supports": {"family":"conversation","parts":["discussion"]}
+  },
+  "answers": [
+    {
+      "id": "T0ACME/C0KITCHEN/1782000000.000100",
+      "reading": {
+        "title": "Example author in #kitchen: Do we have a new menu?",
+        "link": "https://cafe.chat.example/archives/C0KITCHEN/p1782000000000100",
+        "place": "cafe.chat.example/kitchen",
+        "version": "e79a084d585f17b0769bb603d21f78fefbe9f53c",
+        "actsAs": "the app orchard",
+        "fields": {
+          "began_by": "Example author",
+          "channel": "#kitchen",
+          "start": "there",
+          "answers": 0,
+          "answered_by": "nobody",
+          "last_by": "Example author",
+          "last_at": "2026-06-21T00:00:00.000Z",
+          "private": false,
+          "shared": false,
+          "closed": false,
+          "as_app": true,
+          "calls_without_you": false
+        },
+        "entries": [
+          {
+            "id": "message-1782000000.000100",
+            "type": "start",
+            "by": {"name":"Example author","id":"T0ACME/U0EXAMPLE"},
+            "text": "Do we have a new menu?",
+            "at": "2026-06-21T00:00:00.000Z",
+            "link": "https://cafe.chat.example/archives/C0KITCHEN/p1782000000000100"
+          }
+        ],
+        "data": {
+          "postingName": "orchard",
+          "start": {
+            "id": "message-1782000000.000100",
+            "type": "start",
+            "by": {"name":"Example author","id":"T0ACME/U0EXAMPLE"},
+            "text": "Do we have a new menu?",
+            "at": "2026-06-21T00:00:00.000Z",
+            "link": "https://cafe.chat.example/archives/C0KITCHEN/p1782000000000100"
+          },
+          "reactions": []
+        },
+        "details": {"parts":{"discussion":{"status":"complete","items":[{"entry":"message-1782000000.000100"}]}}}
+      }
+    }
+  ]
+}

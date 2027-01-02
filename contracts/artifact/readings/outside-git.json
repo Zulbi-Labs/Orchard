@@ -1,0 +1,80 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/proposal",
+    "version": "1.0.0",
+    "title": "Configuration proposal",
+    "description": "Recorded example for Configuration proposal.",
+    "command": ["node", "./proposal.mjs"],
+    "finds": [{"says":"Enter the stable reference.","example":"proposal:17","starts":["proposal:"]}],
+    "fields": [{"name":"state","title":"State","type":"choice","values":["pending","approved","applied","withdrawn"]}],
+    "reaches": ["Reads the selected artifact at its source."],
+    "entries": [{"name":"comment","title":"Comment"},{"name":"request","title":"Review request"}],
+    "events": [
+      {
+        "name": "requested",
+        "says": "Someone asked for a review.",
+        "when": {"entry":"request"},
+        "role": "review_requested",
+        "suggests": "observe"
+      }
+    ],
+    "supports": {
+      "family": "change_request",
+      "parts": ["diff","checks","reviewers","votes","discussion","targets"],
+      "state": {"field":"state","final":["applied","withdrawn"]}
+    }
+  },
+  "ask": {"format":1,"question":"look","artifacts":[{"id":"P31","diff":"v2"}]},
+  "answers": [
+    {
+      "id": "P31",
+      "reading": {
+        "title": "Update two flag labels",
+        "version": "v2",
+        "fields": {"state":"pending"},
+        "entries": [{"id":"m2","type":"comment","by":{"id":"user3","name":"user3"},"text":"Labels only.","about":"v2"}],
+        "details": {
+          "parts": {
+            "diff": {
+              "status": "complete",
+              "items": [{"path":"menu/label","patch":"-New\n+Seasonal"},{"path":"tea/label","patch":"-Iced\n+Cold"}]
+            },
+            "checks": {
+              "status": "complete",
+              "items": [{"id":"run12","title":"Valid names","version":"v2","result":"passed","required":"yes"}]
+            },
+            "reviewers": {
+              "status": "complete",
+              "items": [
+                {"subject":{"type":"person","id":"reader7"},"requested":true,"required":"unknown"},
+                {"subject":{"type":"team","id":"catalog"},"requested":false,"required":"yes"}
+              ]
+            },
+            "votes": {"status":"complete","items":[]},
+            "discussion": {"status":"complete","items":[{"entry":"m2"}]},
+            "targets": {
+              "status": "complete",
+              "items": [
+                {
+                  "version": "cfg4",
+                  "effects": ["metadata"],
+                  "summary": "Change the label for menu",
+                  "application": "pending",
+                  "id": "env4/menu"
+                },
+                {
+                  "version": "cfg4",
+                  "effects": ["metadata"],
+                  "summary": "Change the label for tea",
+                  "application": "pending",
+                  "id": "env4/tea"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

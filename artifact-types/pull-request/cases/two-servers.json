@@ -39,6 +39,8 @@
                 "body": "Shows the soups first.",
                 "state": "OPEN",
                 "isDraft": true,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -241,6 +243,8 @@
                 "body": "Shows the soups first.",
                 "state": "OPEN",
                 "isDraft": true,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -430,8 +434,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:00:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": true,
               "was_draft": true,
@@ -470,6 +476,7 @@
               "asked_without_approval": 0,
               "checks_ended_well": false
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"running","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -485,6 +492,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -547,8 +556,10 @@
             "link": "https://git.cafe.example/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:01:00Z",
-            "actsAs": "sam",
+            "actsAs": "git.cafe.example/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": true,
               "was_draft": true,
@@ -587,6 +598,7 @@
               "asked_without_approval": 0,
               "checks_ended_well": false
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"running","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -602,6 +614,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -659,6 +673,7 @@
         },
         {
           "id": "git.nobody.example/PR_kwAE",
+          "denied": true,
           "unknown": "This program finds no sign-in for git.nobody.example. If it is a GitHub of yours, run this once in a terminal: gh auth login --hostname git.nobody.example --insecure-storage. That keeps the sign-in in a file that this program can read, and not in the keyring of your computer."
         }
       ]

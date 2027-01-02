@@ -19,6 +19,8 @@
                 "body": "Shows the soups first.",
                 "state": "OPEN",
                 "isDraft": true,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -105,8 +107,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:00:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": true,
               "was_draft": true,
@@ -145,6 +149,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"running","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -157,6 +162,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -213,6 +220,8 @@
                 "body": "Shows the soups first.",
                 "state": "OPEN",
                 "isDraft": true,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -299,8 +308,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:01:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": true,
               "was_draft": true,
@@ -339,6 +350,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"running","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -351,6 +363,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -407,6 +421,8 @@
                 "body": "Shows the soups first.",
                 "state": "OPEN",
                 "isDraft": true,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -505,8 +521,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:02:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": true,
               "was_draft": true,
@@ -545,6 +563,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"failed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -565,6 +584,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -622,6 +643,8 @@
                 "body": "Shows the soups first.",
                 "state": "OPEN",
                 "isDraft": true,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -720,8 +743,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:03:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": true,
               "was_draft": true,
@@ -760,6 +785,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"failed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -780,6 +806,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -837,6 +865,8 @@
                 "body": "Shows the soups first.",
                 "state": "OPEN",
                 "isDraft": true,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -935,8 +965,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:02:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": true,
               "was_draft": true,
@@ -975,6 +1007,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[]},"checks":{"status":"partial","items":[{"title":"build","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"failed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -995,6 +1028,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -1052,6 +1087,8 @@
                 "body": "Shows the soups first, then the desserts.",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 1 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -1081,7 +1118,7 @@
                 "mergeQueueEntry": null,
                 "labels": { "totalCount": 0, "nodes": [] },
                 "labeled": { "nodes": [] },
-                "reviewRequests": { "totalCount": 1, "nodes": [{ "asCodeOwner": true, "requestedReviewer": { "login": "lou" } }] },
+                "reviewRequests": { "totalCount": 1, "nodes": [{ "asCodeOwner": true, "requestedReviewer": {"login":"lou","__typename":"User","databaseId":102} }] },
                 "comments": {
                   "pageInfo": { "hasPreviousPage": false },
                   "nodes": [
@@ -1150,8 +1187,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:04:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": true,
@@ -1190,6 +1229,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[{"subject":{"type":"person","id":"github.com/102"},"requested":true}]},"votes":{"status":"complete","items":[]},"checks":{"status":"complete","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -1210,6 +1250,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -1266,6 +1308,8 @@
                 "body": "Shows the soups first, then the desserts.",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 1 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -1425,8 +1469,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:05:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": true,
@@ -1465,6 +1511,7 @@
               "labels": "menu, winter",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"opposed","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"},{"entry":"review-401"},{"entry":"line-501"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -1504,6 +1551,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -1571,6 +1620,8 @@
                 "body": "Shows the soups first, then the desserts.",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 1 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -1734,8 +1785,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:06:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": true,
@@ -1774,6 +1827,7 @@
               "labels": "menu, winter",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"opposed","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"},{"entry":"review-401"},{"entry":"line-501"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -1813,6 +1867,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -1880,6 +1936,8 @@
                 "body": "Shows the soups first, then the desserts.",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 1 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -2054,8 +2112,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:07:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": true,
@@ -2094,6 +2154,7 @@
               "labels": "menu, winter",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"opposed","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"no","voterType":"person"},{"voter":"github.com/102","vote":"approved","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"},{"entry":"review-401"},{"entry":"line-501"},{"entry":"review-402"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -2142,6 +2203,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -2209,6 +2272,8 @@
                 "body": "Shows the soups first, then the desserts.",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 1 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -2383,8 +2448,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:08:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": true,
@@ -2423,6 +2490,7 @@
               "labels": "menu, winter",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"opposed","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"no","voterType":"person"},{"voter":"github.com/102","vote":"approved","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"},{"entry":"review-401"},{"entry":"line-501"},{"entry":"review-402"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -2471,6 +2539,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -2538,6 +2608,8 @@
                 "body": "Shows the soups first, then the desserts.",
                 "state": "CLOSED",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 1 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -2701,8 +2773,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:09:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "closed",
               "draft": false,
               "was_draft": true,
@@ -2741,6 +2815,7 @@
               "labels": "menu, winter",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"opposed","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"no","voterType":"person"},{"voter":"github.com/102","vote":"approved","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"},{"entry":"review-401"},{"entry":"line-501"},{"entry":"review-402"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -2789,6 +2864,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -2856,6 +2933,8 @@
                 "body": "Shows the soups first, then the desserts.",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 1 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -3030,8 +3109,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:10:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": true,
@@ -3070,6 +3151,7 @@
               "labels": "menu, winter",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"opposed","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"no","voterType":"person"},{"voter":"github.com/102","vote":"approved","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"},{"entry":"review-401"},{"entry":"line-501"},{"entry":"review-402"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -3118,6 +3200,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",
@@ -3185,6 +3269,8 @@
                 "body": "Shows the soups first, then the desserts.",
                 "state": "MERGED",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 1 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -3348,8 +3434,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
             "changedAt": "2026-12-01T08:11:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "merged",
               "draft": false,
               "was_draft": true,
@@ -3388,6 +3476,7 @@
               "labels": "menu, winter",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/102","vote":"opposed","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"no","voterType":"person"},{"voter":"github.com/102","vote":"approved","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[{"title":"build","version":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2","result":"passed","required":"no"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"comment-301"},{"entry":"review-401"},{"entry":"line-501"},{"entry":"review-402"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -3436,6 +3525,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/102","name":"lou"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "build",

@@ -1,0 +1,13 @@
+[
+  {
+    "failed": 1,
+    "passed": 12
+  },
+  {
+    "approved": 2,
+    "opposed": 1,
+    "running": 1,
+    "stopped": 1,
+    "waiting": 2
+  }
+]

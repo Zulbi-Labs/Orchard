@@ -28,6 +28,192 @@
     }
   },
   "properties": {
+    "supports": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family"
+      ],
+      "properties": {
+        "family": {
+          "enum": [
+            "change_request",
+            "work_item",
+            "conversation",
+            "configuration",
+            "log_source",
+            "rollout_plan",
+            "rollout",
+            "custom"
+          ]
+        },
+        "form": {
+          "enum": [
+            "pull_request",
+            "ticket",
+            "incident",
+            "feature_flag"
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "diff",
+              "checks",
+              "reviewers",
+              "votes",
+              "discussion",
+              "targets",
+              "stage_choices",
+              "stages",
+              "targeting",
+              "progress"
+            ]
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "state": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "field"
+          ],
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/name"
+            },
+            "final": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "maxItems": 32,
+              "minItems": 0,
+              "uniqueItems": true
+            },
+            "again": {
+              "$ref": "#/$defs/name"
+            }
+          },
+          "description": "The choice and optional nonnegative integral reopening counter are fields. Final is a subset of the declared choices. No final values means no automatic end from state."
+        },
+        "basis": {
+          "$ref": "#/$defs/name",
+          "description": "Text field with the comparison revision for diff. Without it the version alone identifies the comparison."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "form"
+            ],
+            "properties": {
+              "form": {
+                "const": "pull_request"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "const": "change_request"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "form"
+            ],
+            "properties": {
+              "form": {
+                "const": "ticket"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "const": "work_item"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "form"
+            ],
+            "properties": {
+              "form": {
+                "const": "incident"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "const": "work_item"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "form"
+            ],
+            "properties": {
+              "form": {
+                "const": "feature_flag"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "family": {
+                "const": "configuration"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "basis"
+            ]
+          },
+          "then": {
+            "required": [
+              "parts"
+            ],
+            "properties": {
+              "parts": {
+                "contains": {
+                  "const": "diff"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "These optional names describe the type. They grant no rights."
+    },
+    "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 30,
+      "pattern": "^[^\\r\\n]+$",
+      "not": {
+        "pattern": "[Oo][Rr][Cc][Hh][Aa][Rr][Dd]"
+      },
+      "description": "The short name of the place where the actions happen."
+    },
     "format": {
       "const": 1
     },
@@ -363,6 +549,8 @@
           "when",
           "suggests"
         ],
+        "if": {"required": ["role"]},
+        "then": {"properties": {"when": {"required": ["entry"]}}},
         "properties": {
           "name": {
             "allOf": [
@@ -463,6 +651,7 @@
               }
             ]
           },
+          "role": {"const": "review_requested"},
           "suggests": {
             "enum": [
               "observe",
@@ -637,6 +826,7 @@
           "additionalProperties": false,
           "required": ["action", "input"],
           "properties": {
+            "stage": false,
             "action": { "$ref": "#/$defs/name" },
             "input": { "$ref": "#/$defs/name" }
           }

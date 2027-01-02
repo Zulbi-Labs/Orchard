@@ -242,6 +242,9 @@ const SMALL: &str = "code conversationCount even left minutes most percent round
 /// and all three retries run (line::MOST, pack::MOST_STEPS and tries::MOST).
 const APPROVAL: &str = "changes reviewers reviewRuns runs";
 
+/// The Host counts only the checks and votes of one reading, at most 200 of each.
+const REVIEW: &str = "failed stopped waiting running passed opposed approved";
+
 /// Of a file that a worker attached. `evidence_file.rs` refuses a larger one before it is kept.
 const SHOWN: &str = "height size width";
 
@@ -285,6 +288,7 @@ fn no_number_loses_digits_in_the_page() {
     let outside = OUTSIDE.split_whitespace();
     let known = (COUNTED.split_whitespace())
         .chain(SMALL.split_whitespace())
+        .chain(REVIEW.split_whitespace())
         .chain(APPROVAL.split_whitespace())
         .chain(SHOWN.split_whitespace())
         .chain(BYTES.split_whitespace())

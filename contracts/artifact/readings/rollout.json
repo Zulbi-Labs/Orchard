@@ -1,0 +1,54 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/rollout",
+    "version": "1.0.0",
+    "title": "Rollout",
+    "description": "Recorded example for Rollout.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the stable reference.","example":"rollout:17","starts":["rollout:"]}],
+    "fields": [{"name":"state","title":"State","type":"choice","values":["running","held","finished"]}],
+    "reaches": ["Reads the selected artifact at its source."],
+    "supports": {"family":"rollout","state":{"field":"state","final":["finished"]},"parts":["stages","progress","targets"]}
+  },
+  "answers": [
+    {
+      "id": "r4",
+      "reading": {
+        "title": "Tea launch",
+        "version": "v8",
+        "fields": {"state":"running"},
+        "entries": [],
+        "details": {
+          "parts": {
+            "stages": {
+              "status": "complete",
+              "items": [
+                {"id":"s1","stage":"team"},
+                {"id":"s2","stage":"north","percent":100},
+                {"id":"s3","stage":"south","percent":5},
+                {"id":"s4","percent":100},
+                {"title":"Pause for inspection"}
+              ]
+            },
+            "progress": {
+              "status": "complete",
+              "items": [
+                {
+                  "controller": "Release desk",
+                  "plan": "r2",
+                  "planVersion": "v6",
+                  "current": "s2",
+                  "next": "s3",
+                  "waitingFor": "Quiet hour",
+                  "observedAt": "2026-12-31T02:00:00Z"
+                }
+              ]
+            },
+            "targets": {"status":"complete","items":[{"effects":["targeting"],"summary":"Enable for new regions","id":"env4/tea"}]}
+          }
+        }
+      }
+    }
+  ]
+}

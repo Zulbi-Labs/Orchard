@@ -99,6 +99,7 @@ impl Letter {
             place: self.place.map(Into::into),
             measured: None,
             logs: None,
+            details: None,
             why_failed: None,
         }
     }
@@ -165,6 +166,7 @@ pub fn letters(digest: &str) -> OfKind {
         settings: Values::new(),
         share: None,
         rollout_inputs: None,
+        review: false,
         over: 0,
         draft: None,
         checks: None,
@@ -327,7 +329,7 @@ pub async fn grant_at_the_end(
     .await?;
     assert!(matches!(
         store
-            .agree_to_kind(tap("home"), "letter", "files", &Default::default())
+            .agree_to_kind(tap("home"), "letter", "files", &Default::default(), None)
             .await?,
         Tapped::Done(_)
     ));

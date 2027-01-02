@@ -184,6 +184,7 @@ fn inventory(writes: &[(ByItself, &[&str])]) -> BTreeSet<Case> {
                     | "person_is_unknown"
                     | "end_interrupt"
                     | "observe_merge"
+                    | "withhold_comparison"
                     | "ask"
                     | "wait_for"
                     | "end_waits"

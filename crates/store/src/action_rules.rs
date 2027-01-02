@@ -644,7 +644,7 @@ fn view(row: &SqliteRow) -> Result<RuleView> {
         artifact: row.try_get("artifact")?,
         choice: choice(row.try_get("who")?, row.try_get("choice")?)?,
         says: row.try_get("says")?,
-        digest: row.try_get("digest")?,
+        digest: crate::overrides::grant_digest(row)?,
         by: row.try_get("set_by")?,
         at: row.try_get("set_at")?,
     })
@@ -1459,7 +1459,8 @@ impl Store {
                 "SELECT a.id,a.kind,x.action,x.input FROM artifact_actions x
                 JOIN artifacts a ON a.space=x.space AND a.id=x.artifact
                 WHERE x.space=? AND x.id=? AND x.operation=? AND x.state='running'
-                AND x.rule IS NULL AND x.digest=? AND x.version=a.version AND a.gone=0",
+                AND x.rule IS NULL AND x.digest=? AND x.version=a.version AND a.gone=0
+                AND x.permission=(SELECT number FROM kind_yes WHERE space=a.space AND kind=a.kind AND ended_at IS NULL)",
             )
             .bind(space)
             .bind(id)

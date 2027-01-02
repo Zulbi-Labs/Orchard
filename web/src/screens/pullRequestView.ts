@@ -195,7 +195,7 @@ export function prNextStep(artifact: Pick<Artifact, "fields" | "actions" | "rule
   } else {
     const checks = fieldOf(artifact, "checks");
     if (checks === "failed") parts.push("A check failed");
-    else if (checks === "waiting") parts.push("Checks running");
+    else if (checks === "waiting") parts.push(Number(fieldOf(artifact, "checks_running")) > 0 ? "Checks running" : "Checks pending");
   }
 
   const changesRequested = typeof fieldOf(artifact, "changes_requested") === "number" ? Number(fieldOf(artifact, "changes_requested")) : 0;
@@ -275,7 +275,9 @@ export function onItsWay(taskId: string, artifacts: ArtifactSummary[] | undefine
     // A summary has no actions, so a merge can be under way already.
     const ready = pr.fields.some(({ name, value }) => name === "merge" && value === "ready");
     const step = prNextStep({ fields: ready ? pr.fields.filter(({ name }) => name !== "merge") : pr.fields, actions: [], rules: [] }, undefined);
-    return { says: step?.replace(/\.$/, "") ?? (ready ? "Checks passed, not merged" : "Open pull request"), ...(nextIsWrong(pr, undefined) && { wrong: true }) };
+    const passed = fieldOf(pr, "checks") !== "none" &&
+      (!pr.reviewFiles || pr.steps.some((step) => step.shows === "checks" && step.reached));
+    return { says: step?.replace(/\.$/, "") ?? (ready && passed ? "Checks passed, not merged" : "Open pull request"), ...(nextIsWrong(pr, undefined) && { wrong: true }) };
   }
   const [flag, ...more] = linked.filter((one) => one.kindId === "orchard/flag-file");
   const live = flag?.state === "known" && more.length === 0 ? flagSummary({ fields: flag.fields, news: [], rules: [] }) : undefined;

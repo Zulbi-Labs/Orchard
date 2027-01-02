@@ -232,7 +232,7 @@ const OWNER_NEWS: &str =
         JOIN review_rights y ON y.space=o.space AND y.number=o.allowed_by
         WHERE o.space=n.space AND o.seq=n.seq AND y.task=p.task) AS after_task
     FROM link_news n JOIN link_phases p USING(space,link)
-    JOIN artifact_news s ON s.space=n.space AND s.seq=n.seq
+    JOIN visible_artifact_news s ON s.space=n.space AND s.seq=n.seq
     JOIN artifacts a ON a.space=n.space AND a.id=p.artifact
     WHERE n.space=?1 AND s.action IS NULL
     AND NOT EXISTS (SELECT 1 FROM review_questions q
@@ -442,7 +442,8 @@ impl Store {
         };
         let done = sqlx::query(
             "UPDATE link_news SET state=? WHERE space=? AND link=?
-            AND state IN ('held','waiting') AND seq IN (SELECT value FROM json_each(?))",
+            AND state IN ('held','waiting') AND seq IN (SELECT value FROM json_each(?))
+            AND EXISTS (SELECT 1 FROM visible_artifact_news s WHERE s.space=link_news.space AND s.seq=link_news.seq)",
         )
         .bind(if send { "waiting" } else { "dismissed" })
         .bind(tap.space)
@@ -1141,6 +1142,7 @@ async fn holds_back(
 async fn has_news(tx: &mut SqliteConnection, space: &str, phase: &str, away: bool) -> Result<bool> {
     let (news, in_a_row): (bool, i64) = sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM link_news n JOIN link_phases l USING(space,link)
+            JOIN visible_artifact_news s ON s.space=n.space AND s.seq=n.seq
             WHERE n.space=?1 AND (l.phase=?2
                 OR ?3 AND EXISTS (SELECT 1 FROM artifact_links k
                     JOIN phases a ON a.space=k.space AND a.task=k.task AND a.id=?2
@@ -1265,6 +1267,7 @@ pub(crate) async fn take_news(
     let ready: Vec<(String, i64, bool, bool)> = sqlx::query_as(
         "SELECT n.link, n.seq, n.state='held', n.times=0 FROM link_news n
         JOIN link_phases p USING(space,link)
+        JOIN visible_artifact_news s ON s.space=n.space AND s.seq=n.seq
         JOIN artifact_links l ON l.space=n.space AND l.id=n.link
         WHERE n.space=?1 AND p.phase=?2 AND (n.state='waiting' OR ?3 AND n.state='held'
             AND (n.times>0 OR l.batches<?4)
@@ -1488,7 +1491,7 @@ async fn read_links(
     of: Option<&str>,
 ) -> Result<Vec<(LinkView, i64)>> {
     let sql = format!(
-        "SELECT l.*, x.artifact AS from_artifact, f.title AS from_title, x.words AS from_words
+        "SELECT l.*, x.artifact AS from_artifact, iif(f.access_denied, 'Access denied', f.title) AS from_title, x.words AS from_words
         FROM artifact_links l
         LEFT JOIN artifact_actions x ON x.space=l.space AND x.id=l.who AND x.made=l.artifact
         LEFT JOIN artifacts f ON f.space=x.space AND f.id=x.artifact
@@ -1746,7 +1749,7 @@ async fn waits(
         JOIN accounts a ON a.space=r.space AND a.id=r.account
         LEFT JOIN link_phases l ON l.space=w.space AND l.phase=w.phase AND w.ended IS NULL
         LEFT JOIN link_news n ON n.space=l.space AND n.link=l.link AND n.state IN ('held','waiting')
-        LEFT JOIN artifact_news s ON s.space=n.space AND s.seq=n.seq AND (n.wakes=1 OR
+        LEFT JOIN visible_artifact_news s ON s.space=n.space AND s.seq=n.seq AND (n.wakes=1 OR
             (s.older=0 AND EXISTS (SELECT 1 FROM json_each(w.for_events) wanted
                 WHERE json_extract(wanted.value,'$.artifact')=s.artifact
                 AND (s.seq>w.through OR s.reading>json_extract(wanted.value,'$.reading'))
@@ -1803,7 +1806,7 @@ async fn why_over(
     }
     for one in &wait.on {
         let row = sqlx::query(
-            "SELECT a.title, a.kind, a.gone, a.why_since, EXISTS (SELECT 1 FROM link_phases l
+            "SELECT iif(a.access_denied, 'Access denied', a.title) AS title, a.kind, a.gone, a.why_since, EXISTS (SELECT 1 FROM link_phases l
                 WHERE l.space=a.space AND l.artifact=a.id AND l.phase=?3) AS linked
             FROM artifacts a WHERE a.space=?1 AND a.id=?2",
         )

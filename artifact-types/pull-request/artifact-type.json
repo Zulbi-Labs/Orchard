@@ -4,6 +4,14 @@
   "version": "1.6.0",
   "comparison": true,
   "title": "Pull request",
+  "service": "GitHub",
+  "supports": {
+    "family": "change_request",
+    "form": "pull_request",
+    "state": { "field": "state", "final": ["closed", "merged"], "again": "reopens" },
+    "basis": "base_revision",
+    "parts": ["checks", "reviewers", "votes", "discussion", "diff"]
+  },
   "icon": "pull_request",
   "description": "A pull request on github.com or on the GitHub of a company: its checks, reviews, conversations and what it builds on.",
   "command": ["node", "./main.mjs"],
@@ -63,15 +71,19 @@
     { "name": "labels", "title": "Labels", "type": "text" },
     { "name": "on_hold", "title": "A label puts it on hold", "type": "yes_no" },
     { "name": "held_by", "title": "On hold because of", "type": "text" },
-    { "name": "merge_methods", "title": "Allowed ways to merge", "type": "text" }
+    { "name": "merge_methods", "title": "Allowed ways to merge", "type": "text" },
+    { "name": "reopens", "title": "Reopenings", "type": "number" },
+    { "name": "base_revision", "title": "Target commit", "type": "text" }
   ],
   "entries": [
+    { "name": "request", "title": "Review request" },
     { "name": "description", "title": "Description" },
     { "name": "comment", "title": "Comment" },
     { "name": "review", "title": "Review" },
     { "name": "line_comment", "title": "Comment on a line" }
   ],
   "events": [
+    { "name": "requested", "says": "Someone asked for a review.", "when": { "entry": "request" }, "role": "review_requested", "suggests": "observe" },
     { "name": "merged", "says": "It was merged", "when": { "field": "state", "becomes": "merged" }, "suggests": "wake" },
     { "name": "closed", "says": "It was closed, and nothing was merged", "when": { "field": "state", "becomes": "closed" }, "suggests": "wake" },
     { "name": "reopened", "says": "It was opened again", "when": { "field": "state", "becomes": "open" }, "suggests": "batch" },
@@ -269,6 +281,7 @@
   },
   "moments": ["result_accepted"],
   "reaches": [
+    "Reads review requests and reopenings. Reads the diff only when asked.",
     "Reads pull requests on github.com, and on each other GitHub that you link one from.",
     "Changes a pull request there only for an action that was allowed.",
     "Opens a pull request in the repository of your project only when you tap that in Orchard.",

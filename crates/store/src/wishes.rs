@@ -683,7 +683,7 @@ async fn rule(tx: &mut SqliteConnection, space: &str, project: &str) -> Result<O
             bound: bound.into(),
         },
         says: row.try_get("says")?,
-        digest: row.try_get("digest")?,
+        digest: crate::overrides::grant_digest(&row)?,
         by: row.try_get("set_by")?,
         at: row.try_get("set_at")?,
     }))

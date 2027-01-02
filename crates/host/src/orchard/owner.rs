@@ -1498,6 +1498,10 @@ impl OwnerDesk for Orchard {
         Ok(would)
     }
 
+    async fn artifact_diff(&self, artifact: &str, link: &str, reading: i64) -> Reply<ArtifactDiff> {
+        self.review_diff(artifact, link, reading).await
+    }
+
     async fn artifact(&self, artifact: &str) -> Reply<Artifact> {
         self.show_artifact(&self.all_kinds().await?, artifact).await
     }

@@ -136,6 +136,7 @@ export const read = {
   find: (text: string) => `${artifacts}/find?text=${encodeURIComponent(text)}` as Read<T.Found>,
   /** What the owner's rules do by themselves at one that an artifact type found, once it is linked to this task. Can take a minute too. */
   would: (taskId: T.Id, { kindId, theirs, place }: Pick<T.FoundArtifact, "kindId" | "theirs" | "place">) => `${artifacts}/would?${new URLSearchParams({ task: taskId, kind: kindId, theirs, ...(place !== undefined && { place }) })}` as Read<T.WouldAct>,
+  artifactDiff: (id: T.Id, link: string, reading: number) => `${artifact(id)}/diff?link=${encodeURIComponent(link)}&reading=${reading}` as Read<T.ArtifactDiff>,
   mergeReview: (id: T.Id) => `${artifact(id)}/review-merge` as Read<T.MergeReview>,
   artifact: (id: T.Id) => artifact(id) as Read<T.Artifact>,
   /** Who may trigger which action in a project. */

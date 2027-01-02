@@ -1,0 +1,27 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/ticket",
+    "version": "1.0.0",
+    "title": "Jira issue",
+    "description": "Recorded reading for Jira issue.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the reference.","example":"ticket:17","starts":["ticket:"]}],
+    "fields": [
+      {"name":"state","type":"choice","title":"State","values":["new","indeterminate","done"]},
+      {"name":"status","type":"text","title":"Status"}
+    ],
+    "reaches": ["Reads the selected artifact."],
+    "supports": {"family":"work_item","form":"ticket","state":{"field":"state","final":["done"]}}
+  },
+  "answers": [
+    {
+      "id": "7171",
+      "reading": {
+        "title": "CAFE-1 · add the winter menu",
+        "version": "6100a413166d2ed997da8d545e3125f05fecf0b0f4b77f3cd378fe016127dffe",
+        "fields": {"state":"done","status":"Closed"}
+      }
+    }
+  ]
+}

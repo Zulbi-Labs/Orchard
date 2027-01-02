@@ -588,7 +588,9 @@ async fn _05_a_crash_while_a_reading_is_kept_leaves_all_or_nothing() -> Result<(
     let desk = Desk::open().await?;
     let other = Host::open(&desk.dir.path().join("orchard.db")).await?;
     let kind = letters("files");
-    let new = signed().remark("r1", "sam", "Softer").look();
+    let mut new = signed().remark("r1", "sam", "Softer").look();
+    new.details = Some(r#"{"parts":{"votes":{"status":"unknown"}}}"#.into());
+    new.signed[0].recipient = Some(r#"{"type":"team","id":"catalog"}"#.into());
     let (mut cuts, mut pauses) = (0, 0);
     for one in 0..200 {
         let phase = format!("p{one}");
@@ -602,6 +604,10 @@ async fn _05_a_crash_while_a_reading_is_kept_leaves_all_or_nothing() -> Result<(
         let next = other.begin_look("home", &ids.artifact, 3).await?.unwrap();
         let there = other.artifact("home", &ids.artifact).await?.unwrap();
         let whole = there.artifact.reading == 2;
+        assert_eq!(there.artifact.details.is_some(), whole);
+        if whole {
+            assert_eq!(there.entries[0].recipient, new.signed[0].recipient);
+        }
         let news = if whole { 2 } else { 0 };
         assert_eq!((there.news.len(), there.entries.len()), (news, news / 2));
         other
@@ -2220,5 +2226,556 @@ async fn a_task_that_is_taken_up_again_does_not_hear_of_the_change_of_another() 
     };
     done(desk.take_up(tap("home"), &other, shown).await?);
     assert_eq!(desk.queues("read").await?, (0, 0));
+    Ok(())
+}
+
+#[tokio::test]
+async fn review_evidence_changes_the_reading_but_never_rewrites_news() -> Result<()> {
+    let desk = Desk::open().await?;
+    let (_, ids) = desk.working("write").await?;
+    let file = desk.dir.path().join("orchard.db");
+    let raw = sqlx::SqlitePool::connect(&format!("sqlite://{}", file.display())).await?;
+    sqlx::raw_sql(
+        "DROP VIEW visible_artifact_news;
+        DROP VIEW visible_artifact_entries;
+        ALTER TABLE artifacts DROP COLUMN review_account_since;
+        ALTER TABLE artifacts DROP COLUMN review_entries;
+        ALTER TABLE artifacts DROP COLUMN review_since;
+        ALTER TABLE artifacts DROP COLUMN access_denied;
+        ALTER TABLE artifacts DROP COLUMN details;
+        ALTER TABLE artifact_entries DROP COLUMN recipient;
+        ALTER TABLE artifact_news DROP COLUMN recipient;
+        ALTER TABLE artifact_actions DROP COLUMN permission;
+        ALTER TABLE kind_overrides DROP COLUMN grants_rest;
+        ALTER TABLE action_rules DROP COLUMN grants_rest;
+        PRAGMA user_version=117",
+    )
+    .execute(&raw)
+    .await?;
+    let host = Host::open(&file).await?;
+    let upgraded: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&raw)
+        .await?;
+    assert_eq!(upgraded, orchard_store::VERSION);
+    let id = &ids.artifact;
+    assert!(
+        host.artifact("home", id)
+            .await?
+            .unwrap()
+            .artifact
+            .details
+            .is_none()
+    );
+    let mut new = first().remark("r1", "writer", "Please review").look();
+    let recipient = r#"{"type":"person","id":"reader"}"#;
+    new.signed[0].recipient = Some(recipient.into());
+    for (now, number, news) in [(2, 2, 1), (3, 3, 0), (4, 3, 0), (5, 4, 0)] {
+        if now == 3 {
+            new.details = Some(r#"{"parts":{"checks":{"status":"unknown"}}}"#.into());
+        }
+        if now == 5 {
+            new.signed[0].recipient = None;
+        }
+        let look = host.begin_look("home", id, now).await?.unwrap();
+        let kept = host
+            .keep_look(
+                "home",
+                id,
+                look,
+                &letters("files"),
+                Seen::Reading(&new),
+                now,
+            )
+            .await?;
+        assert_eq!(
+            kept,
+            Kept::Kept {
+                reading: number,
+                news
+            }
+        );
+        let there = host.artifact("home", id).await?.unwrap();
+        assert_eq!(there.artifact.details, new.details);
+        assert_eq!(there.entries[0].recipient, new.signed[0].recipient);
+        assert_eq!(
+            there.news[0].entry.as_ref().unwrap().recipient.as_deref(),
+            Some(recipient)
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn review_entries_follow_the_window_and_never_cross_access_changes() -> Result<()> {
+    for (review, next_review, denied, switched, earlier) in [
+        (true, true, false, false, true),
+        (true, true, true, false, false),
+        (true, true, false, true, false),
+        (true, true, true, true, false),
+        (true, false, true, true, false),
+        (true, false, false, true, false),
+        (false, false, false, true, true),
+    ] {
+        let desk = Desk::open().await?;
+        let (_, ids) = desk.working("write").await?;
+        let id = &ids.artifact;
+        let mut files = letters("files");
+        files.review = review;
+        let mut both = first()
+            .remark("old", "reader", "Private note")
+            .remark("latest", "reader", "Still here")
+            .look();
+        both.acts_as = Some("a  b".into());
+        both.reading.more = true;
+        outside::see_as(&desk, ("home", id), 2, &files, &both).await?;
+        let saved = desk.artifact("home", id).await?.unwrap();
+        let private = |one: &orchard_store::WholeArtifact| {
+            one.news
+                .iter()
+                .any(|one| one.entry.as_ref().is_some_and(|entry| entry.id == "old"))
+        };
+        assert!(private(&saved));
+        if denied {
+            for (now, answer) in [
+                (3, Seen::Denied("Private", None)),
+                (4, Seen::Unknown("Offline", None)),
+            ] {
+                let look = desk.begin_look("home", id, now).await?.unwrap();
+                desk.keep_look("home", id, look, &files, answer, now)
+                    .await?;
+                let hidden = desk.artifact("home", id).await?.unwrap();
+                assert!(
+                    hidden.entries.is_empty()
+                        && hidden.news.is_empty()
+                        && hidden.review_entries.is_none()
+                );
+            }
+        }
+        files.review = next_review;
+        if review != next_review {
+            files.digest = "previous files".into();
+        }
+        both.reading.entries.remove(0);
+        both.signed.remove(0);
+        if switched {
+            both.acts_as = Some("a b".into());
+        }
+        for now in [5, 6] {
+            outside::see_as(&desk, ("home", id), now, &files, &both).await?;
+            let shown = desk.artifact("home", id).await?.unwrap();
+            assert_eq!(shown.artifact.reading, saved.artifact.reading + 1);
+            assert_eq!(
+                shown.review_entries,
+                review.then(|| vec!["latest".to_owned()])
+            );
+            assert!(shown.entries.iter().any(|entry| entry.id == "latest"));
+            assert_eq!(shown.entries.iter().any(|entry| entry.id == "old"), earlier);
+            assert_eq!(private(&shown), earlier);
+            assert_eq!(shown.artifact.unseen, shown.news.len() as i64);
+            let visible = desk.news_for_owner("home").await?;
+            assert!(visible.iter().all(|one| one.many <= shown.artifact.unseen));
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_shorter_window_cannot_reveal_a_denied_discussion() -> Result<()> {
+    let desk = Desk::open().await?;
+    let (_, ids) = desk.working("write").await?;
+    let id = &ids.artifact;
+    let mut files = letters("files");
+    files.review = true;
+    let mut note = first().remark("note", "writer", "Check the total").look();
+    note.details =
+        Some(r#"{"parts":{"discussion":{"status":"complete","items":[{"entry":"note"}]}}}"#.into());
+    outside::see_as(&desk, ("home", id), 2, &files, &note).await?;
+    let seq = desk.artifact("home", id).await?.unwrap().news[0].id;
+    let mut blocked = note.clone();
+    blocked.reading.more = true;
+    blocked.reading.entries.clear();
+    blocked.signed.clear();
+    blocked.details = Some(r#"{"parts":{"discussion":{"status":"denied"}}}"#.into());
+    for now in [3, 4] {
+        outside::see_as(&desk, ("home", id), now, &files, &blocked).await?;
+        let shown = desk.artifact("home", id).await?.unwrap();
+        assert!(shown.entries.is_empty());
+        assert_eq!(shown.news.len(), 1);
+        assert_eq!(shown.news[0].event, GAP);
+    }
+    outside::see_as(&desk, ("home", id), 5, &files, &note).await?;
+    assert!(
+        desk.artifact("home", id)
+            .await?
+            .unwrap()
+            .news
+            .iter()
+            .any(|n| n.id == seq)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn review_waits_and_workers_use_only_visible_news() -> Result<()> {
+    for (stage, recovered, discussion) in [
+        ("waiting", "same", "source"),
+        ("ready", "same", "source"),
+        ("started", "same", "source"),
+        ("leased", "same", "source"),
+        ("ready", "account", "source"),
+        ("ready", "author", "source"),
+        ("ready", "edited", "source"),
+        ("ready", "missing", "source"),
+        ("ready", "same", "ordinary"),
+        ("leased", "same", "ordinary"),
+        ("ready", "edited", "ordinary"),
+        ("waiting", "same", "comparison"),
+        ("ready", "same", "comparison"),
+        ("leased", "same", "comparison"),
+        ("ready", "edited", "comparison"),
+    ] {
+        let desk = Desk::open().await?;
+        let (worker, ids) = desk.working("write").await?;
+        let id = &ids.artifact;
+        let mut files = letters("files");
+        files.review = true;
+        let mut note = first().remark("note", "writer", "Check the total").look();
+        if discussion != "source" {
+            note.details = Some(
+                r#"{"parts":{"discussion":{"status":"complete","items":[{"entry":"note"}]}}}"#
+                    .into(),
+            );
+        }
+        note.acts_as = Some("a  b".into());
+        assert_eq!(
+            desk.wait(&worker, (&ids, 1), &["remarked"], 1).await?,
+            Waiting::Began
+        );
+        outside::see_as(&desk, ("home", id), 2, &files, &note).await?;
+        let seq = desk.artifact("home", id).await?.unwrap().news[0].id;
+        done(
+            desk.handle_news(tap("home"), &ids.link, &[seq], true)
+                .await?,
+        );
+        assert!(desk.ends_at("write").await?.is_some());
+        if stage != "waiting" {
+            assert_eq!(desk.end(MINUTE).await?, ["write"]);
+            assert_eq!(desk.to_continue("home").await?.len(), 1);
+        }
+        let next = if matches!(stage, "started" | "leased") {
+            Some(desk.go_on(&worker).await?.unwrap())
+        } else {
+            None
+        };
+        if stage == "leased" {
+            let batch = desk.lease(next.as_ref().unwrap(), CHATGPT).await?.unwrap();
+            assert_eq!(events(&batch), ["remarked"]);
+        }
+        if discussion != "source" {
+            if discussion == "comparison" {
+                let shown = desk.artifact("home", id).await?.unwrap().artifact;
+                done(
+                    desk.agree_to_kind(
+                        tap("home"),
+                        &shown.kind,
+                        &shown.digest,
+                        &BTreeMap::new(),
+                        None,
+                    )
+                    .await?,
+                );
+                let agreed = desk.kind_yeses("home").await?[0].at;
+                let link = &shown.links[0];
+                let denial = orchard_store::ComparisonDenial::Sections {
+                    names: &["discussion"],
+                    request_types: &[],
+                };
+                assert!(
+                    desk.withhold_comparison(
+                        "home",
+                        &shown,
+                        (&link.id, link.number),
+                        agreed,
+                        None,
+                        denial
+                    )
+                    .await?
+                );
+                let hidden = desk.artifact("home", id).await?.unwrap();
+                assert!(hidden.entries.is_empty() && hidden.news.iter().all(|n| n.id != seq));
+                assert_eq!(hidden.artifact.reading, shown.reading);
+            }
+            let mut blocked = note.clone();
+            blocked.reading.entries.clear();
+            blocked.signed.clear();
+            blocked.details = Some(r#"{"parts":{"discussion":{"status":"denied"}}}"#.into());
+            let before = desk.artifact("home", id).await?.unwrap().artifact.reading;
+            outside::see_as(&desk, ("home", id), MINUTE + 1, &files, &blocked).await?;
+            let shown = desk.artifact("home", id).await?.unwrap();
+            if discussion == "comparison" {
+                assert_eq!(shown.artifact.reading, before);
+            }
+            assert!(shown.entries.is_empty() && shown.news.iter().all(|n| n.id != seq));
+            assert_eq!(desk.queues("write").await?, (0, 0));
+            assert!(desk.to_continue("home").await?.is_empty());
+            if stage == "waiting" {
+                assert_eq!(desk.ends_at("write").await?, None);
+            }
+            if let Some(next) = &next {
+                assert!(desk.lease(next, CHATGPT).await?.unwrap().news.is_empty());
+            }
+            let look = desk.begin_look("home", id, MINUTE + 2).await?.unwrap();
+            desk.keep_look(
+                "home",
+                id,
+                look,
+                &files,
+                Seen::Unknown("Offline", None),
+                MINUTE + 2,
+            )
+            .await?;
+        } else {
+            let look = desk.begin_look("home", id, MINUTE + 1).await?.unwrap();
+            desk.keep_look(
+                "home",
+                id,
+                look,
+                &files,
+                Seen::Denied("Private", None),
+                MINUTE + 1,
+            )
+            .await?;
+        }
+        assert!(
+            desk.artifact("home", id)
+                .await?
+                .unwrap()
+                .news
+                .iter()
+                .all(|n| n.id != seq)
+        );
+        assert_eq!(desk.queues("write").await?, (0, 0));
+        assert!(desk.entries_there("home", id).await?.is_empty());
+        assert!(desk.to_continue("home").await?.is_empty());
+        if stage == "waiting" {
+            assert_eq!(desk.ends_at("write").await?, None);
+            assert!(desk.end(2 * MINUTE).await?.is_empty());
+        } else if stage == "ready" {
+            assert_eq!(
+                desk.go_on(&worker).await?,
+                Err(Refusal::Handoff(Blocked::AskOwner))
+            );
+            assert_eq!(
+                desk.handle_news(tap("home"), &ids.link, &[seq], false)
+                    .await?,
+                Tapped::Refused(Refusal::Outdated)
+            );
+        }
+        if let Some(next) = &next {
+            let hidden = desk.lease(next, CHATGPT).await?.unwrap();
+            assert!(hidden.news.is_empty());
+            assert_eq!(hidden.ids.len(), hidden.messages.len());
+        }
+        match recovered {
+            "account" => note.acts_as = Some("a b".into()),
+            "author" => note.signed[0].by_id = Some("another".into()),
+            "edited" => note.reading.entries[0].text = "Replaced".into(),
+            "missing" => {
+                note.reading.entries.clear();
+                note.signed.clear();
+            }
+            _ => {}
+        }
+        outside::see_as(&desk, ("home", id), 2 * MINUTE + 1, &files, &note).await?;
+        let shown = desk.artifact("home", id).await?.unwrap();
+        assert_eq!(shown.news.iter().any(|n| n.id == seq), recovered == "same");
+        if recovered != "same" {
+            assert!(desk.to_continue("home").await?.is_empty(), "{recovered}");
+            assert_eq!(desk.queues("write").await?.0, 0);
+            continue;
+        }
+        if stage == "waiting" {
+            assert_eq!(desk.end(3 * MINUTE).await?, ["write"]);
+        }
+        let next = match next {
+            Some(next) => next,
+            None => {
+                assert_eq!(desk.to_continue("home").await?.len(), 1);
+                desk.go_on(&worker).await?.unwrap()
+            }
+        };
+        let batch = desk.lease(&next, CHATGPT).await?.unwrap();
+        assert_eq!(events(&batch), ["remarked"]);
+        assert_eq!(batch.news[0].news.id, seq);
+        assert!(!batch.news[0].seen_before);
+        assert!(batch.ids.contains(&batch.news[0].id));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_a_current_comparison_can_withhold_the_saved_reading() -> Result<()> {
+    let desk = Desk::open().await?;
+    let (_, ids) = desk.working("write").await?;
+    let id = &ids.artifact;
+    let shown = desk.artifact("home", id).await?.unwrap().artifact;
+    done(
+        desk.agree_to_kind(
+            tap("home"),
+            &shown.kind,
+            &shown.digest,
+            &BTreeMap::new(),
+            None,
+        )
+        .await?,
+    );
+    let agreed = desk.kind_yeses("home").await?[0].at;
+    let link = &shown.links[0];
+    for (number, at, over) in [
+        (link.number + 1, agreed, None),
+        (link.number, agreed + 1, None),
+        (link.number, agreed, Some(1)),
+    ] {
+        assert!(
+            !desk
+                .withhold_comparison(
+                    "home",
+                    &shown,
+                    (&link.id, number),
+                    at,
+                    over,
+                    orchard_store::ComparisonDenial::Source
+                )
+                .await?
+        );
+    }
+    desk.see(&ids, 2, &first()).await?;
+    let current = desk.artifact("home", id).await?.unwrap().artifact;
+    assert_eq!(current.reading, shown.reading);
+    for (view, expected) in [(&shown, false), (&current, true)] {
+        assert_eq!(
+            desk.withhold_comparison(
+                "home",
+                view,
+                (&link.id, link.number),
+                agreed,
+                None,
+                orchard_store::ComparisonDenial::Source
+            )
+            .await?,
+            expected
+        );
+    }
+    let hidden = desk.artifact("home", id).await?.unwrap().artifact;
+    assert!(hidden.access_denied);
+    assert!(
+        hidden.why_since.is_some(),
+        "the saved reading must be unreadable to rules"
+    );
+    assert_eq!(hidden.asked_at, current.asked_at);
+    assert_eq!(hidden.read_at, current.read_at);
+    assert_eq!(hidden.reading, current.reading);
+    Ok(())
+}
+
+#[tokio::test]
+async fn allowing_files_never_rebinds_an_unseen_override() -> Result<()> {
+    let desk = Desk::open().await?;
+    let files = BTreeMap::new();
+    done(
+        desk.set_override(tap("home"), "letter", Some("{}"), "before", 0, 1)
+            .await?,
+    );
+    for shown in [None, Some(2)] {
+        assert_eq!(
+            desk.agree_to_kind(tap("home"), "letter", "after", &files, shown)
+                .await?,
+            Tapped::Refused(Refusal::Outdated)
+        );
+        assert!(desk.kind_yeses("home").await?.is_empty());
+        assert_eq!(desk.overrides("home").await?[0].files, "before");
+    }
+    done(
+        desk.agree_to_kind(tap("home"), "letter", "after", &files, Some(1))
+            .await?,
+    );
+    assert_eq!(desk.overrides("home").await?[0].files, "after");
+    Ok(())
+}
+
+#[tokio::test]
+async fn adopting_review_keeps_unseen_comments_and_their_delivery() -> Result<()> {
+    for sent in [false, true] {
+        for account in ["login", "example.org/user-7"] {
+            for (window, denied) in [
+                ("same", false),
+                ("partial", false),
+                ("missing", false),
+                ("same", true),
+                ("edited", true),
+                ("missing", true),
+            ] {
+                let desk = Desk::open().await?;
+                let (worker, ids) = desk.working("write").await?;
+                let id = &ids.artifact;
+                let mut files = letters("files");
+                let mut note = first().remark("note", "writer", "Check the total").look();
+                note.acts_as = Some("login".into());
+                if sent {
+                    assert_eq!(
+                        desk.wait(&worker, (&ids, 1), &["remarked"], 1).await?,
+                        Waiting::Began
+                    );
+                }
+                outside::see_as(&desk, ("home", id), 2, &files, &note).await?;
+                let seq = desk.artifact("home", id).await?.unwrap().news[0].id;
+                if sent {
+                    done(
+                        desk.handle_news(tap("home"), &ids.link, &[seq], true)
+                            .await?,
+                    );
+                    assert_eq!(desk.end(MINUTE).await?, ["write"]);
+                }
+                let queues = desk.queues("write").await?;
+                files.review = true;
+                files.digest = "new files".into();
+                if denied {
+                    let now = MINUTE + 1;
+                    let look = desk.begin_look("home", id, now).await?.unwrap();
+                    desk.keep_look("home", id, look, &files, Seen::Denied("Private", None), now)
+                        .await?;
+                    let hidden = desk.artifact("home", id).await?.unwrap();
+                    assert!(hidden.entries.is_empty() && hidden.news.is_empty());
+                    assert_eq!(desk.queues("write").await?, (0, 0));
+                    assert!(desk.news_for_owner("home").await?.is_empty());
+                    assert!(desk.to_continue("home").await?.is_empty());
+                }
+                note.acts_as = Some(account.into());
+                if window == "edited" {
+                    note.reading.entries[0].text = "Replaced".into();
+                } else if window != "same" {
+                    note.reading.entries.clear();
+                    note.signed.clear();
+                    note.reading.more = window == "partial";
+                }
+                for now in [2 * MINUTE, 3 * MINUTE] {
+                    outside::see_as(&desk, ("home", id), now, &files, &note).await?;
+                    let shown = desk.artifact("home", id).await?.unwrap();
+                    if denied && window != "same" {
+                        assert!(!shown.news.iter().any(|n| n.id == seq));
+                        assert_eq!(desk.queues("write").await?, (0, 0));
+                        assert!(desk.news_for_owner("home").await?.is_empty());
+                        assert!(desk.to_continue("home").await?.is_empty());
+                        continue;
+                    }
+                    assert!(shown.news.iter().any(|n| n.id == seq));
+                    assert_eq!(shown.artifact.unseen, 1);
+                    assert_eq!(desk.queues("write").await?, queues);
+                    assert_eq!(desk.news_for_owner("home").await?.len(), usize::from(!sent));
+                    assert_eq!(desk.to_continue("home").await?.len(), usize::from(sent));
+                }
+            }
+        }
+    }
     Ok(())
 }

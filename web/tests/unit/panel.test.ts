@@ -32,9 +32,10 @@ test("a strange message is refused before anything reads it", () => {
 });
 
 const artifact = {
+  reviewFiles: "secret-files", details: '{"parts":{"targets":{"status":"complete","items":[{"id":"secret-target"}]}}}',
   id: "a-secret", title: "Menu", link: "https://a.example/1", version: "v7", state: "known", taskId: "t-secret",
   fields: [{ name: "percent", title: "New", type: "number", value: 10 }, { name: "owner", title: "Owner", type: "text" }, { name: "page", title: "Page", type: "link", value: "https://a.example/page" }, { name: "ways", title: "Ways", type: "text", value: "b" }],
-  entries: [{ id: "c1", sort: "Comment", text: "See https://evil.example/x", link: "https://a.example/c1", edited: false, ours: false }],
+  entries: [{ id: "c1", recipient: '{"type":"team","id":"secret-team"}', sort: "Comment", text: "See https://evil.example/x", link: "https://a.example/c1", edited: false, ours: false }],
   news: Array.from({ length: 30 }, (_, i) => ({ event: "changed", says: `${i}`, at: "2026-12-25T09:00:00Z" })),
   actions: [{ id: "d1", action: "set", input: [{ name: "percent", value: 25 }], state: "asks", why: "Quiet." }, { id: "d2", action: "set", input: [], state: "did", by: "lead" }],
   can: [{ name: "set", from: { "starts.way": "place", who: "place" }, fixed: [{ name: "reason", title: "Reason", value: "a-secret-reason" }], starts: [{ name: "way", value: "slowly" }], input: [

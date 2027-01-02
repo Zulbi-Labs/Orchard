@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { together } from "../api/host.ts";
 import { NEW_TASK } from "../api/kept.ts";
@@ -37,6 +37,8 @@ import { Address, LinkOutside, OpenLink, OpenOutside } from "./OpenLink.tsx";
 import { ReviewMerge } from "./ReviewMerge.tsx";
 import { Panel, type Asks } from "./Panel.tsx";
 import { activeBot, mergeHelps, nextIsWrong, parsePrData, prNextStep, prState, prWrong, flagSummary, saidOfFlag } from "./pullRequestView.ts";
+import { decoded, postingAs, type Part as ReviewPart } from "../ui/review.ts";
+import { ArtifactReview, Revision, useComparison } from "./ArtifactReview.tsx";
 import { ChecksList, PrBadge, ReviewersList } from "./PullState.tsx";
 import { reopenPanel } from "./OnTask.tsx";
 import { RestingRules } from "./RulesRest.tsx";
@@ -135,7 +137,12 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
   const mine = task.artifacts.find((one) => one.artifact.id === artifact.id);
   const lead = useRead(paths.read.projects).value?.find((one) => one.id === task.projectId)?.lead;
   const newest = useSeen(artifact);
-  const lookAgain = () => void look.send<Artifact, LookAgain>(`${paths.artifact(artifact.id)}/look`, {}, { say: "Orchard looked again", shows: paths.read.artifact(artifact.id) });
+  const lookAgain = () => void look.send<Artifact, LookAgain>(`${paths.artifact(artifact.id)}/look`, {}, {
+    say: "Orchard looked again", shows: paths.read.artifact(artifact.id),
+    done: (fresh) => {
+      if (here && fresh.reading === artifact.reading && fresh.links.some(({ id }) => id === here.id)) host.retryOutdatedDiff(fresh, here.id);
+    },
+  });
   const holding = useChange("artifact");
   const { hold } = artifact;
   // This only takes away, so nothing on screen has to be right for it.
@@ -161,6 +168,15 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
     },
   };
   // A pull request and a flag say in one line where they stand. What that line, the checks and the reviewers say stands nowhere else but in Details.
+  const support = kind?.agreedAt && artifact.reviewFiles === kind.shown && artifact.state !== "gone" ? kind.supports : undefined;
+  const { loaded: diff } = useComparison(artifact, support, here?.id);
+  const comparison = decoded<ReviewPart>(diff.value?.part);
+  const denied = comparison?.source === true;
+  useLayoutEffect(() => {
+    if (denied) host.withholdReview(artifact);
+    else if (comparison?.withheld?.length) host.withholdReview(artifact, comparison.withheld);
+  }, [diff.value, host, artifact.id, artifact.reading]);
+  const account = postingAs(artifact);
   const pull = artifact.kindId === "orchard/pull-request" ? parsePrData(artifact.data, artifact.dataLinks) : undefined;
   const state = pull && prState(artifact);
   const isFlag = artifact.kindId === "orchard/flag-file";
@@ -221,6 +237,7 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
       })}
     </ul>
   );
+  if (denied) return <p role="status">Access denied</p>;
   const name = <Inert text={title} />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 font-sans text-base" id="artifact" tabIndex={-1} ref={box}>
@@ -235,6 +252,7 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
             <h2 className="text-lg font-semibold wrap-anywhere">{name}</h2>
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
               <Inert text={artifact.kind} />
+              {support && kind?.service && <Inert text={kind.service} />}
               {artifact.place && !artifact.title.includes(artifact.place) && <span className="min-w-0"><Where text={artifact.place} /></span>}
               {artifact.readAt && <span>read <When at={artifact.readAt} /></span>}
             </p>
@@ -305,8 +323,10 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
           </div>
         )}
 
-        {pull && pull.checks.length > 0 && <ChecksList checks={pull.checks} pull={verifiedAddress(artifact)} />}
-        {pull && (pull.reviews.length > 0 || pull.awaited.length > 0) && <ReviewersList data={pull} pull={verifiedAddress(artifact)} />}
+        {support &&
+          <ArtifactReview artifact={artifact} support={support} link={here?.id} retry={lookAgain} stateShown={Boolean(state || first.some((one) => one.name === support.state))} />}
+        {!kind?.supports && pull && pull.checks.length > 0 && <ChecksList checks={pull.checks} pull={verifiedAddress(artifact)} />}
+        {!kind?.supports && pull && (pull.reviews.length > 0 || pull.awaited.length > 0) && <ReviewersList data={pull} pull={verifiedAddress(artifact)} />}
 
         {kind?.contains && <ContainsIt of={artifact} taskId={task.id} />}
 
@@ -375,7 +395,7 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
           <Happened open={activityOpen} setOpen={setActivityOpen} artifact={artifact} kind={kind} newest={newest} of={of} again={again} lines={lines} />
         </div>
 
-        {artifact.entries.length > 0 && (
+        {!support?.parts.includes("discussion") && artifact.entries.length > 0 && (
           <div className="py-1.5">
             <More title={<>{kind?.entries.length === 1 ? <Inert text={kind.entries[0]!.title} /> : "Comments"} <span className="font-normal text-muted-foreground">({artifact.entries.length}{artifact.more && " of more"})</span></>}>{() => (
               <ul className="grid w-full list-none gap-3">{artifact.entries.map((one) => <li key={one.id}><Entry entry={one} outside /></li>)}</ul>
@@ -400,12 +420,12 @@ function Shown({ artifact, kind, task, open, opening }: { artifact: Artifact; ki
             <div className="grid w-full grid-cols-[minmax(0,1fr)] gap-3">
               <Facts rows={[
                 ["Type", kind ? <a key="k" className="text-primary" href={href(["artifact-types", kind.id])}><Inert text={artifact.kind} /></a> : <Inert key="k" text={artifact.kind} />],
-                ...(artifact.version ? [["Version", <code key="v">{versionSaid(artifact.version)}</code>] as [string, ReactNode]] : []),
+                ...(artifact.version ? [["Version", support ? <Revision key="v" value={artifact.version} /> : <code key="v">{versionSaid(artifact.version)}</code>] as [string, ReactNode]] : []),
                 ...(artifact.place ? [["Where", <span key="p" className="wrap-anywhere"><Inert text={artifact.place} /></span>] as [string, ReactNode]] : []),
-                ...(artifact.actsAs ? [["Acts as", <Inert key="a" text={artifact.actsAs} />] as [string, ReactNode]] : []),
+                ...(account ? [["Acts as", <Inert key="a" text={account} />] as [string, ReactNode]] : []),
                 ...(artifact.readAt ? [["Last read", <When key="r" at={artifact.readAt} />] as [string, ReactNode]] : []),
               ]} />
-              {state && <Fields of={fields} />}
+              {state && <Fields of={fields} basis={support?.basis} />}
               <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-2.5 text-sm">
                 <Button variant="link" className="h-auto p-0" onClick={beginTask}>Begin another task about this</Button>
               </div>
@@ -484,7 +504,7 @@ function Moved({ artifact, place, was }: { artifact: Artifact; place: string; wa
 const FACTS = 6;
 
 /** What Orchard knows, in a quiet two-column table. A panel can add to it and never hide it. */
-function Fields({ of }: { of: ArtifactField[] }) {
+function Fields({ of, basis }: { of: ArtifactField[]; basis?: string | undefined }) {
   const sorted = orderedFields(of);
   const [all, setAll] = useState(sorted.length <= FACTS + 2);
   const shown = all ? sorted : sorted.slice(0, FACTS);
@@ -494,7 +514,7 @@ function Fields({ of }: { of: ArtifactField[] }) {
         {shown.map((field) => (
           <div key={field.name} className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-0.5 py-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
             <dt className="font-normal text-muted-foreground"><Inert text={field.title} /></dt>
-            <dd className="min-w-0 font-medium text-foreground"><FieldValue field={field} /></dd>
+            <dd className="min-w-0 font-medium text-foreground">{field.name === basis && typeof field.value === "string" ? <Revision value={field.value} /> : <FieldValue field={field} />}</dd>
           </div>
         ))}
       </dl>

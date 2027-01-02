@@ -34,6 +34,9 @@ use crate::{
     program::{Call, Log, Problem, Why, inert},
 };
 
+mod review;
+pub use review::{State, Supports};
+
 const FILE: &str = "artifact-type.json";
 const OLD: &str = "kind.json";
 const PANEL: &str = "panel.html";
@@ -118,6 +121,8 @@ impl Moment {
 
 #[derive(Clone, Debug)]
 pub struct Kind {
+    pub service: Option<String>,
+    pub supports: Option<Supports>,
     pub name: String,
     pub version: String,
     pub title: String,
@@ -226,6 +231,9 @@ pub struct Follow {
 /// One artifact of a look.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ToLook {
+    /// Keep the source account exact even if the artifact type no longer advertises reviews.
+    pub exact_account: bool,
+    pub diff: Option<String>,
     pub id: String,
     /// Only for an artifact type with settings, and then all of them.
     pub settings: Values,
@@ -251,6 +259,7 @@ pub struct PlaceOfKind {
 
 #[derive(Clone, Debug)]
 pub struct KindEvent {
+    pub role: Option<String>,
     pub event: Event,
     pub says: String,
     pub suggests: How,
@@ -310,6 +319,7 @@ pub enum Seen {
     /// Nobody could read it. That says nothing about it. It can name a time before which nobody
     /// should ask again.
     Unknown(String, Option<String>),
+    Denied(String, Option<String>),
     Gone(String),
 }
 
@@ -397,6 +407,10 @@ pub struct Proposed {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct KindFile {
+    #[serde(default, deserialize_with = "crate::not_null")]
+    service: Option<String>,
+    #[serde(default, deserialize_with = "crate::an_object")]
+    supports: Option<Supports>,
     format: u32,
     name: String,
     version: String,
@@ -527,6 +541,8 @@ struct EntryFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EventFile {
+    #[serde(default, deserialize_with = "crate::not_null")]
+    role: Option<String>,
     name: String,
     says: String,
     when: WhenFile,
@@ -604,6 +620,8 @@ struct ShareFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SetFile {
+    #[serde(default, deserialize_with = "crate::not_null")]
+    stage: Option<String>,
     action: String,
     input: String,
 }
@@ -821,6 +839,15 @@ impl Kind {
                 value_titles: one.value_titles,
             });
         }
+        if let Some(service) = &file.service {
+            check_line("service", service, 30)?;
+            ensure(!service.to_ascii_lowercase().contains("orchard"), || {
+                "service cannot contain Orchard".into()
+            })?;
+        }
+        if let Some(supports) = &file.supports {
+            supports.check(&fields)?;
+        }
         count("entries", file.entries.len(), 0, 16)?;
         check_names("entries", file.entries.iter().map(|one| &one.name))?;
         for one in &file.entries {
@@ -880,6 +907,12 @@ impl Kind {
              the last moment"
                 .into()
         })?;
+        ensure(
+            file.share
+                .as_ref()
+                .is_none_or(|share| share.set.stage.is_none()),
+            || "share.set.stage is reserved".into(),
+        )?;
         if file.comparison {
             ensure(
                 file.name == "orchard/pull-request"
@@ -941,6 +974,8 @@ impl Kind {
             "moments has one twice".into()
         })?;
         Ok(Self {
+            service: file.service,
+            supports: file.supports,
             name: file.name,
             version: file.version,
             title: file.title,
@@ -1115,6 +1150,9 @@ impl Kind {
             if let Some((from, until)) = one.logs {
                 let (from, until) = (moment(from), moment(until));
                 asked["logs"] = json!({"from": from, "until": until, "most": MOST_LOGS});
+            }
+            if let Some(version) = &one.diff {
+                asked["diff"] = json!(version);
             }
             if one.why_failed {
                 asked["whyFailed"] = json!(true);
@@ -1535,6 +1573,12 @@ impl Kind {
     }
 
     fn seen(&self, asked: &ToLook, mut line: Line) -> Result<Seen, String> {
+        let denied = self.supports.is_some()
+            && line.contains_key("unknown")
+            && line.get("denied") == Some(&Json::Bool(true));
+        if denied {
+            line.remove("denied");
+        }
         let not_before = match line.contains_key("unknown") {
             true => line.remove("notBefore").as_ref().map(time_of).transpose()?,
             false => None,
@@ -1545,6 +1589,7 @@ impl Kind {
         };
         match &*answer {
             "reading" => Ok(Seen::Reading(Box::new(self.reading(asked, &body)?))),
+            "unknown" if denied => Ok(Seen::Denied(says(&body)?, not_before)),
             "unknown" => Ok(Seen::Unknown(says(&body)?, not_before)),
             "gone" => Ok(Seen::Gone(says(&body)?)),
             _ => Err(other(&answer)),
@@ -1552,7 +1597,8 @@ impl Kind {
     }
 
     fn reading(&self, asked: &ToLook, body: &Json) -> Result<Look, String> {
-        const KNOWN: [&str; 15] = [
+        const KNOWN: [&str; 16] = [
+            "details",
             "title",
             "link",
             "version",
@@ -1569,6 +1615,12 @@ impl Kind {
             "logs",
             "whyFailed",
         ];
+        if self.supports.is_some() {
+            ensure(
+                json!({"id":asked.id,"reading":body}).to_string().len() <= LARGEST_DATA,
+                || "answer exceeds 256 KiB".into(),
+            )?;
+        }
         let body = fields_of(body, &KNOWN)?;
         let version = line_of(body.get("version"), "version", 200)?;
         let given = body
@@ -1585,7 +1637,20 @@ impl Kind {
                 )
             })?;
             if !value.is_null() {
-                fields.insert(name.clone(), field_value(known, value)?);
+                if self.state_field() == Some(name)
+                    && value
+                        .as_str()
+                        .is_some_and(|v| !known.values.iter().any(|x| x == v))
+                {
+                    continue;
+                }
+                let exact = self.supports.as_ref().and_then(|s| s.basis.as_ref()) == Some(name);
+                let field = if exact {
+                    Value::Text(line_of(Some(value), name, SAYS)?)
+                } else {
+                    field_value(known, value)?
+                };
+                fields.insert(name.clone(), field);
             }
         }
         let listed = body
@@ -1597,11 +1662,23 @@ impl Kind {
         })?;
         let (mut entries, mut signed) = (vec![], vec![]);
         let mut ids = BTreeSet::new();
+        let discussion_denied = body
+            .get("details")
+            .and_then(|d| d.pointer("/parts/discussion/status"))
+            .is_some_and(|s| s == "denied");
         for one in listed {
             let (entry, by) = self.entry(one)?;
             ensure(ids.insert(entry.id.clone()), || {
                 "two entries have the same ID".into()
             })?;
+            if discussion_denied
+                && !self.events.iter().any(|event| {
+                    event.role.is_some()
+                        && matches!(&event.event.when, When::Entry(sort) if sort == &entry.sort)
+                })
+            {
+                continue;
+            }
             entries.push(entry);
             signed.push(by);
         }
@@ -1617,13 +1694,20 @@ impl Kind {
         })?;
         let acts_as = body
             .get("actsAs")
-            .map(|name| prose(name, "actsAs", NAME))
+            .map(|name| {
+                if self.supports.is_some() || asked.exact_account {
+                    line_of(Some(name), "actsAs", NAME)
+                } else {
+                    prose(name, "actsAs", NAME).map(|text| one_line(&text))
+                }
+            })
             .transpose()?;
         let parts = body.get("parts");
         let parts = parts
             .map(|parts| self.parts(&asked.follow, parts))
             .transpose()?;
         let look = Look {
+            details: self.details(asked, &version, &fields, &ids, body.get("details"))?,
             title: one_line(&prose(
                 body.get("title").unwrap_or(&Json::Null),
                 "title",
@@ -1631,7 +1715,7 @@ impl Kind {
             )?),
             link: link_of(body.get("link"))?,
             place: self.place_of(body.get("place"))?,
-            acts_as: acts_as.map(|name| one_line(&name)),
+            acts_as,
             reading: Reading {
                 version,
                 source_at: body.get("changedAt").map(changed_at).transpose()?,
@@ -1955,7 +2039,7 @@ impl Kind {
         let one = fields_of(
             one,
             &[
-                "id", "type", "by", "text", "at", "link", "about", "where", "replyTo",
+                "id", "type", "by", "text", "at", "link", "about", "where", "replyTo", "for",
             ],
         )?;
         let sort = text_of(one.get("type"), "type")?;
@@ -1980,6 +2064,20 @@ impl Kind {
                 .transpose()?,
         };
         let signed = Signed {
+            recipient: one
+                .get("for")
+                .map(|value| {
+                    ensure(
+                        self.events.iter().any(|event| {
+                            event.role.is_some()
+                                && matches!(&event.event.when,When::Entry(name) if name == sort)
+                        }),
+                        || "for needs a review request".into(),
+                    )?;
+                    review::subject(value)?;
+                    Ok::<_, String>(value.to_string())
+                })
+                .transpose()?,
             by_id: by_id.map(|_| line_of(by_id, "by", 200)).transpose()?,
             by: name.map(|name| one_line(&name)),
             at: one.get("at").map(time_of).transpose()?,
@@ -2300,7 +2398,14 @@ fn event(
         }
         _ => return Err("when needs a field or an entry".into()),
     };
+    if let Some(role) = &file.role {
+        ensure(
+            role == "review_requested" && matches!(when, When::Entry(_)),
+            || "review_requested needs an entry event".into(),
+        )?;
+    }
     Ok(KindEvent {
+        role: file.role,
         event: Event {
             name: file.name,
             when,

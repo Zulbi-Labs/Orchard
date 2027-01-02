@@ -11,6 +11,7 @@ import { Inert } from "../text/Text.tsx";
 import { openRequest, requestNeedsYou, requestSaid } from "../ui/asked.ts";
 import { changesSaid, clean, fixedNow, fromWord, impossible, notSo, valueSaid, versionSaid, wrong } from "../ui/kinds.ts";
 import { Act, Facts, Field, More, Quote, When } from "../ui/parts.tsx";
+import { postingAs } from "../ui/review.ts";
 import { same, useShown } from "../ui/shown.ts";
 import { useChange, useDraft } from "../ui/use.ts";
 import { actsChanged, ActsThen } from "./ActsThen.tsx";
@@ -100,6 +101,7 @@ function ForTask({ artifact, draft }: { artifact: Artifact; draft: ArtifactActio
 
 function Asked({ artifact, kind, question, close, tell }: { artifact: Artifact; kind: Kind; question: Question; close: () => void; tell: (came: string) => void }) {
   const { action, from, againOf, answered } = question;
+  const account = postingAs(artifact);
   const draft = typeof from === "string" ? undefined : from;
   const key = keyOf(artifact, question);
   const [kept, keep] = useDraft<InputValue[]>(key);
@@ -138,7 +140,7 @@ function Asked({ artifact, kind, question, close, tell }: { artifact: Artifact; 
       {(action.seenByOthers || !action.canBeUndone) && <p className="text-sm">{action.seenByOthers && "Others see it. "}{!action.canBeUndone && <b className="font-semibold">It cannot be undone.</b>}</p>}
       <Facts rows={[
         ...(afterwards !== undefined ? [["Effect", <Inert key="a" text={afterwards} />] as [string, ReactNode]] : []),
-        ...(artifact.actsAs ? [["As", <Inert key="b" text={artifact.actsAs} />] as [string, ReactNode]] : []),
+        ...(account ? [["As", <Inert key="b" text={account} />] as [string, ReactNode]] : []),
         ...fixed.map(({ name, title, value, valueTitle }): [string, ReactNode] => [title, <span key={name} className="whitespace-pre-wrap wrap-anywhere"><Inert text={valueTitle ?? valueSaid(undefined, value)} /> <span className="text-sm text-muted-foreground">({fromWord(action.from[`with.${name}`], artifact.place)})</span></span>]),
       ]} />
       <More title="Details">{() => (
@@ -273,6 +275,7 @@ export function Draft({ draft, artifact, kind, action, ask, tell, primary = true
 function InlineDraft({ draft, artifact, kind, action, textField, entryField, tell, primary }: {
   draft: ArtifactAction; artifact: Artifact; kind: Kind; action: KindAction; textField: KindInput; entryField?: KindInput | undefined; tell: (came: string) => void; primary: boolean;
 }) {
+  const account = postingAs(artifact);
   const key = keyOf(artifact, { action, input: draft.input, from: draft });
   const [kept, keep] = useDraft<InputValue[]>(key);
   const input = kept ?? draft.input;
@@ -296,7 +299,7 @@ function InlineDraft({ draft, artifact, kind, action, textField, entryField, tel
         </h3>
         <p className="text-sm text-muted-foreground">
           {draft.why && <><WhyDraft draft={draft} artifact={artifact} /> · </>}<When at={draft.at} />
-          {artifact.actsAs && <> · goes out as <Inert text={artifact.actsAs} /></>}{action.seenByOthers && " · others see it"}
+          {account && <> · goes out as <Inert text={account} /></>}{action.seenByOthers && " · others see it"}
         </p>
       </div>
       {about && (

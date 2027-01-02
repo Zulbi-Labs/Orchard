@@ -1,0 +1,34 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/approval",
+    "version": "1.0.0",
+    "title": "Flag proposal",
+    "description": "Recorded reading for Flag proposal.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the reference.","example":"approval:17","starts":["approval:"]}],
+    "fields": [
+      {"name":"state","type":"choice","title":"State","values":["pending","scheduled","completed","failed"]},
+      {"name":"review","title":"Review","type":"choice","values":["pending","declined","approved"]}
+    ],
+    "reaches": ["Reads the selected artifact."],
+    "supports": {"family":"change_request","state":{"field":"state","final":["completed"]},"parts":["reviewers","votes"]}
+  },
+  "answers": [
+    {
+      "id": "sample-approval",
+      "reading": {
+        "title": "Flag proposal",
+        "version": "1",
+        "fields": {"state":"pending","review":"pending"},
+        "details": {
+          "parts": {
+            "votes": {"status":"complete","items":[{"vote":"approved","voter":"reader-5"}]},
+            "reviewers": {"status":"unknown"}
+          }
+        }
+      }
+    },
+    {"id":"sample-approval","gone":"The source confirmed deletion."}
+  ]
+}

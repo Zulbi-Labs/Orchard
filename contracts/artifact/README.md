@@ -885,3 +885,47 @@ Tests try every way out that we know, in Chrome and in Safari’s engine ([the l
 - The artifact type passes if every case fits, and if there is one for each of these: `find`, a reading, an `unknown`, each event, each moment, for each action a `did` and a `refused` for an older version, for `creates` a `did` and a `refused`, for `ends` both and a `did_it` with and without a deletion (a source without receipts can answer `unsure` after a deletion if the preceding step did it for that ID, version and operation, with no intervening file changes), and for one with `didIt` that question once after it happened, with `did`, and once without a trace of it, with `did_not` or `unsure`. With `contains` it also needs each of the three answers, `change.arrived` and `change.left`. With `measures` it needs `measured` once, and once a time of which it knows nothing, without it. With `logs` it needs a whole log, one that is not whole, and once a time of which it knows nothing, without it. With `checks` it needs `whyFailed` once.
 
 A yes from `check-artifact-type` says that Orchard and the artifact type understand each other. It does not say that the artifact type is harmless.
+
+## What an artifact type supports
+
+Format 1 optionally names the service (one line of up to 30 characters, excluding
+“Orchard”) and declares `supports`. See the [recorded proposal](readings/outside-git.json)
+and [pull request](readings/pull-request.json). Only the examples wrap a manifest,
+optional question and answers in one object.
+
+* `family` selects a view. A change request can have form `pull_request`, a work
+  item `ticket` or `incident`, and a configuration `feature_flag`. Conversations,
+  log sources, rollout plans, rollouts and custom types need no form.
+* `state.field` names a choice. Optional `final` lists terminal values and
+  `again` names a numeric count of verified reopenings. Use only the current
+  fields. Absent or unfamiliar means unknown.
+* A local entry event can have role `review_requested`. Give each request a
+  stable entry ID, a verified person or team in `for` if known and `about` only
+  for a known version. Pending reviewers use `subject` and `requested` independently.
+* `supports.parts` lists the sections of `reading.details.parts`. This is
+  independent of followed check runs in `reading.parts`. Complete and partial
+  carry items. Unsupported, denied and unknown carry none. An omitted section
+  is unknown. Only complete with no items proves absence. Targets have unique
+  local IDs. Discussion refers to entries in this answer.
+* Give `voterType` alongside `voter` when the source identifies a `person`,
+  `team` or `app`. Without it the page shows the ID alone. Only a matching
+  type and ID can join a vote to a request or a display name.
+* Mark a vote `counts: "yes"` only when the source identifies it as this
+  person’s eligible current position for the given version. Mark history and
+  ineligible votes `"no"`. Order proves nothing. On GitHub a current request
+  for changes still counts after a push and keeps its original revision.
+  An approval must be for the current head. A check on a test merge of the
+  reading’s current head and declared basis may give `testMerge: true` with
+  the actual test commit as its version.
+* If access to the whole source is refused, answer `unknown` with `denied: true`.
+  Orchard withholds the saved contents until an authorized reading. An outage
+  leaves the previous reading visible with its age. If only one section is
+  refused, give that section status `denied`. A comparison can also report
+  this refusal. It hides the saved section until an ordinary reading restores it.
+  A refused discussion also withholds its comments from pending delivery.
+* Only return a diff when `look.artifacts[].diff` asks for that exact version.
+  Optional `supports.basis` names a text field holding the exact comparison
+  revision. Without this declaration, the version alone identifies the comparison.
+  Keep `actsAs` stable and distinct across accounts. Budget the entire answer
+  within 256 KiB and report partial if cut.
+* Display data grants no rights. Stage input bindings remain reserved and refused.

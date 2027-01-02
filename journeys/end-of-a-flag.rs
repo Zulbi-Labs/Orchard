@@ -846,6 +846,7 @@ fn look(
         place: None,
         measured: None,
         logs: None,
+        details: None,
         why_failed: None,
     }
 }

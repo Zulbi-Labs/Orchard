@@ -14,9 +14,12 @@
     "text": "Why so slow?"
   },
   {
+    "about": "v1",
     "edited": false,
     "id": "r1",
     "ours": false,
+    "recipient": "{\"type\":\"team\",\"id\":\"catalog\"}",
+    "reviewRequested": true,
     "sort": "Remark",
     "text": "Why so slow?"
   }

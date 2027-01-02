@@ -141,6 +141,48 @@ pub struct Event {
 
 pub type Values = BTreeMap<String, Value>;
 
+pub fn check_state(
+    fields: &[Titled],
+    field: &str,
+    terminal: &[String],
+    again: Option<&str>,
+) -> Result<(), String> {
+    let named = |name: &str| fields.iter().find(|one| one.field.name == name);
+    let state = named(field)
+        .filter(|one| one.field.of == Type::Choice)
+        .ok_or("state must name a choice")?;
+    if terminal.iter().any(|value| !state.values.contains(value)) {
+        return Err("final must name values of the state choice".into());
+    }
+    if again.is_some_and(|name| named(name).is_none_or(|one| one.field.of != Type::Number)) {
+        return Err("again must name a number".into());
+    }
+    Ok(())
+}
+
+pub fn check_review<'a>(
+    again: Option<&Value>,
+    targets: impl Iterator<Item = &'a str>,
+    discussion: impl Iterator<Item = &'a str>,
+    entries: &BTreeSet<String>,
+) -> Result<(), String> {
+    if again.is_some_and(|v| !is_number(v, |n| n >= 0. && n.fract() == 0.)) {
+        return Err("again must be a nonnegative integer".into());
+    }
+    let mut ids = BTreeSet::new();
+    for id in targets {
+        if !ids.insert(id) {
+            return Err("two targets have the same ID".into());
+        }
+    }
+    for entry in discussion {
+        if !entries.contains(entry) {
+            return Err("discussion names a missing entry".into());
+        }
+    }
+    Ok(())
+}
+
 /// What a look said. A field that nobody knows now is not there.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
@@ -164,6 +206,8 @@ pub struct Entry {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
+    /// Validated display evidence as JSON, separate from rules and panel input.
+    pub details: Option<String>,
     pub title: String,
     pub link: Option<String>,
     /// Where it is, such as its repository, if its artifact type has places.
@@ -380,6 +424,8 @@ impl Look {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Signed {
+    /// Verified person or team as JSON. Never derived from text.
+    pub recipient: Option<String>,
     /// The account, as the source knows it. Without one nobody knows who wrote it.
     pub by_id: Option<String>,
     pub by: Option<String>,

@@ -66,6 +66,50 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+#[test]
+fn changed_deployment_reader_needs_a_fresh_approval() {
+    const ID: &str = "cafe/deployment";
+    let place = Place::new();
+    let types = place.data().join("artifact-types");
+    let folder = types.join("deployment");
+    copy(of_orchard("deployment").as_ref(), &folder);
+    for path in [&place.data(), &types] {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let file = folder.join("artifact-type.json");
+    let mut manifest: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert!(manifest.get("share").is_none() && manifest.get("actions").is_none());
+    manifest["name"] = json!(ID);
+    fs::write(file, manifest.to_string()).unwrap();
+    let host = Orchard::start(&place);
+    let shown = || {
+        host.get("/api/kinds")["attached"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|one| one["id"] == ID)
+            .unwrap()
+            .clone()
+    };
+    agree(&host, ID);
+    let before = shown();
+    assert!(before["agreedAt"].is_string());
+    let reader = folder.join("github.mjs");
+    let text = fs::read_to_string(&reader).unwrap();
+    fs::write(reader, format!("{text}\n")).unwrap();
+    let pending = shown();
+    assert_ne!(before["shown"], pending["shown"]);
+    assert!(pending.get("agreedAt").is_none());
+    assert_eq!(pending["changed"], json!(["github.mjs"]));
+    assert_eq!(pending["actions"], json!([]));
+    assert_eq!(pending["uses"], json!([]));
+    agree(&host, ID);
+    let after = shown();
+    assert!(after["agreedAt"].is_string());
+    assert_eq!(after["changed"], json!([]));
+    host.stop();
+}
+
 /// Orchard tells a program nothing of a stand-in. So this copy of the artifact type asks a file where it is,
 /// and has a name of its own beside the one that comes along.
 #[test]
@@ -80,6 +124,46 @@ fn a_pull_request_from_its_link_to_the_merge() {
     for folder in [&place.data(), &kinds] {
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
     }
+    let proposal = kinds.join("proposal");
+    fs::create_dir(&proposal).unwrap();
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contracts/artifact/readings");
+    for name in ["outside-git.json", "proposal.mjs"] {
+        fs::copy(cases.join(name), proposal.join(name)).unwrap();
+    }
+    let sample: Value =
+        serde_json::from_slice(&fs::read(proposal.join("outside-git.json")).unwrap()).unwrap();
+    let mut manifest = sample["manifest"].clone();
+    manifest["events"].as_array_mut().unwrap().push(json!({
+        "name":"commented","says":"Someone commented.","when":{"entry":"comment"},"suggests":"batch"
+    }));
+    fs::write(proposal.join("artifact-type.json"), manifest.to_string()).unwrap();
+    let counter = place.path("diff-reads");
+    let access = place.path("access");
+    fs::write(&access, "open").unwrap();
+    let program = proposal.join("proposal.mjs");
+    let script = fs::read_to_string(&program).unwrap().replace(
+        "const copy = structuredClone(reading);",
+        &format!(
+            r#"
+        if (item.diff) process.getBuiltinModule("node:fs").appendFileSync({}, "x");
+        const access = readFileSync({}, "utf8");
+        if (access === "source") {{ say({{ id, unknown: "Access refused.", denied: true }}); continue; }}
+        if (access === "denied") {{ say({{ id, unknown: "No access." }}); continue; }}
+        const copy = structuredClone(reading);
+        if (access === "patch" && item.diff) copy.details.parts.diff = {{ status: "denied" }};
+        if (access === "updated") copy.entries[0].text = "Labels only. Updated.";
+        if (access === "mixed") {{
+            copy.details.parts.discussion = {{ status: "denied" }};
+            copy.details.parts.targets = {{ status: "denied" }};
+            copy.entries = [];
+        }}
+        if (access === "different") copy.actsAs = "another";
+    "#,
+            json!(counter),
+            json!(access)
+        ),
+    );
+    fs::write(program, script).unwrap();
     let told = place.path("where-github-is");
     let rewrite = |file: &str, from: &str, to: &str| {
         let file = kinds.join("pull-request").join(file);
@@ -120,16 +204,48 @@ fn a_pull_request_from_its_link_to_the_merge() {
         answer
     };
 
-    agree(&host, KIND);
+    let pull_type = agree(&host, KIND);
+    let other = agree(&host, "sample/proposal");
+    assert_eq!(pull_type["supports"]["family"], "change_request");
+    assert_eq!(pull_type["supports"]["family"], other["supports"]["family"]);
     let both = [answers("find", 0), answers("life", 0)].concat();
     let url = "https://github.com/cafe/shop/pull/12";
     let artifact = while_github(both, &|| link(&host, KIND, url, &task));
     assert_eq!(artifact["title"], "New menu", "{artifact}");
     assert_eq!(artifact["link"], url);
     assert_eq!(*field(&artifact, "checks"), "waiting");
+    let details =
+        |one: &Value| serde_json::from_str::<Value>(one["details"].as_str().unwrap()).unwrap();
+    assert!(details(&artifact)["parts"]["checks"]["items"].is_array());
+    assert!(details(&artifact)["parts"].get("diff").is_none());
     let panel = &artifact["panel"]["address"];
     assert!(panel.is_string(), "{artifact}");
 
+    let unread = |status: u16| {
+        let outside = json!([{"method":"POST", "url":"https://api.github.com/graphql", "status":status, "body":{"message":"Unavailable"}}]);
+        while_github(serde_json::from_value(outside).unwrap(), &|| {
+            look(&host, &artifact)
+        })
+    };
+    let outage = unread(503);
+    assert_eq!(outage["details"], artifact["details"]);
+    place.sql("UPDATE artifacts SET place_before='old/private'");
+    assert_eq!(host.get(&at(&artifact, ""))["placeBefore"], "old/private");
+    for status in [401, 503, 403, 404] {
+        let denied = unread(status);
+        assert!(denied.get("details").is_none(), "{status}");
+        assert!(denied.get("panel").is_none());
+        assert!(denied.get("place").is_none());
+        assert!(denied.get("placeBefore").is_none());
+        assert!(!denied.to_string().contains("old/private"));
+        assert_eq!(denied["entries"], json!([]));
+        assert_eq!(denied["news"], json!([]));
+        assert!(!denied.to_string().contains("New menu"));
+        assert!(!host.get("/api/artifacts").to_string().contains("New menu"));
+    }
+    place.sql("UPDATE artifacts SET place_before=NULL");
+    let restored = while_github(answers("life", 0), &|| look(&host, &artifact));
+    assert_eq!(restored["details"], artifact["details"]);
     // An unreadable source cannot disprove the last queue entry.
     place.sql("UPDATE artifacts SET fields=json_set(fields,'$.in_queue',json('true')), why='offline', why_since=1");
     let held = host.tap(&at(&artifact, "/hold"), &json!({}));
@@ -236,6 +352,128 @@ fn a_pull_request_from_its_link_to_the_merge() {
     let artifact = host.get(&at(&artifact, ""));
     assert_eq!(artifact["version"], merge["version"]);
     assert_eq!(*field(&artifact, "state"), "merged");
+
+    let second = host.add_task(&project, "Change two labels");
+    let proposal = link(&host, "sample/proposal", "proposal:17", &second);
+    assert_eq!(
+        details(&proposal)["parts"]["targets"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(details(&proposal)["parts"].get("diff").is_none());
+    let path = at(&proposal, "");
+    let reading = &proposal["reading"];
+    let link_id = proposal["links"][0]["id"].as_str().unwrap();
+    let url = format!("{path}/diff?link={link_id}&reading={reading}");
+    let before = host.get(&path);
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| host.get(&url));
+        let second = host.get(&url);
+        assert_eq!(first.join().unwrap(), second);
+        let part: Value = serde_json::from_str(second["part"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            part,
+            sample["answers"][0]["reading"]["details"]["parts"]["diff"]
+        );
+    });
+    assert_eq!(fs::read_to_string(&counter).unwrap(), "x");
+    fs::write(&access, "patch").unwrap();
+    let withheld = host.get(&url);
+    let part: Value = serde_json::from_str(withheld["part"].as_str().unwrap()).unwrap();
+    assert_eq!(part, json!({"status":"denied"}));
+    for state in ["denied", "different"] {
+        fs::write(&access, state).unwrap();
+        assert_ne!(host.try_get(&url).unwrap().0, 200);
+        fs::write(&access, "open").unwrap();
+        host.get(&url);
+    }
+    assert_eq!(fs::read_to_string(&counter).unwrap(), "xxxxxx");
+    assert_ne!(
+        host.try_get(&format!("{path}/diff?link=other&reading={reading}"))
+            .unwrap()
+            .0,
+        200
+    );
+    assert_ne!(
+        host.try_get(&format!("{path}/diff?link={link_id}&reading=0"))
+            .unwrap()
+            .0,
+        200
+    );
+    let after = host.get(&path);
+    for field in ["reading", "details", "news", "actions", "readAt"] {
+        assert_eq!(after[field], before[field]);
+    }
+    fs::write(&access, "source").unwrap();
+    let blocked = host.get(&url);
+    let part: Value = serde_json::from_str(blocked["part"].as_str().unwrap()).unwrap();
+    assert_eq!(part, json!({"status":"denied", "source":true}));
+    // Each GET uses a fresh connection. Closing the first page cannot expose the saved reading.
+    let hidden = host.get(&path);
+    assert_eq!(hidden["reading"], before["reading"]);
+    assert_eq!(hidden["readAt"], before["readAt"]);
+    assert_eq!(hidden["state"], "unknown");
+    assert_eq!(hidden["accessDenied"], true);
+    assert!(hidden.get("details").is_none());
+    assert_eq!(hidden["entries"], json!([]));
+    assert_ne!(host.try_get(&url).unwrap().0, 200);
+    assert_eq!(fs::read_to_string(&counter).unwrap(), "xxxxxxx");
+    fs::write(&access, "denied").unwrap();
+    look(&host, &proposal);
+    assert!(host.get(&path).get("details").is_none());
+    fs::write(&access, "open").unwrap();
+    look(&host, &proposal);
+    let restored = host.get(&path);
+    assert_eq!(restored["details"], before["details"]);
+    assert_eq!(restored["entries"][0]["text"], "Labels only.");
+    fs::write(&access, "updated").unwrap();
+    let updated = look(&host, &proposal);
+    assert!(events(&updated).contains(&"commented"));
+    assert!(
+        updated["news"]
+            .to_string()
+            .contains("Labels only. Updated.")
+    );
+    fs::write(&access, "mixed").unwrap();
+    let url = format!("{path}/diff?link={link_id}&reading={}", updated["reading"]);
+    let mixed = host.get(&url);
+    let part: Value = serde_json::from_str(mixed["part"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        part["items"],
+        sample["answers"][0]["reading"]["details"]["parts"]["diff"]["items"]
+    );
+    let check_hidden = || {
+        let now = host.get(&path);
+        for name in ["discussion", "targets"] {
+            assert_eq!(details(&now)["parts"][name], json!({"status":"denied"}));
+        }
+        assert_eq!(
+            details(&now)["parts"]["checks"],
+            details(&before)["parts"]["checks"]
+        );
+        assert!(details(&now)["parts"].get("diff").is_none());
+        assert_eq!(now["entries"], json!([]));
+        assert!(!events(&now).contains(&"commented"));
+        assert!(!host.task(&second).to_string().contains("Labels only."));
+        now
+    };
+    let hidden = check_hidden();
+    for field in ["reading", "actions", "readAt", "fields"] {
+        assert_eq!(hidden[field], updated[field]);
+    }
+    assert_eq!(part["withheld"], json!(["discussion", "targets"]));
+    look(&host, &proposal);
+    assert_eq!(check_hidden()["reading"], updated["reading"]);
+    fs::write(&access, "denied").unwrap();
+    look(&host, &proposal);
+    check_hidden();
+    fs::write(&access, "updated").unwrap();
+    let again = look(&host, &proposal);
+    assert_eq!(again["entries"], updated["entries"]);
+    assert_eq!(again["details"], updated["details"]);
+    assert_eq!(again["news"], updated["news"]);
     host.stop();
 }
 
@@ -328,5 +566,104 @@ fn one_file_is_an_exception_from_what_happens_everywhere() {
     sleep(Duration::from_millis(1500));
     let percent = |one: &Value| field(&host.get(&at(one, "")), "percent").clone();
     assert_eq!((percent(&shop), percent(&bank)), (json!(25), json!(15)));
+    host.stop();
+}
+
+fn saved_review() -> (Place, Orchard) {
+    let place = Place::new();
+    let host = Orchard::start(&place);
+    agree(&host, "orchard/pull-request");
+    place.sql("INSERT INTO artifacts(space,id,kind,theirs,title,reading,version,digest,changed_at,details)
+        SELECT space,'change',kind,'17','Menu',1,'now',digest,1,
+        '{\"parts\":{\"checks\":{\"status\":\"complete\",\"items\":[{\"version\":\"now\",\"result\":\"passed\"}]}}}'
+        FROM kind_yes WHERE kind='orchard/pull-request' AND ended_at IS NULL");
+    (place, host)
+}
+
+fn review_visible(host: &Orchard, visible: bool) {
+    let card = &host.get("/api/artifacts")[0];
+    let open = host.get("/api/artifacts/change");
+    for one in [card, &open] {
+        assert_eq!(one["reviewFiles"].is_string(), visible);
+        assert_eq!(one["reviewCounts"]["passed"] == 1, visible);
+    }
+    assert_eq!(open["details"].is_string(), visible);
+}
+
+#[test]
+fn review_cards_require_the_files_that_read_the_change() {
+    let (place, host) = saved_review();
+    review_visible(&host, true);
+    place.sql("UPDATE artifacts SET digest='earlier files'");
+    review_visible(&host, false);
+    host.stop();
+}
+
+#[test]
+fn review_cards_require_permission() {
+    let (_place, host) = saved_review();
+    review_visible(&host, true);
+    let types = host.get("/api/kinds");
+    let yes = types["attached"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|one| one["id"] == "orchard/pull-request")
+        .unwrap();
+    host.tap(
+        "/api/kinds/orchard%2Fpull-request/take-back",
+        &json!({"at": yes["yesAt"]}),
+    );
+    review_visible(&host, false);
+    host.stop();
+}
+
+#[test]
+fn review_checks_distinguish_skipped_absent_failed_and_unread_after_merge() {
+    let (place, host) = saved_review();
+    for (result, overall, reached) in [
+        ("failed", "failed", false),
+        ("unknown", "passed", false),
+        ("skipped", "passed_some_skipped", true),
+        ("passed", "passed", true),
+        ("none", "none", true),
+    ] {
+        let checks = if result == "none" {
+            json!([])
+        } else {
+            json!([{"title":"Build","version":"now","result":result}])
+        };
+        let fields =
+            json!({"state":"merged","checks":overall,"checks_ended_well": result != "none"});
+        let details = json!({"parts":{"checks":{"status":"complete","items":checks}}});
+        place.sql(&format!(
+            "UPDATE artifacts SET fields='{fields}', details='{details}'"
+        ));
+        let card = &host.get("/api/artifacts")[0];
+        let checks = card["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|step| step["shows"] == "checks")
+            .unwrap();
+        assert_eq!(checks["reached"], reached, "{result}");
+    }
+    host.stop();
+}
+
+#[test]
+fn review_cards_count_a_standing_objection_after_a_push_but_not_an_old_approval() {
+    let (place, host) = saved_review();
+    let votes = json!([
+        {"version":"before","vote":"opposed","voter":"first","counts":"yes"},
+        {"version":"before","vote":"approved","voter":"second","counts":"yes"},
+        {"version":"before","vote":"opposed","voter":"third","counts":"no"}
+    ]);
+    let details = json!({"parts":{"votes":{"status":"complete","items":votes}}});
+    place.sql(&format!("UPDATE artifacts SET details='{details}'"));
+    assert_eq!(
+        host.get("/api/artifacts")[0]["reviewCounts"],
+        json!({"opposed":1})
+    );
     host.stop();
 }

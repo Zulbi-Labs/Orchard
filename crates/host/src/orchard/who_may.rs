@@ -613,7 +613,17 @@ impl Orchard {
         let kept = self.kept_in(project).await?;
         let there = self.store.rules(SPACE, project).await?;
         let artifacts = self.store.artifacts(SPACE).await?;
-        let mut everywhere: Vec<_> = all.known.iter().flat_map(Self::everywhere).collect();
+        let mut everywhere: Vec<_> = all
+            .known
+            .iter()
+            .filter(|known| {
+                !known
+                    .different
+                    .as_ref()
+                    .is_some_and(|over| over.view.grants_rest)
+            })
+            .flat_map(|known| Self::everywhere(known))
+            .collect();
         everywhere.retain(|one| {
             let mut of_project = there
                 .iter()

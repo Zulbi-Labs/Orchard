@@ -17,6 +17,7 @@ pub struct OverrideView {
     pub text: String,
     /// The files of the artifact type at the last yes that was for both.
     pub files: String,
+    pub grants_rest: bool,
     pub by: String,
     /// In Unix milliseconds.
     pub at: i64,
@@ -24,7 +25,7 @@ pub struct OverrideView {
 
 /// With this in a query, `kind` says an artifact type for which something may happen by itself.
 pub(crate) const BY_ITSELF: &str = "SELECT o.kind FROM kind_overrides o, json_tree(o.text) j
-    WHERE o.space=?1 AND o.ended_at IS NULL AND j.key='may' AND j.value='by_itself'";
+    WHERE o.space=?1 AND o.ended_at IS NULL AND NOT o.grants_rest AND j.key='may' AND j.value='by_itself'";
 
 impl Store {
     pub async fn overrides(&self, space: &str) -> Result<Vec<OverrideView>> {
@@ -40,6 +41,7 @@ impl Store {
                 number: row.try_get("number")?,
                 text: row.try_get("text")?,
                 files: row.try_get("files")?,
+                grants_rest: row.try_get("grants_rest")?,
                 by: row.try_get("set_by")?,
                 at: row.try_get("set_at")?,
             })
@@ -155,12 +157,33 @@ pub(crate) async fn agreed_with(
     space: &str,
     kind: &str,
     files: &str,
-) -> Result<()> {
-    sqlx::query("UPDATE kind_overrides SET files=? WHERE space=? AND kind=? AND ended_at IS NULL")
-        .bind(files)
-        .bind(space)
-        .bind(kind)
-        .execute(tx)
-        .await?;
-    Ok(())
+    shown: Option<i64>,
+) -> Result<bool> {
+    if counts(tx, space, kind).await? != shown {
+        return Ok(false);
+    }
+    // Never rebind a grant to changed terms, even on a return to the original files.
+    // Owner-only limits, hidden actions and fixed inputs keep applying.
+    sqlx::query("UPDATE action_rules SET grants_rest=1
+        WHERE space=?2 AND kind=?3 AND ended_at IS NULL AND who<>'owner'
+        AND ?1<>(SELECT digest FROM kind_yes WHERE space=?2 AND kind=?3 ORDER BY number DESC LIMIT 1)")
+        .bind(files).bind(space).bind(kind).execute(&mut *tx).await?;
+    sqlx::query(
+        "UPDATE kind_overrides SET grants_rest=grants_rest OR files<>?1, files=?1
+        WHERE space=?2 AND kind=?3 AND ended_at IS NULL",
+    )
+    .bind(files)
+    .bind(space)
+    .bind(kind)
+    .execute(tx)
+    .await?;
+    Ok(true)
+}
+
+/// A resting grant matches no action or create command. Keep its original digest in history.
+pub(crate) fn grant_digest(row: &SqliteRow) -> Result<String> {
+    if row.try_get::<bool, _>("grants_rest")? {
+        return Ok(String::new());
+    }
+    row.try_get("digest")
 }

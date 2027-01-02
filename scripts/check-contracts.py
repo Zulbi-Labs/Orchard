@@ -298,6 +298,27 @@ class ContractTests(unittest.TestCase):
         for bad in [{"mayI": False}, {"mayI": True, "done": True}]:
             self.assertFalse(answer.is_valid(bad))
 
+    def test_review_recordings(self):
+        manifest = validator("artifact", "artifact-type.schema.json")
+        question = validator("artifact", "question.schema.json")
+        answer = validator("artifact", "answer.schema.json")
+        for path in (CONTRACTS / "artifact/readings").glob("*.json"):
+            with self.subTest(path=path.name):
+                case = json.loads(path.read_text())
+                if path.name == "flag.json":
+                    self.assertFalse(manifest.is_valid(case["manifest"]))
+                    del case["manifest"]["share"]["set"]["stage"]
+                manifest.validate(case["manifest"])
+                if "ask" in case:
+                    question.validate(case["ask"])
+                for one in case["answers"]:
+                    answer.validate(one)
+                if path.name == "flag.json":
+                    flag = case["answers"][0]
+                    for status in ["partial", "complete"]:
+                        flag["reading"]["details"]["parts"]["targeting"] = {"status": status, "items": []}
+                        self.assertFalse(answer.is_valid(flag))
+
     def test_kinds_of_artifacts(self):
         kind = validator("artifact", "artifact-type.schema.json")
         question = validator("artifact", "question.schema.json")

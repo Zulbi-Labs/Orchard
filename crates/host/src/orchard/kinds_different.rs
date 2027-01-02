@@ -315,6 +315,12 @@ impl Known {
                 .as_ref()
                 .map_or_else(|_| vec![], |over| changes(self, over)),
             rests: match read_override(&self.kind, &view.text) {
+                Ok(_) if view.grants_rest && !Orchard::everywhere(self).is_empty() => {
+                    vec![OverrideProblem {
+                        at: "Rules".into(),
+                        why: "The files changed. Save these rules again to let them run".into(),
+                    }]
+                }
                 Ok(_) => vec![],
                 Err(why) => said(why),
             },
@@ -334,6 +340,7 @@ impl Orchard {
         read_override(&known.kind, text).map_err(said)?;
         let now = known.different.as_ref().map_or(0, |one| one.view.number);
         let view = OverrideView {
+            grants_rest: false,
             kind: known.kind.name.clone(),
             number: now,
             text: text.into(),
@@ -484,7 +491,7 @@ impl Orchard {
     }
 
     /// What somebody but the owner may trigger, everywhere or at a place, as an override says it.
-    pub(super) fn everywhere(known: &Arc<Known>) -> Vec<RuleEverywhere> {
+    pub(super) fn everywhere(known: &Known) -> Vec<RuleEverywhere> {
         let places = known.different.iter().flat_map(Different::places);
         let places = [Place::Everywhere]
             .into_iter()

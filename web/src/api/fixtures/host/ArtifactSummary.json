@@ -316,6 +316,7 @@
     "whySince": "2026-12-21T22:20:00Z"
   },
   {
+    "accessDenied": false,
     "asks": 1,
     "fields": [
       {
@@ -374,6 +375,11 @@
       }
     ],
     "reading": 3,
+    "reviewCounts": {
+      "failed": 1,
+      "passed": 12
+    },
+    "reviewFiles": "files",
     "state": "new",
     "steps": [
       {

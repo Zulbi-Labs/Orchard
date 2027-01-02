@@ -106,7 +106,7 @@ impl Post {
         done(
             post.desk
                 .store
-                .agree_to_kind(tap(), "letter", "files", &BTreeMap::new())
+                .agree_to_kind(tap(), "letter", "files", &BTreeMap::new(), None)
                 .await?,
         );
         post.allow_changes().await?;
@@ -1432,7 +1432,7 @@ async fn a_question_goes_when_what_its_kind_does_is_decided_anew() -> Result<()>
         (post
             .desk
             .store
-            .agree_to_kind(tap(), "letter", "files", &agreed))
+            .agree_to_kind(tap(), "letter", "files", &agreed, None))
         .await?,
     );
     post.let_act(Who::ByItself).await?;

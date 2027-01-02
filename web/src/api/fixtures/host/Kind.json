@@ -577,6 +577,7 @@
       "Reads and writes the files that you name, and nothing else."
     ],
     "rename": "Rename kind.json to artifact-type.json.",
+    "service": "Example",
     "settings": [
       {
         "from": "everywhere",
@@ -586,6 +587,19 @@
       }
     ],
     "shown": "f1",
+    "supports": {
+      "again": "reopens",
+      "basis": "base_revision",
+      "family": "change_request",
+      "form": "pull_request",
+      "parts": [
+        "diff"
+      ],
+      "state": "state",
+      "terminal": [
+        "closed"
+      ]
+    },
     "title": "Switch in a file",
     "uses": [
       {

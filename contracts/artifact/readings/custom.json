@@ -1,0 +1,36 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/sample-box",
+    "version": "1.0.0",
+    "title": "Sample box",
+    "description": "Recorded example for Sample box.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the stable reference.","example":"sample-box:17","starts":["sample-box:"]}],
+    "fields": [{"name":"shelf","title":"Shelf","type":"text"}],
+    "reaches": ["Reads and reserves sample boxes."],
+    "events": [
+      {
+        "name": "moved",
+        "says": "The box moved to another shelf.",
+        "when": {"field":"shelf","changes":true},
+        "suggests": "observe"
+      }
+    ],
+    "actions": [
+      {
+        "name": "reserve",
+        "title": "Reserve",
+        "says": "Reserves this sample box.",
+        "input": [],
+        "changes": "Reserves this sample box.",
+        "protects": "The source checks the version before writing.",
+        "seenByOthers": true,
+        "canBeUndone": false,
+        "asksBefore": true
+      }
+    ],
+    "supports": {"family":"custom"}
+  },
+  "answers": [{"id":"box42","reading":{"title":"Paint samples","version":"box3","fields":{"shelf":"B4"}}}]
+}

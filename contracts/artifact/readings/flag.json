@@ -1,0 +1,89 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/flag",
+    "version": "1.0.0",
+    "title": "Feature flag",
+    "description": "Recorded example for Feature flag.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the stable reference.","example":"flag:17","starts":["flag:"]}],
+    "fields": [
+      {"name":"state","title":"State","type":"choice","values":["on","off"]},
+      {"name":"percent","title":"Share","type":"number"}
+    ],
+    "reaches": ["Reads flag settings.","Can change the stage and turn the flag off."],
+    "actions": [
+      {
+        "name": "disable",
+        "title": "Turn off",
+        "says": "Turns the flag off immediately.",
+        "input": [],
+        "changes": "Turns the flag off immediately.",
+        "protects": "The source checks the version before writing.",
+        "seenByOthers": true,
+        "canBeUndone": false,
+        "asksBefore": true
+      },
+      {
+        "name": "advance",
+        "title": "Set step",
+        "says": "Sets the requested stage and optional share.",
+        "input": [
+          {"name":"stage","title":"Stage","type":"choice","values":["team","public"]},
+          {"name":"percent","title":"Share","type":"number","optional":true,"atLeast":0,"atMost":100}
+        ],
+        "changes": "Sets the requested stage and optional share.",
+        "protects": "The source checks the version before writing.",
+        "seenByOthers": true,
+        "canBeUndone": false,
+        "asksBefore": true
+      }
+    ],
+    "supports": {
+      "family": "configuration",
+      "form": "feature_flag",
+      "state": {"field":"state"},
+      "parts": ["stage_choices","targeting"]
+    },
+    "share": {
+      "field": "percent",
+      "set": {"action":"advance","input":"percent","stage":"stage"},
+      "off": {"when":[{"field":"state","is":"off"}],"action":"disable","input":{}}
+    }
+  },
+  "answers": [
+    {
+      "id": "env4/menu",
+      "reading": {
+        "title": "New menu",
+        "version": "cfg4",
+        "fields": {"state":"on","percent":null},
+        "entries": [],
+        "details": {
+          "parts": {
+            "stage_choices": {
+              "status": "complete",
+              "items": [
+                {"stage":"team","title":"Staff","percent":"forbidden"},
+                {"stage":"public","title":"Visitors","percent":"allowed"}
+              ]
+            },
+            "targeting": {
+              "status": "complete",
+              "items": [
+                {
+                  "scope": "env4",
+                  "revision": "rules8",
+                  "variant": "spring",
+                  "stage": "team",
+                  "summary": "Staff only",
+                  "reaches": "some"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

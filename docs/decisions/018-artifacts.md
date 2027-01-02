@@ -116,3 +116,12 @@ Not taken: to refuse bots that take no version, because then no company with suc
 - **No artifact type runs somewhere else.** Orchard does not sandbox these programs.
 - **No list of artifact types to install from.** The owner names a folder, and Orchard copies it. It is a copy because agents write in the folder of an artifact type that somebody works on. An update waits as a second copy, and only the yes in the database says which one runs. So a crash never leaves half of an update in force.
 - **A moment is no gate.** An artifact type hears that a result is ready and can propose something. It cannot hold it up. What has to be true before a result counts is a [check](007-checks-and-releases.md).
+
+## Review evidence
+
+The family of an artifact type selects its view. An optional part is evidence for the
+owner, never a condition, permission or panel input. Keeping the current requests apart
+from dated entries lets a source report a request without guessing which commit it
+concerned. An on-demand comparison stays outside the saved reading so that opening a
+review cannot move a baseline or release a hold. Two readers of the same address keep
+independent histories and rights, even when the owner groups their cards.

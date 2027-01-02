@@ -1345,6 +1345,85 @@ fn start_older(place: &Place) -> Orchard {
     }
 }
 
+#[test]
+fn review_terms_need_their_own_allow_and_going_back_restores_no_right() {
+    let outside = Outside::new();
+    let place = &outside.place;
+    let file = outside.kind("artifact-type.json");
+    let before = fs::read(&file).unwrap();
+    let older = start_older(place);
+    agree(&older);
+    let old = shown(&older);
+    assert!(old.get("supports").is_none());
+    older.stop();
+    let previous = if std::env::var_os("ORCHARD_OLDER").is_some() {
+        number(place)
+    } else {
+        place.rows("DROP VIEW visible_artifact_news; DROP VIEW visible_artifact_entries");
+        for column in [
+            "artifacts DROP COLUMN review_account_since",
+            "artifacts DROP COLUMN review_entries",
+            "artifacts DROP COLUMN review_since",
+            "artifacts DROP COLUMN access_denied",
+            "artifacts DROP COLUMN details",
+            "artifact_entries DROP COLUMN recipient",
+            "artifact_news DROP COLUMN recipient",
+            "artifact_actions DROP COLUMN permission",
+            "kind_overrides DROP COLUMN grants_rest",
+            "action_rules DROP COLUMN grants_rest",
+        ] {
+            place.rows(&format!("ALTER TABLE {column}"));
+        }
+        make_older(place)
+    };
+    let mut manifest: Value = serde_json::from_slice(&before).unwrap();
+    manifest["supports"] = json!({"family":"change_request", "parts":["diff"]});
+    fs::write(&file, manifest.to_string()).unwrap();
+    let orchard = Orchard::start(place);
+    let pending = shown(&orchard);
+    assert!(pending.get("agreedAt").is_none());
+    let path = format!("{KIND}/agree");
+    for change in ["service", "supports"] {
+        let shown_before = shown(&orchard);
+        if change == "service" {
+            manifest["service"] = json!("Example");
+        } else {
+            manifest["supports"]["parts"] = json!(["diff", "votes"]);
+        }
+        fs::write(&file, manifest.to_string()).unwrap();
+        orchard.refused(&path, &json!({"shown":shown_before["shown"]}));
+        assert!(shown(&orchard).get("agreedAt").is_none());
+    }
+    fs::write(&file, &before).unwrap();
+    assert_eq!(shown(&orchard)["agreedAt"], old["agreedAt"]);
+    fs::write(&file, manifest.to_string()).unwrap();
+    agree(&orchard);
+    orchard.stop();
+    went_back(place, &[], &format!("{previous}\n"));
+    assert_eq!(number(place), previous);
+    assert!(
+        place
+            .rows("SELECT name FROM pragma_table_info('artifacts') WHERE name='details'")
+            .is_empty()
+    );
+    let older = start_older(place);
+    let kinds = older.get("/api/kinds");
+    if std::env::var_os("ORCHARD_OLDER").is_some() {
+        assert!(
+            !kinds["attached"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|one| one["id"] == "example/switch-file")
+        );
+        assert!(!kinds["refused"].as_array().unwrap().is_empty());
+    }
+    fs::write(file, before).unwrap();
+    assert!(shown(&older).get("agreedAt").is_none());
+    agree(&older);
+    older.stop();
+}
+
 /// What the owner allowed once goes on acting for ever. So a copy must not bring one back that they took
 /// back since, and only the newer data knows which. All of these end, and the owner agrees again.
 #[test]

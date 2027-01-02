@@ -19,6 +19,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -110,8 +112,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:00:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -150,6 +154,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/701","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"no","voterType":"app"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[{"entry":"review-601"}]}} },
             "entries": [
               {
                 "id": "review-601",
@@ -163,6 +168,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"app/github.com/701","name":"helper"}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [
@@ -217,6 +224,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -328,8 +337,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:01:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -368,6 +379,7 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"partial","items":[{"voter":"github.com/703","vote":"opposed","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"app"},{"voter":"github.com/704","vote":"commented","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"no","voterType":"person"},{"voter":"github.com/702","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"partial","items":[{"entry":"review-603"}]}} },
             "entries": [
               {
                 "id": "review-603",
@@ -382,6 +394,8 @@
             "more": true,
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"app/github.com/703","name":"helper"},{"id":"person/github.com/704","name":"lou"},{"id":"person/github.com/702","name":"lou"}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [

@@ -735,6 +735,7 @@ fn look(
         place: None,
         measured: None,
         logs: None,
+        details: None,
         why_failed: None,
     }
 }
@@ -2597,7 +2598,7 @@ async fn resume_leaves_a_scheduled_flag_to_its_schedule() -> Result<()> {
     let project = &menu.desk.project;
     done(
         store
-            .agree_to_kind(tap(), "file", "files", &BTreeMap::new())
+            .agree_to_kind(tap(), "file", "files", &BTreeMap::new(), None)
             .await?,
     );
     let flag = store.artifact("home", &menu.flag).await?.unwrap().artifact;

@@ -106,8 +106,8 @@ pub use artifact_links::{
 };
 pub use artifact_moments::{KindProposes, MomentView};
 pub use artifacts::{
-    ArtifactNewsView, ArtifactView, CanAct, ChosenOver, EntryView, Kept, OLDER, OfEvent, OfKind,
-    OwnAction, Seen, ToLook, WholeArtifact, place_rest,
+    ArtifactNewsView, ArtifactView, CanAct, ChosenOver, ComparisonDenial, EntryView, Kept, OLDER,
+    OfEvent, OfKind, OwnAction, Seen, ToLook, WholeArtifact, place_rest,
 };
 pub use beforehand::{
     ByItself, CheckSignIn, GoesOnView, LaunchTerms, SignIn, StartsByItself, StartsShown,
@@ -285,7 +285,7 @@ const FOR_OTHERS: Duration = Duration::from_secs(30);
 /// `CREATE … IF NOT EXISTS` cannot do, such as another column, is a step in [`upgrade`]. The name of
 /// the change stands behind the number, so that two with the same one conflict in Git. Then whoever
 /// is merged second takes the next free number.
-pub const VERSION: i64 = 117; // repairs requested in a conversation on the draft
+pub const VERSION: i64 = 118; // artifact review evidence
 
 /// The version from which on no plugin starts agents any more.
 const WITHOUT_PLUGINS: i64 = 76;
@@ -745,6 +745,16 @@ async fn upgrade(options: &SqliteConnectOptions) -> Result<()> {
             "request",
             "TEXT CHECK (json_valid(request))",
         ),
+        ("artifact_actions", "permission", "INTEGER"),
+        ("kind_overrides", "grants_rest", "INTEGER NOT NULL DEFAULT 0 CHECK (grants_rest IN (0, 1))"),
+        ("action_rules", "grants_rest", "INTEGER NOT NULL DEFAULT 0 CHECK (grants_rest IN (0, 1))"),
+        ("artifacts", "review_entries", "TEXT CHECK (json_valid(review_entries))"),
+        ("artifacts", "review_since", "INTEGER NOT NULL DEFAULT 0"),
+        ("artifacts", "review_account_since", "INTEGER NOT NULL DEFAULT 0"),
+        ("artifacts", "access_denied", "INTEGER NOT NULL DEFAULT 0 CHECK (access_denied IN (0, 1))"),
+        ("artifacts", "details", "TEXT CHECK (json_valid(details))"),
+        ("artifact_entries", "recipient", "TEXT CHECK (json_valid(recipient))"),
+        ("artifact_news", "recipient", "TEXT CHECK (json_valid(recipient))"),
         ("artifacts", "parts", "TEXT CHECK (json_valid(parts))"),
         ("artifacts", "contains", "TEXT CHECK (json_valid(contains))"),
         (

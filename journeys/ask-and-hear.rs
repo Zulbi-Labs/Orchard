@@ -128,6 +128,7 @@ fn pulls(files: &str) -> OfKind {
         settings: Values::new(),
         share: None,
         rollout_inputs: None,
+        review: false,
         over: 0,
         draft: Some(DraftOf {
             field: "draft".into(),
@@ -199,7 +200,7 @@ impl World {
         let store = &self.desk.store;
         done(
             store
-                .agree_to_kind(tap(), "pulls", "files", &BTreeMap::new())
+                .agree_to_kind(tap(), "pulls", "files", &BTreeMap::new(), None)
                 .await?,
         );
         let access = store
@@ -327,6 +328,7 @@ impl World {
             contains: None,
             measured: None,
             logs: None,
+            details: None,
             why_failed: None,
             parts: runs.map(|runs| Followed {
                 asked: asked.collect(),
@@ -407,7 +409,7 @@ impl World {
             world
                 .desk
                 .store
-                .agree_to_kind(tap(), "pulls", &world.kind.digest, &BTreeMap::new())
+                .agree_to_kind(tap(), "pulls", &world.kind.digest, &BTreeMap::new(), None)
                 .await?,
         );
         Ok(world)

@@ -126,6 +126,8 @@ function shown(number, all, like) {
   const began = like.createdAt;
   return {
     ...like, id: idOf(number), number, title, url, body: "In this repository only the bot merges, once somebody writes `/merge`.", headRefOid: head, headRefName: `doors/${number}`, isDraft: false,
+    // The bot has no Git repository. The target and files of the web project are unrelated.
+    baseRefOid: null, changedFiles: null, additions: null, deletions: null, files: list([]),
     state: merged ? "MERGED" : "OPEN", isInMergeQueue: !!all.queued, mergeStateStatus: merges, reviewDecision: null,
     headRepositoryOwner: { login: "ridgeline" }, repository: { ...like.repository, nameWithOwner: PLACE },
     baseRef: { ...like.baseRef, branchProtectionRule: demands ? { requiredStatusChecks: [{ context: demands, app: null }] } : null }, ...labels(all.labels, like),

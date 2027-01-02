@@ -1,0 +1,130 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "sample/github",
+    "version": "1.0.0",
+    "title": "GitHub pull request",
+    "description": "Recorded reading for GitHub pull request.",
+    "command": ["./sample"],
+    "finds": [{"says":"Enter the reference.","example":"github:17","starts":["github:"]}],
+    "fields": [
+      {"name":"state","type":"choice","title":"State","values":["open","merged","closed"]},
+      {"name":"reopens","title":"Reopenings","type":"number"}
+    ],
+    "reaches": ["Reads the selected artifact."],
+    "supports": {
+      "family": "change_request",
+      "form": "pull_request",
+      "state": {"field":"state","final":["merged","closed"],"again":"reopens"},
+      "parts": ["reviewers","votes","checks"]
+    },
+    "entries": [{"name":"request","title":"Review request"}],
+    "events": [
+      {
+        "name": "requested",
+        "says": "Someone asked for a review.",
+        "when": {"entry":"request"},
+        "role": "review_requested",
+        "suggests": "observe"
+      }
+    ]
+  },
+  "answers": [
+    {
+      "id": "github.com/PR_menu17",
+      "reading": {
+        "title": "Label archived menu items",
+        "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+        "fields": {"state":"closed","reopens":0},
+        "details": {
+          "parts": {
+            "reviewers": {"status":"complete","items":[{"subject":{"type":"person","id":"github.com/reader-1"},"requested":true}]},
+            "votes": {
+              "status": "complete",
+              "items": [{"voter":"github.com/reader-2","vote":"commented","version":"bf1a3cc1157bb499edd9170d91f0db5af8b0b013"}]
+            },
+            "checks": {
+              "status": "partial",
+              "items": [
+                {
+                  "title": "Menu export",
+                  "id": "sample-1",
+                  "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+                  "result": "skipped"
+                },
+                {
+                  "title": "Check translations",
+                  "id": "sample-2",
+                  "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+                  "result": "skipped"
+                },
+                {
+                  "title": "Package",
+                  "id": "sample-3",
+                  "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+                  "result": "skipped"
+                },
+                {
+                  "title": "Mobile snapshot",
+                  "id": "sample-4",
+                  "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+                  "result": "skipped"
+                },
+                {
+                  "title": "Live preview",
+                  "id": "sample-5",
+                  "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+                  "result": "skipped"
+                },
+                {
+                  "title": "Search index",
+                  "id": "sample-6",
+                  "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+                  "result": "skipped"
+                },
+                {
+                  "title": "Seasonal labels",
+                  "id": "sample-7",
+                  "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+                  "result": "passed"
+                },
+                {
+                  "title": "Menu items",
+                  "id": "sample-8",
+                  "version": "bf1a3cc1157bb499edd9170d91f0db5af8b0b013",
+                  "result": "passed"
+                }
+              ]
+            }
+          }
+        },
+        "link": "https://github.com/cafe/shop/pull/17",
+        "changedAt": "2026-12-31T20:20:49Z",
+        "entries": [
+          {
+            "id": "sample-9",
+            "type": "request",
+            "text": "Review requested",
+            "at": "2026-12-31T20:15:33Z",
+            "by": {"id":"github.com/author-1","name":"author-1"}
+          },
+          {
+            "id": "sample-10",
+            "type": "request",
+            "text": "Review requested",
+            "at": "2026-12-31T20:15:33Z",
+            "by": {"id":"github.com/author-1","name":"author-1"}
+          },
+          {
+            "id": "sample-11",
+            "type": "request",
+            "text": "Review requested",
+            "at": "2026-12-31T20:15:33Z",
+            "by": {"id":"github.com/author-1","name":"author-1"},
+            "for": {"type":"person","id":"github.com/reader-1"}
+          }
+        ]
+      }
+    }
+  ]
+}

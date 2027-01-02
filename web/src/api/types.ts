@@ -190,6 +190,7 @@ export type Receiver = Omit<Note, "text" | "publication">;
  * GET    /api/artifacts/would?task=x&kind=x&theirs=x&place=x WouldAct   What the owner's rules let happen by itself at it once it is linked to this task
  * POST   /api/artifacts          LinkArtifact → Artifact   Links it to a task, and reads it for the first time
  * GET    /api/artifacts/:id                Artifact
+ * GET    /api/artifacts/:id/diff?link=x&reading=n ArtifactDiff   Only for an open review at this exact reading
  * POST   /api/artifacts/:id/seen SeeNews → Artifact   The page showed its news up to this one
  * POST   /api/artifacts/:id/look LookAgain → Artifact   Reads it now
  * POST   /api/artifacts/:id/place ConfirmPlace → Artifact   What is different at its new place counts from now on, and rules can act there at once

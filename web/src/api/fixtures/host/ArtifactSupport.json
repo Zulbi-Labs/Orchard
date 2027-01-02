@@ -1,0 +1,24 @@
+[
+  {
+    "again": "reopens",
+    "basis": "base_revision",
+    "family": "change_request",
+    "form": "pull_request",
+    "parts": [
+      "diff"
+    ],
+    "state": "state",
+    "terminal": [
+      "closed"
+    ]
+  },
+  {
+    "family": "change_request",
+    "parts": [
+      "diff"
+    ],
+    "terminal": [
+      "closed"
+    ]
+  }
+]

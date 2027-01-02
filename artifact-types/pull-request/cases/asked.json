@@ -19,6 +19,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -57,18 +59,18 @@
                 "asked": {
                   "pageInfo": { "hasNextPage": false, "endCursor": null },
                   "nodes": [
-                    { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": { "__typename": "User", "id": "user-lou", "login": "lou" } },
-                    { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": { "__typename": "User", "id": "user-pat", "login": "pat" } },
-                    { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": { "__typename": "User", "id": "user-max", "login": "max" } },
+                    { "__typename": "ReviewRequestedEvent", "id": "event-1006", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 }, "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": {"__typename":"User","login":"lou","id":"user-lou","databaseId":101} },
+                    { "__typename": "ReviewRequestedEvent", "id": "event-1007", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 }, "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": {"__typename":"User","login":"pat","id":"user-pat","databaseId":1002} },
+                    { "__typename": "ReviewRequestedEvent", "id": "event-1008", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 }, "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": {"__typename":"User","login":"max","id":"user-max","databaseId":102} },
                     {
-                      "__typename": "ReviewRequestedEvent",
+                      "__typename": "ReviewRequestedEvent", "id": "event-1009", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 },
                       "createdAt": "2026-12-01T08:00:00Z",
-                      "requestedReviewer": { "__typename": "Bot", "login": "helper" }
+                      "requestedReviewer": {"__typename":"Bot","login":"helper"}
                     },
                     {
                       "__typename": "ReviewRequestRemovedEvent",
                       "createdAt": "2026-12-02T08:00:00Z",
-                      "requestedReviewer": { "__typename": "User", "id": "user-pat", "login": "pat" }
+                      "requestedReviewer": {"__typename":"User","login":"pat","id":"user-pat","databaseId":1002}
                     }
                   ]
                 },
@@ -121,8 +123,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:00:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -161,9 +165,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
-            "entries": [],
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/101","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"},{"voter":"github.com/102","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[]}} },
+            "entries": [{"id":"request-event-1006","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"person","id":"github.com/101"}},{"id":"request-event-1007","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"person","id":"github.com/1002"}},{"id":"request-event-1008","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"person","id":"github.com/102"}},{"id":"request-event-1009","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"}}],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/101","name":"lou","waiting":false},{"id":"person/github.com/102","name":"max","waiting":false},{"id":"person/github.com/1002","name":"pat","waiting":false}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [
@@ -228,6 +235,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -266,8 +275,8 @@
                 "asked": {
                   "pageInfo": { "hasNextPage": false, "endCursor": null },
                   "nodes": [
-                    { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": { "__typename": "User", "id": "user-lou", "login": "lou" } },
-                    { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-03T08:00:00Z", "requestedReviewer": { "__typename": "User", "id": "user-lou", "login": "lou" } }
+                    { "__typename": "ReviewRequestedEvent", "id": "event-1006", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 }, "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": {"__typename":"User","login":"lou","id":"user-lou","databaseId":101} },
+                    { "__typename": "ReviewRequestedEvent", "id": "event-1010", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 }, "createdAt": "2026-12-03T08:00:00Z", "requestedReviewer": {"__typename":"User","login":"lou","id":"user-lou","databaseId":101} }
                   ]
                 },
                 "opinions": {
@@ -310,8 +319,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:01:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -350,9 +361,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
-            "entries": [],
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/101","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[]}} },
+            "entries": [{"id":"request-event-1006","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"person","id":"github.com/101"}},{"id":"request-event-1010","type":"request","text":"Review requested","at":"2026-12-03T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"person","id":"github.com/101"}}],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/101","name":"lou","waiting":true}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [
@@ -388,7 +402,7 @@
           }
         }
       ],
-      "events": []
+      "events": ["requested"]
     },
     {
       "ask": { "question": "look", "artifacts": [{ "id": "github.com/PR_kwDOAAAB2s4AAAAM", "settings": { "hold_labels": "hold, on hold, do not merge, don't merge, dnm" } }] },
@@ -408,6 +422,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -446,11 +462,11 @@
                 "asked": {
                   "pageInfo": { "hasNextPage": false, "endCursor": null },
                   "nodes": [
-                    { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": { "__typename": "User", "id": "user-lou", "login": "lou" } },
+                    { "__typename": "ReviewRequestedEvent", "id": "event-1006", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 }, "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": {"__typename":"User","login":"lou","id":"user-lou","databaseId":101} },
                     {
-                      "__typename": "ReviewRequestedEvent",
+                      "__typename": "ReviewRequestedEvent", "id": "event-1011", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 },
                       "createdAt": "2026-12-01T08:00:00Z",
-                      "requestedReviewer": { "__typename": "Team", "id": "team-kitchen", "combinedSlug": "cafe/kitchen" }
+                      "requestedReviewer": {"__typename":"Team","combinedSlug":"cafe/kitchen","id":"team-kitchen","databaseId":1004}
                     }
                   ]
                 },
@@ -494,8 +510,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:02:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -534,9 +552,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
-            "entries": [],
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/101","vote":"approved","version":"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f","counts":"no","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[]}} },
+            "entries": [{"id":"request-event-1006","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"person","id":"github.com/101"}},{"id":"request-event-1011","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"team","id":"github.com/1004"}}],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/101","name":"lou","waiting":true},{"id":"team/github.com/1004","name":"cafe/kitchen","waiting":true}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [
@@ -572,7 +593,7 @@
           }
         }
       ],
-      "events": []
+      "events": ["requested"]
     },
     {
       "ask": { "question": "look", "artifacts": [{ "id": "github.com/PR_kwDOAAAB2s4AAAAM", "settings": { "hold_labels": "hold, on hold, do not merge, don't merge, dnm" } }] },
@@ -592,6 +613,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -631,19 +654,19 @@
                   "pageInfo": { "hasNextPage": false, "endCursor": null },
                   "nodes": [
                     {
-                      "__typename": "ReviewRequestedEvent",
+                      "__typename": "ReviewRequestedEvent", "id": "event-1011", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 },
                       "createdAt": "2026-12-01T08:00:00Z",
-                      "requestedReviewer": { "__typename": "Team", "id": "team-kitchen", "combinedSlug": "cafe/kitchen" }
+                      "requestedReviewer": {"__typename":"Team","combinedSlug":"cafe/kitchen","id":"team-kitchen","databaseId":1004}
                     },
                     {
-                      "__typename": "ReviewRequestedEvent",
+                      "__typename": "ReviewRequestedEvent", "id": "event-1014", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 },
                       "createdAt": "2026-12-01T08:00:00Z",
-                      "requestedReviewer": { "__typename": "User", "id": "other-lou", "login": "lou" }
+                      "requestedReviewer": { "__typename": "User", "id": "other-lou", "login": "lou", "databaseId": 1014 }
                     },
                     {
-                      "__typename": "ReviewRequestedEvent",
+                      "__typename": "ReviewRequestedEvent", "id": "event-1012", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 },
                       "createdAt": "2026-12-01T08:00:00Z",
-                      "requestedReviewer": { "__typename": "Team", "id": "team-bar", "combinedSlug": "cafe/bar" }
+                      "requestedReviewer": {"__typename":"Team","combinedSlug":"cafe/bar","id":"team-bar","databaseId":1005}
                     }
                   ]
                 },
@@ -707,8 +730,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:03:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -747,9 +772,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
-            "entries": [],
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/101","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[]}} },
+            "entries": [{"id":"request-event-1011","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"team","id":"github.com/1004"}},{"id":"request-event-1014","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"person","id":"github.com/1014"}},{"id":"request-event-1012","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"team","id":"github.com/1005"}}],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/101","name":"lou"},{"id":"team/github.com/1004","name":"cafe/kitchen","waiting":false},{"id":"person/github.com/1014","name":"lou","waiting":true},{"id":"team/github.com/1005","name":"cafe/bar","waiting":true}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [
@@ -785,7 +813,7 @@
           }
         }
       ],
-      "events": ["approved"]
+      "events": ["approved","requested","requested"]
     },
     {
       "ask": { "question": "look", "artifacts": [{ "id": "github.com/PR_kwDOAAAB2s4AAAAM", "settings": { "hold_labels": "hold, on hold, do not merge, don't merge, dnm" } }] },
@@ -805,6 +833,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -843,8 +873,8 @@
                 "asked": {
                   "pageInfo": { "hasNextPage": false, "endCursor": null },
                   "nodes": [
-                    { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": { "__typename": "User", "id": "user-lou", "login": "lou" } },
-                    { "__typename": "ReviewRequestedEvent", "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": null }
+                    { "__typename": "ReviewRequestedEvent", "id": "event-1006", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 }, "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": {"__typename":"User","login":"lou","id":"user-lou","databaseId":101} },
+                    { "__typename": "ReviewRequestedEvent", "id": "event-1013", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 }, "createdAt": "2026-12-01T08:00:00Z", "requestedReviewer": null }
                   ]
                 },
                 "opinions": {
@@ -887,8 +917,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:04:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -927,9 +959,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
-            "entries": [],
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/101","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[]}} },
+            "entries": [{"id":"request-event-1006","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"person","id":"github.com/101"}},{"id":"request-event-1013","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"}}],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/101","name":"lou"}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [
@@ -964,7 +999,7 @@
           }
         }
       ],
-      "events": []
+      "events": ["requested"]
     },
     {
       "ask": { "question": "look", "artifacts": [{ "id": "github.com/PR_kwDOAAAB2s4AAAAM", "settings": { "hold_labels": "hold, on hold, do not merge, don't merge, dnm" } }] },
@@ -984,6 +1019,8 @@
                 "body": "",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -1023,9 +1060,9 @@
                   "pageInfo": { "hasNextPage": false, "endCursor": null },
                   "nodes": [
                     {
-                      "__typename": "ReviewRequestedEvent",
+                      "__typename": "ReviewRequestedEvent", "id": "event-1011", "actor": { "__typename": "User", "login": "writer", "databaseId": 1000 },
                       "createdAt": "2026-12-01T08:00:00Z",
-                      "requestedReviewer": { "__typename": "Team", "id": "team-kitchen", "combinedSlug": "cafe/kitchen" }
+                      "requestedReviewer": {"__typename":"Team","combinedSlug":"cafe/kitchen","id":"team-kitchen","databaseId":1004}
                     }
                   ]
                 },
@@ -1089,8 +1126,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:05:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -1129,9 +1168,12 @@
               "labels": "",
               "merge_methods": "squash, rebase"
             },
-            "entries": [],
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/101","vote":"approved","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[]},"discussion":{"status":"complete","items":[]}} },
+            "entries": [{"id":"request-event-1011","type":"request","text":"Review requested","at":"2026-12-01T08:00:00Z","by":{"name":"writer","id":"github.com/1000"},"for":{"type":"team","id":"github.com/1004"}}],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/101","name":"lou"},{"id":"team/github.com/1004","name":"cafe/kitchen"}],
+              "postingName": "sam",
               "checks": [],
               "files": [{ "path": "src/menu.js", "change": "modified", "added": 40, "removed": 2 }],
               "reviews": [

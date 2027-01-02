@@ -66,11 +66,18 @@ impl Store {
         kind: &str,
         digest: &str,
         files: &BTreeMap<String, String>,
+        shown_override: Option<i64>,
     ) -> Result<Tapped<()>> {
-        let what = json(&("agree to kind", kind, digest));
+        let what = match shown_override {
+            None => json(&("agree to kind", kind, digest)),
+            Some(number) => json(&("agree to kind", kind, digest, number)),
+        };
         let mut tx = self.write().await?;
         if let Some(earlier) = tap.earlier(&mut tx, &what, Touches::NoWork).await? {
             return Ok(earlier.into());
+        }
+        if !agreed_with(&mut tx, tap.space, kind, digest, shown_override).await? {
+            return Ok(Refusal::Outdated.into());
         }
         let at = tick(&mut tx).await?;
         end_yes(&mut tx, tap, kind, at).await?;
@@ -83,7 +90,6 @@ impl Store {
             .bind(tap.owner)
             .execute(&mut *tx)
             .await?;
-        agreed_with(&mut tx, tap.space, kind, digest).await?;
         tap.record(&mut tx, &what, kind, None).await?;
         tx.commit().await?;
         Ok(Tapped::Done(()))
@@ -173,6 +179,21 @@ impl Store {
 }
 
 async fn end_yes(tx: &mut SqliteConnection, tap: Tap<'_>, kind: &str, at: i64) -> Result<()> {
+    let waiting: Vec<String> = sqlx::query_scalar(
+        "SELECT x.id FROM artifact_actions x JOIN artifacts a ON a.space=x.space AND a.id=x.artifact
+         WHERE x.space=? AND a.kind=? AND x.state='running' AND x.merge_send='waiting'",
+    ).bind(tap.space).bind(kind).fetch_all(&mut *tx).await?;
+    for id in waiting {
+        crate::holds::stop_waiting(
+            tx,
+            tap.space,
+            crate::holds::Stop::One(
+                &id,
+                "Permission for this artifact type ended before the merge was sent.",
+            ),
+        )
+        .await?;
+    }
     sqlx::query(
         "UPDATE kind_yes SET ended_at=?, ended_by=? WHERE space=? AND kind=? AND ended_at IS NULL",
     )

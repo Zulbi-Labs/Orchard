@@ -312,12 +312,16 @@ impl Known {
         let acts = here.actions.into_iter();
         let acts = acts.filter(|one| one.rests.is_none()).map(|one| {
             let who = one.who.as_ref().zip(self.different.as_ref());
-            let who = who.map(|(choice, different)| ChosenOver {
-                says: one.rule(choice, reach(&one), &titled),
-                choice: choice.clone(),
-                by: different.view.by.clone(),
-                at: different.view.at,
-            });
+            let who = who
+                .filter(|(choice, different)| {
+                    !different.view.grants_rest || choice.who == orchard_core::artifact::Who::Owner
+                })
+                .map(|(choice, different)| ChosenOver {
+                    says: one.rule(choice, reach(&one), &titled),
+                    choice: choice.clone(),
+                    by: different.view.by.clone(),
+                    at: different.view.at,
+                });
             use orchard_core::effective::Effect;
             let effect_of = |name: &str| {
                 self.kind
@@ -360,6 +364,7 @@ impl Known {
             suggests: one.suggests,
         });
         OfKind {
+            review: self.kind.supports.is_some(),
             digest: self.digest.clone(),
             fields: self
                 .kind
@@ -769,12 +774,16 @@ impl Orchard {
         self.places.root().join("artifact-types")
     }
 
-    pub(super) async fn all_kinds(&self) -> Reply<AllKinds> {
+    pub(super) async fn read_kinds(&self) -> Reply<AllKinds> {
         let yeses = self.store.kind_yeses(SPACE).await?;
         let different = self.store.overrides(SPACE).await?;
         let (own, attached) = (self.options.own_kinds.clone(), self.kinds_folder());
         let copied = self.copied_kinds();
-        let all = blocking(move || read(&own, &attached, &copied, yeses, different)).await?;
+        blocking(move || read(&own, &attached, &copied, yeses, different)).await
+    }
+
+    pub(super) async fn all_kinds(&self) -> Reply<AllKinds> {
+        let all = self.read_kinds().await?;
         let places: Vec<_> = all
             .known
             .iter()
@@ -790,8 +799,12 @@ impl Orchard {
     pub(super) async fn still_agreed(&self, known: &Arc<Known>) -> Result<(), String> {
         let yeses = self.store.kind_yeses(SPACE).await;
         let yeses = yeses.map_err(|error| Refusal::from(error).message)?;
-        let holds =
-            |yes: &KindYes| yes.kind == known.kind.name && yes.holds && yes.digest == known.digest;
+        let holds = |yes: &KindYes| {
+            yes.kind == known.kind.name
+                && yes.holds
+                && yes.digest == known.digest
+                && known.yes.as_ref().is_some_and(|prior| prior.at == yes.at)
+        };
         if !yeses.iter().any(holds) {
             return Err(format!(
                 "You did not agree to these files of {}",
@@ -861,8 +874,11 @@ impl Orchard {
         for known in &all.known {
             let why = self.artifacts.why(&known.kind.name);
             let mut one = show(known, &chosen, why, &there);
-            if known.copied_from.is_some() {
+            if known.copied_from.is_some() || known.asks_again() {
                 one.uses = self.uses_of(known).await?;
+                if let Some(newer) = one.newer.as_mut() {
+                    newer.uses.clone_from(&one.uses);
+                }
             }
             attached.push(one);
         }
@@ -902,7 +918,7 @@ impl Orchard {
                 "Its files or what is different for you have changed since.",
             ));
         }
-        let agreed = (self.store).agree_to_kind(tap, kind, &agree.shown, &known.files);
+        let agreed = (self.store).agree_to_kind(tap, kind, &agree.shown, &known.files, agree.over);
         did(agreed.await?)?;
         self.changed();
         self.look_soon.notify_one();
@@ -967,6 +983,20 @@ fn show(
         },
         own: known.own,
         command: kind.command.join(" "),
+        service: kind.service.clone(),
+        supports: kind.supports.as_ref().map(|s| ArtifactSupport {
+            family: s.family.clone(),
+            form: s.form.clone(),
+            parts: s.parts.clone(),
+            basis: s.basis.clone(),
+            state: s.state.as_ref().map(|state| state.field.clone()),
+            terminal: s
+                .state
+                .as_ref()
+                .map(|state| state.terminal.clone())
+                .unwrap_or_default(),
+            again: s.state.as_ref().and_then(|state| state.again.clone()),
+        }),
         reaches: kind.reaches.clone(),
         shown: known.digest.clone(),
         finds: (kind.finds.iter())

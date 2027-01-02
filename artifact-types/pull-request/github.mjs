@@ -8,6 +8,14 @@ let stopped;
 /** GitHub itself said no, so nothing happened there. Any other error leaves that open. */
 export class Refused extends Error {}
 
+const denied = (message, invalidSignIn = false) => Object.assign(new Refused(message), { denied: true, invalidSignIn });
+function checkSignIn(host, answer) {
+  if (answer.status !== 401) return;
+  const refusal = denied(`GitHub does not accept the sign-in any more. Run this once in a terminal: gh auth login --hostname ${host}`, true);
+  if (stopped) stopped = Object.assign(refusal, { notBefore: stopped.notBefore });
+  throw refusal;
+}
+
 /** gh keeps a token in the keyring of the system if there is one, and a program that Orchard starts may not reach that. */
 export const signIn = (host) => `This program finds no sign-in for ${host}. If it is a GitHub of yours, run this once in a terminal: gh auth login --hostname ${host} --insecure-storage. That keeps the sign-in in a file that this program can read, and not in the keyring of your computer.`;
 
@@ -31,10 +39,10 @@ function address(host, path) {
 }
 
 /** GitHub blocks who goes on asking after a limit. So the first one ends all requests of this run. */
-function limit(headers, message) {
+function limit(headers, message, explicit = false) {
   const wait = Number(headers.get("retry-after"));
   const until = headers.get("x-ratelimit-remaining") === "0" && Number(headers.get("x-ratelimit-reset"));
-  if (!wait && !until && !/rate limit/i.test(message)) return;
+  if (!explicit && !wait && !until && !/rate limit/i.test(message)) return;
   // GitHub wants a minute if it names no time.
   const end = until || Date.parse(headers.get("date") ?? new Date()) / 1000 + (wait || 60);
   stopped = new Refused("GitHub answers this account no more questions for a while, because there were too many.");
@@ -44,7 +52,7 @@ function limit(headers, message) {
 /** For one more request to this server. */
 function tokenOf(host) {
   if (stopped) throw stopped;
-  if (!signedIn(host)) throw new Refused(signIn(host));
+  if (!signedIn(host)) throw denied(signIn(host), true);
   return tokens.get(host);
 }
 
@@ -53,6 +61,8 @@ const reach = (url, options) => fetch(outside ? `${outside}/${url}` : url, { ...
 
 /** A server can repeat in its words what it was sent. */
 const without = (token, text) => text.replaceAll(token, "…");
+
+const reads = (query) => /^\s*query\b/.test(query);
 
 export async function send(host, method, path, body) {
   const token = tokenOf(host);
@@ -71,7 +81,8 @@ export async function send(host, method, path, body) {
   });
   const said = await answer.text().then((text) => JSON.parse(without(token, text))).catch(() => null);
   const message = [said?.message, ...(said?.errors ?? []).map((error) => error.message ?? error)].filter(Boolean).join(" ");
-  if (!answer.ok || (said?.errors && !said.data)) limit(answer.headers, message);
+  const limited = path === "/graphql" && reads(body.query) && said?.errors?.some(({ type }) => type === "RATE_LIMITED");
+  if (limited || !answer.ok || (said?.errors && !said.data)) limit(answer.headers, message, limited);
   // A gateway can ask us to wait after forwarding a write. Keep the delay for
   // further reads, but only a definite refusal lets the Host repeat the write.
   if (answer.status === 408 || answer.status >= 500) {
@@ -79,11 +90,12 @@ export async function send(host, method, path, body) {
     if (stopped) error.notBefore = stopped.notBefore;
     throw error;
   }
+  checkSignIn(host, answer);
   if (stopped) throw stopped;
   if (answer.ok && said) return said;
   if (answer.status >= 300 && answer.status < 400) throw new Refused("GitHub pointed to another address, and this program does not go there. If the repository just got another name, try again in a minute.");
-  if (answer.status === 401) throw new Refused(`GitHub does not accept the sign-in any more. Run this once in a terminal: gh auth login --hostname ${host}`);
-  if (answer.status === 404) throw new Refused(HIDDEN);
+  if (answer.status === 404) throw denied(HIDDEN);
+  if (answer.status === 403) throw denied(`GitHub refused it: ${message}`);
   if (answer.status >= 400 && answer.status < 500 && answer.status !== 408) throw new Refused(`GitHub refused it: ${message}`);
   throw new Error(`GitHub has a problem of its own (${answer.status}).`);
 }
@@ -96,6 +108,7 @@ export async function textOf(host, path) {
   const token = tokenOf(host);
   const answer = await reach(address(host, path), { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}` } });
   if (!answer.ok && answer.status !== 302) limit(answer.headers, "");
+  checkSignIn(host, answer);
   const there = answer.status === 302 ? answer.headers.get("location") : null;
   if (!there?.startsWith("https://")) throw new Error("GitHub gave no text.");
   const text = await reach(there);
@@ -118,8 +131,16 @@ const NO = ["NOT_FOUND", "FORBIDDEN", "UNPROCESSABLE", "INSUFFICIENT_SCOPES"];
 export async function graphql(host, query, variables) {
   const { data, errors = [] } = await send(host, "POST", "/graphql", { query, variables });
   if (!data || Object.values(data).includes(null)) {
-    if (errors.some(({ type }) => type === "NOT_FOUND")) throw new Refused(HIDDEN);
     const words = errors.map(({ message }) => message).join(" ");
+    const missing = errors.some(({ type }) => type === "NOT_FOUND");
+    // A failed mutation can have no node even when GitHub has accepted the write.
+    if (reads(query)) {
+      if (data?.viewer === null) throw denied(signIn(host), true);
+      if (!data?.node && (missing || errors.some(({ type }) => ["FORBIDDEN", "INSUFFICIENT_SCOPES"].includes(type)))) {
+        throw denied(missing ? HIDDEN : `GitHub refused it: ${words}`);
+      }
+    }
+    if (missing) throw new Refused(HIDDEN);
     throw errors.length && errors.every(({ type }) => NO.includes(type)) ? new Refused(`GitHub refused it: ${words}`) : new Error(`GitHub gave no clear answer. ${words}`.trim());
   }
   return { ...data, hidden: new Set(errors.flatMap(({ path = [] }) => path)) };

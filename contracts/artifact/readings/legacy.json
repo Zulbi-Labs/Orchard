@@ -1,0 +1,70 @@
+{
+  "manifest": {
+    "format": 1,
+    "name": "example/switch-file",
+    "version": "1.0.0",
+    "title": "Switch in a file",
+    "icon": "switch",
+    "description": "One switch of a program that stands in a JSON file on this computer.",
+    "command": ["node","./main.mjs"],
+    "finds": [{"says":"The full path of its file","example":"/sample/new-menu.switch.json","starts":["/"]}],
+    "fields": [
+      {"name":"state","title":"State","type":"choice","values":["on","off"],"tones":{"on":"good"}},
+      {"name":"percent","title":"People who get it","type":"number"},
+      {
+        "name": "test",
+        "title": "Test",
+        "type": "choice",
+        "values": ["running","passed","failed"],
+        "valueTitles": {"running":"still running"},
+        "perVersion": true,
+        "tones": {"passed":"good","failed":"bad"}
+      },
+      {"name":"owner","title":"Who looks after it","type":"text"}
+    ],
+    "entries": [{"name":"remark","title":"Remark"}],
+    "events": [
+      {"name":"changed","says":"The switch was changed","when":{"field":"version","changes":true},"suggests":"batch"},
+      {"name":"turned_off","says":"Somebody turned it off","when":{"field":"state","becomes":"off"},"suggests":"wake"},
+      {
+        "name": "half_way",
+        "says": "At least half of the people get it",
+        "when": {"field":"percent","risesTo":50},
+        "suggests": "observe"
+      },
+      {"name":"test_failed","says":"The test failed","when":{"field":"test","becomes":"failed"},"suggests":"wake"},
+      {"name":"remark_written","says":"Somebody wrote a remark","when":{"entry":"remark"},"suggests":"wake"}
+    ],
+    "actions": [
+      {
+        "name": "set_percent",
+        "title": "Change how many people get it",
+        "says": "Writes the new number into the file.",
+        "input": [{"name":"percent","title":"Percent","type":"number","atLeast":0,"atMost":100,"startsWith":"percent"}],
+        "changes": "{percent} % of the people get it.",
+        "protects": "The switch still says what it said when you looked. The program compares it right before it writes.",
+        "risk": "If another program writes the file in the same moment, one of the two changes is lost.",
+        "didIt": true,
+        "seenByOthers": true,
+        "canBeUndone": true,
+        "suggests": [{"field":"test","is":"passed"}],
+        "always": [{"field":"state","is":"on"}],
+        "sets": ["percent"]
+      }
+    ],
+    "moments": ["result_accepted"],
+    "reaches": ["Reads and writes the files that you name, and nothing else. No network."]
+  },
+  "answers": [
+    {
+      "id": "{folder}/menu.switch.json",
+      "reading": {
+        "title": "New menu",
+        "version": "5d0f9289f63d",
+        "fields": {"state":"on","percent":10,"owner":"Writer","test":null},
+        "entries": [],
+        "data": {"history":[]}
+      }
+    }
+  ]
+}

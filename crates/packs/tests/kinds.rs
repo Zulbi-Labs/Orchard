@@ -648,6 +648,8 @@ fn a_kind_is_asked_about_a_part_only_if_it_knows_parts() {
             contains: vec![],
             measure: None,
             logs: None,
+            exact_account: false,
+            diff: None,
             why_failed: false,
         };
         let mut seen = asked(|ask| kind.look(ask, &[asks]).unwrap());
@@ -1503,6 +1505,8 @@ fn heard(kind: &Kind, over: Option<&str>) -> Vec<String> {
         contains: vec![],
         measure: None,
         logs: None,
+        exact_account: false,
+        diff: None,
         why_failed: false,
     };
     let asked = |asks: &dyn Fn(Ask<'_>)| {

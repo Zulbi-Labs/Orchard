@@ -108,6 +108,8 @@ enum Question {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Asked {
+    #[serde(default, deserialize_with = "crate::not_null")]
+    diff: Option<String>,
     id: String,
     settings: Option<Json>,
     #[serde(default)]
@@ -549,6 +551,12 @@ impl<'a> Play<'a> {
             Question::Look { artifacts } => {
                 for one in artifacts {
                     self.has_settings(one.settings.as_ref())?;
+                    if let Some(version) = &one.diff {
+                        crate::check_line("diff", version, 200)?;
+                        ensure(self.kind.supports_part("diff"), || {
+                            "diff needs a declaration".into()
+                        })?;
+                    }
                 }
                 let mut ids = BTreeSet::new();
                 let fits = (1..=MOST_ASKED).contains(&artifacts.len())
@@ -777,6 +785,8 @@ impl<'a> Play<'a> {
                 contains: one.contains.clone(),
                 measure: one.measure.as_ref().and_then(|one| one.moments().ok()),
                 logs: one.logs.as_ref().and_then(|one| one.moments().ok()),
+                exact_account: false,
+                diff: one.diff.clone(),
                 why_failed: one.why_failed,
             })
             .collect();
@@ -787,6 +797,15 @@ impl<'a> Play<'a> {
         let mut events = vec![];
         let mut unread = vec![];
         for (id, seen) in seen {
+            if artifacts
+                .iter()
+                .any(|one| one.id == id && one.diff.is_some())
+            {
+                if let Seen::Unknown(why, _) | Seen::Denied(why, _) = seen {
+                    unread.push(why);
+                }
+                continue;
+            }
             let (known, gone) = self.known.entry(id.clone()).or_default();
             match seen {
                 Seen::Reading(mut look) => {
@@ -830,7 +849,7 @@ impl<'a> Play<'a> {
                     (*known, *gone) = (Some(next), false);
                     events.extend(news.into_iter().map(|one| one.event));
                 }
-                Seen::Unknown(why, _) => unread.push(why),
+                Seen::Unknown(why, _) | Seen::Denied(why, _) => unread.push(why),
                 Seen::Gone(_) => {
                     if !std::mem::replace(gone, true) {
                         events.push(GONE.into());

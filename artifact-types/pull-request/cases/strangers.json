@@ -19,6 +19,8 @@
                 "body": "<img src=x onerror=alert(1)>",
                 "state": "OPEN",
                 "isDraft": false,
+                "baseRefOid": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+                "reopens": { "filteredCount": 0 },
                 "readied": { "filteredCount": 0 },
                 "redrafted": { "filteredCount": 0 },
                 "createdAt": "2026-12-01T08:00:00Z",
@@ -150,8 +152,10 @@
             "link": "https://github.com/cafe/shop/pull/12",
             "version": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "changedAt": "2026-12-01T08:00:00Z",
-            "actsAs": "sam",
+            "actsAs": "github.com/user-sam",
             "fields": {
+              "reopens": 0,
+              "base_revision": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
               "state": "open",
               "draft": false,
               "was_draft": false,
@@ -190,6 +194,7 @@
               "labels": "<img src=x onerror=alert(1)>",
               "merge_methods": "squash, rebase"
             },
+            "details": { "parts": {"reviewers":{"status":"complete","items":[]},"votes":{"status":"complete","items":[{"voter":"github.com/705","vote":"opposed","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","counts":"yes","voterType":"person"}]},"checks":{"status":"complete","items":[{"title":"<svg onload=alert(3)>","version":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","result":"failed","required":"yes"}]},"discussion":{"status":"complete","items":[{"entry":"description"},{"entry":"review-605"}]}} },
             "entries": [
               {
                 "id": "description",
@@ -211,6 +216,8 @@
             ],
             "data": {
               "account": "user-sam",
+              "accounts": [{"id":"person/github.com/705","name":"<img src=x onerror=alert(1)>"}],
+              "postingName": "sam",
               "checks": [
                 {
                   "name": "<svg onload=alert(3)>",

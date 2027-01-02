@@ -177,6 +177,7 @@
                     "$ref": "#/$defs/text",
                     "maxLength": 300
                   },
+                  "for": {"$ref": "#/$defs/subject"},
                   "replyTo": {
                     "description": "The ID of the entry that it answers.",
                     "$ref": "#/$defs/text",
@@ -241,6 +242,7 @@
                 }
               }
             },
+            "details": {"$ref": "#/$defs/details"},
             "whyFailed": {
               "description": "What checks that failed on this version said last. Only if `whyFailed` of the question asks for it. Left out if the program cannot tell.",
               "type": "array",
@@ -378,6 +380,10 @@
         "unknown": {
           "description": "Words of others. Orchard drops hidden characters and direction marks, and cuts it after 500 characters.",
           "type": "string"
+        },
+        "denied": {
+          "description": "This account has lost access to the source. Withhold its previous reading.",
+          "const": true
         },
         "notBefore": {
           "description": "Orchard does not ask about it earlier, one day at most. Such as when a limit of the source is over.",
@@ -571,6 +577,751 @@
     { "type": "object", "additionalProperties": false, "required": ["mayI"], "properties": { "mayI": { "const": true } } }
   ],
   "$defs": {
+    "details": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "diff": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "patch"
+                        ],
+                        "properties": {
+                          "path": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "patch": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 16000
+                          }
+                        }
+                      },
+                      "maxItems": 200,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "checks": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "title",
+                          "result"
+                        ],
+                        "properties": {
+                          "id": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "title": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "version": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "testMerge": {
+                            "description": "The check version is a test merge of this reading’s head and basis.",
+                            "const": true
+                          },
+                          "result": {
+                            "enum": [
+                              "waiting",
+                              "running",
+                              "passed",
+                              "failed",
+                              "skipped",
+                              "stopped",
+                              "unknown"
+                            ]
+                          },
+                          "required": {
+                            "enum": [
+                              "yes",
+                              "no",
+                              "unknown"
+                            ]
+                          }
+                        }
+                      },
+                      "maxItems": 200,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "reviewers": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "subject"
+                        ],
+                        "properties": {
+                          "subject": {
+                            "$ref": "#/$defs/subject"
+                          },
+                          "requested": {
+                            "type": "boolean"
+                          },
+                          "required": {
+                            "enum": [
+                              "yes",
+                              "no",
+                              "unknown"
+                            ]
+                          }
+                        }
+                      },
+                      "maxItems": 200,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "votes": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "dependentRequired": { "voterType": ["voter"] },
+                        "required": [
+                          "vote"
+                        ],
+                        "properties": {
+                          "voterType": {
+                            "enum": ["person", "team", "app"]
+                          },
+                          "voter": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "version": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "vote": {
+                            "enum": [
+                              "approved",
+                              "opposed",
+                              "commented",
+                              "withdrawn",
+                              "unknown"
+                            ]
+                          },
+                          "counts": {
+                            "enum": [
+                              "yes",
+                              "no",
+                              "unknown"
+                            ]
+                          },
+                          "title": {
+                            "$ref": "#/$defs/id"
+                          }
+                        }
+                      },
+                      "maxItems": 200,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "discussion": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "entry"
+                        ],
+                        "properties": {
+                          "entry": {
+                            "$ref": "#/$defs/id"
+                          }
+                        }
+                      },
+                      "maxItems": 200,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "targets": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id"
+                        ],
+                        "properties": {
+                          "version": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "effects": {
+                            "type": "array",
+                            "items": {
+                              "enum": [
+                                "metadata",
+                                "targeting",
+                                "content",
+                                "other",
+                                "unknown"
+                              ]
+                            },
+                            "maxItems": 5,
+                            "minItems": 1,
+                            "uniqueItems": true
+                          },
+                          "summary": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "application": {
+                            "enum": [
+                              "pending",
+                              "applied",
+                              "failed",
+                              "unknown"
+                            ]
+                          },
+                          "id": {
+                            "$ref": "#/$defs/id"
+                          }
+                        }
+                      },
+                      "maxItems": 200,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "stage_choices": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "stage"
+                        ],
+                        "properties": {
+                          "stage": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "title": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "percent": {
+                            "enum": [
+                              "allowed",
+                              "required",
+                              "forbidden"
+                            ]
+                          }
+                        }
+                      },
+                      "maxItems": 200,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "stages": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "stage": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "percent": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "title": {
+                            "$ref": "#/$defs/id"
+                          }
+                        },
+                        "anyOf": [
+                          {
+                            "required": [
+                              "stage"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "percent"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "title"
+                            ]
+                          }
+                        ]
+                      },
+                      "maxItems": 200,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            },
+            "targeting": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "reaches"
+                        ],
+                        "properties": {
+                          "scope": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "revision": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "variant": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "stage": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "percent": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "summary": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "reaches": {
+                            "enum": [
+                              "nobody",
+                              "some",
+                              "everyone",
+                              "unknown"
+                            ]
+                          }
+                        }
+                      },
+                      "maxItems": 1,
+                      "minItems": 1
+                    }
+                  }
+                }
+              ]
+            },
+            "progress": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "unsupported",
+                        "denied",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "items"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "complete",
+                        "partial"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "controller": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "plan": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "planVersion": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "current": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "next": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "waitingFor": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "observedAt": {
+                            "$ref": "#/$defs/time"
+                          }
+                        },
+                        "minProperties": 1
+                      },
+                      "maxItems": 1,
+                      "minItems": 0
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "minProperties": 1
+        }
+      },
+      "required": [
+        "parts"
+      ],
+      "description": "These parts are display facts on this reading. Missing declared parts are unknown. Diff is only returned on a matching request."
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "person",
+            "team"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "id": {
+      "$ref": "#/$defs/text",
+      "maxLength": 200
+    },
     "comparison": {
       "type": "object", "additionalProperties": false,
       "required": ["repository", "number", "base", "tip", "from", "head", "queue"],

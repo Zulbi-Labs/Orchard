@@ -94,6 +94,7 @@ pub const BY_ITSELF: &[(ByItself, &[&str])] = &[
             "person_is_unknown",
             "end_interrupt",
             "observe_merge",
+            "withhold_comparison",
         ],
     ),
     (

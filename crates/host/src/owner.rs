@@ -66,6 +66,12 @@ macro_rules! show {
 }
 
 #[derive(Deserialize)]
+struct Comparison {
+    link: String,
+    reading: i64,
+}
+
+#[derive(Deserialize)]
 struct Text {
     text: String,
 }
@@ -196,6 +202,15 @@ pub(crate) fn routes<D: OwnerDesk>() -> Vec<Route<D>> {
             },
         ),
         show!("/api/artifacts/{id}", artifact, id),
+        read(
+            "/api/artifacts/{id}/diff",
+            async |State(app): Host<D>, Path(id): Given, Query(q): Query<Comparison>| {
+                app.desk
+                    .artifact_diff(&id, &q.link, q.reading)
+                    .await
+                    .map(Json)
+            },
+        ),
         change(
             "/api/artifacts",
             async |State(app): Host<D>, Extension(by): Extension<Visitor>, Sent(new)| {

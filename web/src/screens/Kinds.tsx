@@ -676,10 +676,16 @@ function Newer({ id, newer }: { id: string; newer: Kind }) {
   );
 }
 
-function What({ kind: { folder, command, reaches, token, finds, actions } }: { kind: Kind }) {
+function What({ kind: { folder, command, reaches, token, finds, actions, service, supports, uses } }: { kind: Kind }) {
   return (
     <Facts rows={[
       ["Its folder", <Mono key="f" text={folder} />],
+      ...(service ? [["Service", <Inert key="service" text={service} />] as [string, ReactNode]] : []),
+      ...(supports ? [["Artifact type", <Inert key="form" text={(supports.form ?? supports.family).replaceAll("_", " ")} />] as [string, ReactNode]] : []),
+      ...(supports?.parts.length ? [["It reads", <Inert key="parts" text={list(supports.parts.map((part) => part === "diff" ? "diff on request" : part.replaceAll("_", " ")))} />] as [string, ReactNode]] : []),
+      ...(supports?.basis ? [["Compared with", <Inert key="basis" text={supports.basis} />] as [string, ReactNode]] : []),
+      ...(supports?.state ? [["State", <span key="state"><Inert text={supports.state} />{supports.terminal.length > 0 && <> · Final when <Inert text={list(supports.terminal)} /></>}{supports.again && <> · Reopenings from <Inert text={supports.again} /></>}</span>] as [string, ReactNode]] : []),
+      ...(uses.some((item) => item.id.startsWith("rule ")) ? [["Affected rules", <ul key="rules">{uses.filter((item) => item.id.startsWith("rule ")).map((item) => <li key={item.id}><Inert text={item.says} /></li>)}</ul>] as [string, ReactNode]] : []),
       ["Orchard runs", <Mono key="r" text={command} />],
       ...(token !== undefined ? [["Its sign-in", <span key="t">What <Mono text={token} /> prints</span>] as [string, ReactNode]] : []),
       ["It says it reaches", <ul key="e" className="grid list-none gap-1">{reaches.map((one) => <li key={one}><Inert text={one} /></li>)}</ul>],
@@ -692,7 +698,7 @@ function What({ kind: { folder, command, reaches, token, finds, actions } }: { k
 function Agree({ kind, update = false }: { kind: Kind; update?: boolean }) {
   const { id, title, shown: files, command, reaches, folder, token, override } = kind;
   const change = useChange();
-  const shown = useShown({ files, about: { command, reaches, folder, token }, override: override?.number }, { files: "its files", about: "what it runs or reaches", override: "what is different for you" });
+  const shown = useShown({ files, about: { command, reaches, folder, token, service: kind.service, supports: kind.supports, uses: kind.uses }, override: override?.number }, { files: "its files", about: "what it runs or reaches", override: "what is different for you" });
   return (
     <Act look="go" change={change} shown={shown} onAct={(was) => void change.send<Kinds, AgreeToKind>(`${paths.kind(id)}/agree`, { shown: was.files, ...(was.override !== undefined && { override: was.override }) }, { say: `Orchard may run “${title}” now`, shows: paths.read.kinds, focus: "title" })}>
       {update ? <span>Let Orchard run the update</span> : <span>Let Orchard run “<Inert text={title} />”</span>}

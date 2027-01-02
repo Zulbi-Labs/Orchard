@@ -1269,6 +1269,7 @@ const STILL: &[(&str, &str)] = &[
     ("choose_person", "about people"),
     ("begin_look", "about a thing outside, which has no task"),
     ("keep_look", "what is new there waits, and nobody gets it"),
+    ("withhold_comparison", "only hides a reading on denial"),
     ("see_news", "about a thing outside, which has no task"),
     ("begin_action", "the owner's own tap about a thing outside"),
     (

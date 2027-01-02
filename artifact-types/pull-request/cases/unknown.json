@@ -15,7 +15,7 @@
           }
         }
       ],
-      "answers": [{ "id": "github.com/PR_kwDOAAAB2s4AAAAM", "unknown": "GitHub does not show it. It was deleted, or this account may not see it." }],
+      "answers": [{ "id": "github.com/PR_kwDOAAAB2s4AAAAM", "denied": true, "unknown": "GitHub does not show it. It was deleted, or this account may not see it." }],
       "events": []
     },
     {
@@ -32,6 +32,7 @@
       "answers": [
         {
           "id": "github.com/PR_kwDOAAAB2s4AAAAM",
+          "denied": true,
           "unknown": "GitHub does not accept the sign-in any more. Run this once in a terminal: gh auth login --hostname github.com"
         }
       ],
@@ -56,6 +57,7 @@
       "answers": [
         {
           "id": "git.other.example/PR_1",
+          "denied": true,
           "unknown": "This program finds no sign-in for git.other.example. If it is a GitHub of yours, run this once in a terminal: gh auth login --hostname git.other.example --insecure-storage. That keeps the sign-in in a file that this program can read, and not in the keyring of your computer."
         }
       ],

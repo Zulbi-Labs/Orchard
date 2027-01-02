@@ -3,7 +3,7 @@ import { ANSWER, inOf, isTap, isWish, keptNowhere, partsOf, startOf, turnOf, WIS
 import { inMemory, type Keep } from "./key.ts";
 import { knowsAll, typeAt } from "./known.ts";
 import { read } from "./paths.ts";
-import type { Command, LogLine, LookAtRule, Project, Refusal, RuleLook, Session } from "./types.ts";
+import type { Artifact, ArtifactSummary, Command, LogLine, LookAtRule, Project, Refusal, RuleLook, Session } from "./types.ts";
 
 /** The path of a read, with the type of its answer. */
 export type Read<T> = string & { readonly answer?: T };
@@ -118,13 +118,13 @@ export function together<T extends object>(reads: { [Name in keyof T]: Loaded<T[
 }
 const isLog = (path: string) => path.endsWith("/log");
 /** The Host asks GitHub for it each time, so what happens in Orchard loads it no second time. Its page asks for that. */
-const asksOutside = (path: string) => /\/(pull-request(\/finish|\?(link|result)=.*)?|may-create|may-draft)$/.test(path);
+const asksOutside = (path: string) => path.includes("/diff?") || /\/(pull-request(\/finish|\?(link|result)=.*)?|may-create|may-draft)$/.test(path);
 
 /**
  * A look at somebody else's pull request can take a minute, and the Host keeps only the last one of a project. So once
  * there is an answer, only the owner has it look again. Nothing in Orchard changes what it says.
  */
-const isLook = (path: string) => /\/pull-request\?link=|\/artifacts\/find\?/.test(path);
+const isLook = (path: string) => /\/pull-request\?link=|\/artifacts\/(find|[^/]+\/diff)\?/.test(path);
 
 /** What one line of a log holds never changes. */
 const isLine = (path: string) => /\/log\/\d+$/.test(path);
@@ -134,6 +134,37 @@ const runsKind = (path: string) => path.endsWith("/decide-changes") || /^\/api\/
 
 /** The Host may have to ask a tool first, and that one can hang. */
 const asksTool = (path: string) => path.startsWith("/api/step-plan?") || /^\/api\/accounts\/[^/]+\/models$/.test(path);
+
+function withoutCounts<T extends ArtifactSummary>(artifact: T, sections: string[]): T {
+  const counts = { ...artifact.reviewCounts };
+  if (sections.includes("checks")) {
+    delete counts.failed;
+    delete counts.waiting;
+    delete counts.stopped;
+    delete counts.running;
+    delete counts.passed;
+  }
+  if (sections.includes("votes")) {
+    delete counts.approved;
+    delete counts.opposed;
+  }
+  return { ...artifact, reviewCounts: counts };
+}
+
+export function withoutSections(artifact: Artifact, sections?: string[]): Artifact {
+  if (!sections?.length) return artifact;
+  const next = withoutCounts(artifact, sections);
+  let parts: Record<string, unknown> = {};
+  try { parts = JSON.parse(artifact.details ?? "{}").parts ?? {}; } catch { /* Unreadable evidence stays hidden. */ }
+  for (const name of sections) parts[name] = { status: "denied" };
+  next.details = JSON.stringify({ parts });
+  if (sections.includes("discussion")) {
+    next.entries = artifact.entries.filter((entry) => entry.reviewRequested);
+    next.reviewEntries = next.entries.filter(({ id }) => artifact.reviewEntries?.includes(id)).map(({ id }) => id);
+    next.news = artifact.news.filter(({ entry }) => !entry || entry.reviewRequested);
+  }
+  return next;
+}
 
 /**
  * The only connection to the Host and the only place that holds what it said. Everything on
@@ -268,7 +299,9 @@ export class Host {
   watch(path: string): () => void {
     const entry = this.#entry(path);
     if (entry.users++ === 0 || (entry.loaded.value === undefined && !entry.loading)) void this.#load(path, entry);
-    return () => void entry.users--;
+    return () => {
+      if (--entry.users === 0 && path.includes("/diff?")) this.#entries.delete(path);
+    };
   }
 
   /**
@@ -347,6 +380,57 @@ export class Host {
 
   /** Another window changed what the browser keeps, so what this one says about that may be wrong now. */
   keptChanged = (): void => this.#tell();
+
+  /** An action can publish an intermediate reading before its final look. Never start a comparison on that reading. */
+  comparisonPath({ id, reading }: Pick<Artifact, "id" | "reading">, link: string) {
+    const path = read.artifactDiff(id, link, reading);
+    const item = read.artifact(id);
+    const current = this.peek(item).value?.reading;
+    if (current !== undefined && current !== reading) return undefined;
+    if (this.#entries.get(path)?.users) return path;
+    if (this.isRenewing() || ["act", "confirm-merge", "look"].some((action) => this.isBusy(`${item}/${action}`))) return undefined;
+    return path;
+  }
+
+  /** A new reading loads its own comparison. An unchanged one still has the old refusal. */
+  retryOutdatedDiff({ id, reading, state }: Pick<Artifact, "id" | "reading" | "state">, link: string) {
+    const path = read.artifactDiff(id, link, reading);
+    if (state === "known" && this.peek(path).refusal?.error === "outdated") void this.again(path);
+  }
+
+  /** A comparison can reveal lost access before an ordinary look confirms it. */
+  withholdReview(artifact: Artifact, sections?: string[]) {
+    const { id, kindId, theirs, kind, links, reading } = artifact;
+    const summary = { id, kindId, theirs, kind, links, reading, title: "Access denied", state: "unknown" as const,
+      fields: [], steps: [], asks: 0, unseen: 0, accessDenied: true };
+    const withheld: Artifact = { ...summary, entries: [], more: false, news: [], can: [], actions: [],
+      rules: [], kindFields: [], contains: [], data: "{}", rulesRest: [], kept: [] };
+    const replace = (one: ArtifactSummary) => one.id !== id ? one : sections ? withoutCounts(one, sections) : summary;
+    const related = new Set<string>([read.artifact(id), read.artifacts, ...links.map(({ taskId }) => read.task(taskId))]);
+    for (const [path, entry] of this.#entries) {
+      // An older request still in flight must not put the contents back.
+      if (related.has(path)) entry.round++;
+      if (!sections && path.startsWith(`${read.artifact(id)}/diff?`)) {
+        entry.round++;
+        entry.loaded = NOTHING;
+      }
+    }
+    this.renew(read.artifact(id), (one) => sections ? withoutSections(one, sections) : withheld);
+    this.renew(read.artifacts, (all) => all.map(replace));
+    for (const { taskId } of links) {
+      this.renew(read.task(taskId), (task) => ({
+        ...task,
+        artifacts: task.artifacts.map((row) => {
+          if (row.artifact.id !== id) return row;
+          const artifact = replace(row.artifact);
+          if (sections && !sections.includes("discussion")) return { ...row, artifact };
+          const { conversations: _comments, conversationCount: _count, ...rest } = row;
+          const visible = (one: (typeof row.held)[number]) => sections && (!one.entry || one.entry.reviewRequested);
+          return { ...rest, artifact, held: row.held.filter(visible), waiting: row.waiting.filter(visible), conversationsUnread: true };
+        }),
+      }));
+    }
+  }
 
   /** Puts an answer where a read holds it among others. The next load of that read replaces it. */
   renew<T>(path: Read<T>, next: (was: T) => T): void {

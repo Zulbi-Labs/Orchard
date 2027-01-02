@@ -507,7 +507,7 @@ async fn then(tx: &mut SqliteConnection, space: &str, task: &str) -> Result<Vec<
     let acts: Vec<(String, String, String, String, bool)> = sqlx::query_as(concat!(
         "SELECT coalesce((SELECT y.id FROM artifact_actions y WHERE y.state='asks' AND ",
         same_question!(),
-        " ORDER BY y.rowid LIMIT 1), x.id), x.words, a.id, a.title, x.by<>'rule' FROM artifact_actions x
+        " ORDER BY y.rowid LIMIT 1), x.id), x.words, a.id, iif(a.access_denied, 'Access denied', a.title), x.by<>'rule' FROM artifact_actions x
         JOIN artifacts a ON a.space=x.space AND a.id=x.artifact
         WHERE x.space=? AND x.task=? AND x.rests<>'' AND x.state='asks' AND (x.by<>'rule' OR NOT ",
         unread!(),

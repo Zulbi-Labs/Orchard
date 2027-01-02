@@ -96,7 +96,7 @@ function git(repository, ...args) {
   const nobody = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
   const by = Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap((who) => [[`GIT_${who}_NAME`, "you"], [`GIT_${who}_EMAIL`, "you@example.com"]]));
   try {
-    return execFileSync("git", ["--git-dir", `${upstreams}${repository}.git`, ...args], { env: { PATH: process.env.PATH, ...nobody, ...by }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    return execFileSync("git", ["--git-dir", `${upstreams}${repository}.git`, ...args], { env: { PATH: process.env.PATH, ...nobody, ...by }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).replace(/\n$/, "");
   } catch {
     throw new Refused(`GitHub refused it: git ${args[0]} did not work.`);
   }
@@ -104,8 +104,8 @@ function git(repository, ...args) {
 const newest = (pull) => git(pull.repository, "rev-parse", pull.fork ? `refs/pull/${pull.number}/head` : `refs/heads/${pull.head}`);
 const target = (pull) => (pull.merged ? pull.merged.before : `refs/heads/${pull.base}`);
 
-function filesOf(pull) {
-  const lines = git(pull.repository, "diff", "--numstat", "--no-renames", `${target(pull)}...${newest(pull)}`).split("\n").filter(Boolean);
+function filesOf(pull, range) {
+  const lines = git(pull.repository, "diff", "--numstat", "--no-renames", range).split("\n").filter(Boolean);
   return lines.map((line) => line.split("\t")).map(([added, removed, path]) => ({ path, additions: Number(added), deletions: Number(removed) }));
 }
 
@@ -115,6 +115,7 @@ const whole = (nodes) => ({ totalCount: nodes.length, pageInfo: { hasNextPage: f
 function forTheKind(pull) {
   const url = link(pull);
   const oid = newest(pull);
+  const baseRefOid = git(pull.repository, "rev-parse", target(pull));
   // One moment for all of the answer. Otherwise a check that ends meanwhile lets it contradict itself.
   const now = Date.now();
   const done = ({ runs }) => now - pull.pushed >= runs;
@@ -136,7 +137,7 @@ function forTheKind(pull) {
   const blocked = waits || open || wanted || (pull.needsReview && !approved);
   const unstable = pull.checks.some((one) => one.fails || !done(one));
   const merges = pull.state !== "OPEN" ? "UNKNOWN" : pull.isDraft ? "DRAFT" : blocked ? "BLOCKED" : unstable ? "UNSTABLE" : "CLEAN";
-  const changed = filesOf(pull);
+  const changed = filesOf(pull, `${baseRefOid}...${oid}`);
   const sum = (what) => changed.reduce((all, one) => all + one[what], 0);
   const required = pull.checks.filter(({ isRequired }) => isRequired).map(({ name }) => ({ context: name, app: null }));
   return {
@@ -145,7 +146,7 @@ function forTheKind(pull) {
     reviewDecision: wanted ? "CHANGES_REQUESTED" : approved ? "APPROVED" : pull.needsReview ? "REVIEW_REQUIRED" : null,
     author: actor(pull.by), headRepositoryOwner: { login: (pull.fork ?? pull.repository).split("/")[0] },
     repository: { nameWithOwner: pull.repository, defaultBranchRef: { name: "main" }, mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false, viewerDefaultMergeMethod: "SQUASH" },
-    baseRef: { branchProtectionRule: { requiredStatusChecks: required }, refUpdateRule: null, rules: whole([]), compare: { behindBy: Number(git(pull.repository, "rev-list", "--count", target(pull), `^${oid}`)) } },
+    baseRefOid, baseRef: { branchProtectionRule: { requiredStatusChecks: required }, refUpdateRule: null, rules: whole([]), compare: { behindBy: Number(git(pull.repository, "rev-list", "--count", baseRefOid, `^${oid}`)) } },
     autoMergeRequest: null, mergeQueueEntry: null, labels: whole(pull.labels.map((name) => ({ name }))),
     labeled: whole(pull.labels.map((name) => ({ label: { name }, actor: { login: pull.by } }))),
     asked: whole(pull.asked.map((login) => ({ __typename: "ReviewRequestedEvent", createdAt: minutes(-120, pull.began), requestedReviewer: actor(login) }))),
@@ -224,6 +225,15 @@ function change(method, path, body) {
   }
   const pull = pulls.find(({ number }) => String(number) === id);
   if (!pull) throw new Refused("GitHub does not show it.");
+  const page = part?.match(/^files\?per_page=100&page=([1-9]\d*)$/);
+  if (method === "GET" && place === "pulls" && page) {
+    const range = `${git(repository, "rev-parse", target(pull))}...${newest(pull)}`;
+    const start = (Number(page[1]) - 1) * 100;
+    return filesOf(pull, range).slice(start, start + 100).map(({ path, additions, deletions }) => {
+      const patch = git(repository, "diff", "--no-renames", range, "--", path).match(/^@@ [\s\S]*/m)?.[0];
+      return { filename: path, additions, deletions, patch };
+    });
+  }
   const said = { fullDatabaseId: String(all.next++), by: "you", body: body.body, at: minutes(0) };
   const done = () => { write(all); return { id: Number(said.fullDatabaseId) }; };
   if (part === "comments") return pull.comments.push(said), done();

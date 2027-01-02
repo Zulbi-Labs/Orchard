@@ -900,6 +900,7 @@ fn a_part_that_was_asked_about_is_missing_only_if_the_program_answered() {
         contains: None,
         measured: None,
         logs: None,
+        details: None,
         why_failed: None,
         parts,
     };
